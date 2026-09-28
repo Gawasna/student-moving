@@ -1,0 +1,471 @@
+/* Scoped Styles for Pricing Explanation Route (/pricing) v0.2
+   Data-First Quotation & Pricing Sheet Architecture */
+
+.pageWrapper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+/* Section Containers & Background Rhythm */
+.section {
+  width: 100%;
+  padding: var(--space-12) 0;
+}
+
+.sectionInner {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+.sectionBase {
+  background-color: var(--color-bg);
+}
+
+.sectionWhite {
+  background-color: var(--color-surface);
+  border-top: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.sectionTinted {
+  background-color: #fafbfc;
+  border-top: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+@media (max-width: 768px) {
+  .section {
+    padding: var(--space-8) 0;
+  }
+}
+
+/* ==========================================================================
+   1. PAGE INTRO (HIGH Typography, LOW Decoration - Content First)
+   Replaces v0.1 Hero Grid (NO right visual frame, NO image dependency)
+   ========================================================================== */
+.introContainer {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.introEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--color-primary);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.introEyebrowDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-primary);
+}
+
+.introTitle {
+  font-size: var(--font-size-display);
+  line-height: var(--line-height-display);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+  margin: 0;
+}
+
+.introDescription {
+  font-size: var(--font-size-body);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  max-width: 680px;
+  margin: 0;
+}
+
+.introActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+}
+
+/* ==========================================================================
+   2. PRICING PRINCIPLE & FACTORS (Editorial Two-Column Structured List)
+   ========================================================================== */
+.factorsEditorialList {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--color-divider);
+}
+
+.factorRow {
+  display: grid;
+  grid-template-columns: 80px 1.4fr 2fr;
+  gap: var(--space-6);
+  padding: var(--space-5) 0;
+  border-bottom: 1px solid var(--color-divider);
+  align-items: flex-start;
+}
+
+@media (max-width: 860px) {
+  .factorRow {
+    grid-template-columns: 50px 1fr;
+    gap: var(--space-3);
+  }
+
+  .factorDesc {
+    grid-column: 1 / -1;
+    padding-left: var(--space-8);
+  }
+}
+
+.factorNum {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.factorTitle {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.factorDesc {
+  font-size: var(--font-size-body-sm);
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   3. REFERENCE PRICING TABLE (Primary Visual Anchor - Business Object Table)
+   Replaces SaaS 3-column card grid with structured data sheet
+   ========================================================================== */
+.tableContainer {
+  margin-top: var(--space-6);
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-subtle);
+}
+
+.pricingTable {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.pricingTableHeader {
+  background-color: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.pricingTableHeader th {
+  padding: var(--space-4) var(--space-5);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.pricingTableRow {
+  border-bottom: 1px solid var(--color-divider);
+  transition: background-color var(--duration-fast) var(--ease-default);
+}
+
+.pricingTableRow:last-child {
+  border-bottom: none;
+}
+
+.pricingTableRow:hover {
+  background-color: #fafbfc;
+}
+
+.pricingTableCell {
+  padding: var(--space-5);
+  vertical-align: top;
+  font-size: var(--font-size-body-sm);
+}
+
+.categoryTitle {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: var(--space-1);
+}
+
+.categorySub {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
+.typicalItemsList {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.priceColumn {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.priceTag {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-body-lg);
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.priceSemanticBadge {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  letter-spacing: 0.04em;
+  display: block;
+  margin-top: 2px;
+}
+
+/* Mobile Stacked Table Representation */
+@media (max-width: 768px) {
+  .pricingTable,
+  .pricingTableHeader,
+  .pricingTableHeader tr,
+  .pricingTableHeader th {
+    display: none;
+  }
+
+  .pricingTableRow {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-4);
+    gap: var(--space-3);
+  }
+
+  .pricingTableCell {
+    padding: 0;
+  }
+
+  .priceColumn {
+    text-align: left;
+    padding-top: var(--space-2);
+    border-top: 1px dashed var(--color-divider);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+}
+
+.tableFootnote {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   4. EXAMPLE QUOTATION (Secondary Primary Visual Anchor - Document Object)
+   ========================================================================== */
+.quotationBox {
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-subtle);
+  overflow: hidden;
+  margin-top: var(--space-6);
+}
+
+.quotationHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-3) var(--space-5);
+  background-color: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-size-caption);
+}
+
+.quotationContent {
+  padding: var(--space-6);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
+}
+
+@media (max-width: 860px) {
+  .quotationContent {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+    padding: var(--space-4);
+  }
+}
+
+.quotationContextPanel {
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-subtle);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.quotationContextRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-size-body-sm);
+}
+
+.quotationContextLabel {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.quotationBreakdownPanel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.quotationItemRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--font-size-body-sm);
+  color: var(--color-text-secondary);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px dashed var(--color-divider);
+}
+
+.quotationTotalRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: var(--space-3);
+  margin-top: var(--space-2);
+  border-top: 2px solid var(--color-border-strong);
+}
+
+.quotationTotalAmount {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-h2);
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.quotationFooterNote {
+  padding: var(--space-3) var(--space-5);
+  background-color: var(--color-surface-subtle);
+  border-top: 1px solid var(--color-divider);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+/* ==========================================================================
+   5. COST CONDITIONS (Notice Panel)
+   ========================================================================== */
+.conditionsBox {
+  border: 1px solid var(--color-border-strong);
+  border-left: 4px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-5) var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.conditionsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 768px) {
+  .conditionsGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.conditionItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--font-size-body-sm);
+  color: var(--color-text-secondary);
+}
+
+.conditionBullet {
+  color: var(--color-warning);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   6. PRICING NOTES (Transparent Disclosure)
+   ========================================================================== */
+.notesCard {
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-5) var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.notesList {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: var(--font-size-body-sm);
+  color: var(--color-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* ==========================================================================
+   7. BOOKING CTA (Contained Panel - Direct Handoff)
+   ========================================================================== */
+.ctaPanel {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-8) var(--space-6);
+  box-shadow: var(--shadow-subtle);
+  text-align: center;
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.ctaActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+
+.ctaSubtleNote {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+  margin-top: var(--space-3);
+}

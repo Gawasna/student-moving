@@ -1,0 +1,482 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'http';
+import { createApp } from '../../src/app';
+import { prisma } from '../../src/db/prisma';
+import { signJwt } from '@student-moving/shared';
+import { ENV } from '../../src/config/env';
+
+/**
+ * API Integration Test: Authentication Pipeline
+ * Layer: Integration / System Boundary
+ * Boundary: HTTP Request -> Validation -> Database Persistence -> HTTP Response
+ * Traceability:
+ * - contracts/CONTRACT-HTTP-API.md (Section 12a: Customer Authentication)
+ * - contracts/CONTRACT-AUTH-SIGNUP.md
+ * - contracts/CONTRACT-AUTH-LOGIN.md
+ */
+describe('API Integration: Authentication Pipeline', () => {
+  let server: http.Server;
+  let baseUrl: string;
+
+  const uniqueSuffix = Date.now().toString().slice(-6);
+  const testPhone = `0972${uniqueSuffix}`;
+  const testName = 'Khách Hàng Integration Test';
+  const testPassword = 'securePassword2026';
+
+  let createdCustomerId: string;
+  let customerJwtToken: string;
+  let staffJwtToken: string;
+  let coordinatorJwtToken: string;
+
+  before(async () => {
+    const app = createApp();
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', () => {
+        const address = server.address() as { port: number };
+        baseUrl = `http://127.0.0.1:${address.port}`;
+        resolve();
+      });
+    });
+  });
+
+  let inactiveStaffId: string;
+
+  after(async () => {
+    if (inactiveStaffId) {
+      await prisma.staff.delete({ where: { id: inactiveStaffId } }).catch(() => {});
+    }
+
+    if (createdCustomerId) {
+      await prisma.booking.deleteMany({ where: { customerId: createdCustomerId } }).catch(() => {});
+      await prisma.customer.delete({ where: { id: createdCustomerId } }).catch(() => {});
+    }
+
+    if (server) {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  describe('1. Customer Signup Pipeline (POST /api/v1/auth/customer/signup)', () => {
+    it('should reject signup with missing required fields (HTTP 400)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/customer/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: testPhone }),
+      });
+
+      assert.strictEqual(res.status, 400);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'VALIDATION_ERROR');
+    });
+
+    it('should reject signup with invalid Vietnamese phone number (HTTP 400)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/customer/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: '0123456789',
+          displayName: testName,
+          password: testPassword,
+        }),
+      });
+
+      assert.strictEqual(res.status, 400);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'VALIDATION_ERROR');
+      assert.match(json.error?.message, /10 chữ số hợp lệ/i);
+    });
+
+    it('should reject signup when password is shorter than 6 characters (HTTP 400)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/customer/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: testPhone,
+          displayName: testName,
+          password: '123',
+        }),
+      });
+
+      assert.strictEqual(res.status, 400);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'VALIDATION_ERROR');
+      assert.match(json.error?.message, /tối thiểu 6 ký tự/i);
+    });
+
+    it('should reject signup when displayName is too short (HTTP 400)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/customer/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: testPhone,
+          displayName: ' ',
+          password: testPassword,
+        }),
+      });
+
+      assert.strictEqual(res.status, 400);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'VALIDATION_ERROR');
+      assert.match(json.error?.message, /từ 2 đến 100 ký tự/i);
+    });
+
+    it('should successfully register a customer, hash password, and issue JWT session token (HTTP 201)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/customer/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: testPhone,
+          displayName: testName,
+          password: testPassword,
+        }),
+      });
+
+      assert.strictEqual(res.status, 201);
+      const json = (await res.json()) as any;
+      assert.ok(json.data?.token);
+      customerJwtToken = json.data.token;
+      assert.strictEqual(json.data?.customer?.phone, testPhone);
+      assert.strictEqual(json.data?.customer?.displayName, testName);
+      assert.ok(json.data?.customer?.id);
+
+      createdCustomerId = json.data.customer.id;
+    });
+
+    it('should reject duplicate registration with 409 PHONE_ALREADY_EXISTS', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/customer/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: testPhone,
+          displayName: 'Trùng Số Điện Thoại',
+          password: 'newPassword123',
+        }),
+      });
+
+      assert.strictEqual(res.status, 409);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'PHONE_ALREADY_EXISTS');
+    });
+  });
+
+  describe('2. Customer Login Pipeline (POST /api/v1/auth/customer/login)', () => {
+    it('should return neutral 401 error when phone number does not exist (anti user-enumeration)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/customer/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: '0979888777',
+          password: 'somePassword',
+        }),
+      });
+
+      assert.strictEqual(res.status, 401);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'INVALID_CREDENTIALS');
+      assert.strictEqual(json.error?.message, 'Số điện thoại hoặc mật khẩu không chính xác.');
+    });
+
+    it('should reject login when password does not match (HTTP 401 INVALID_CREDENTIALS)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/customer/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: testPhone,
+          password: 'incorrectPassword123',
+        }),
+      });
+
+      assert.strictEqual(res.status, 401);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'INVALID_CREDENTIALS');
+    });
+
+    it('should successfully log in the registered customer and return session token (HTTP 200)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/customer/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: testPhone,
+          password: testPassword,
+        }),
+      });
+
+      assert.strictEqual(res.status, 200);
+      const json = (await res.json()) as any;
+      assert.ok(json.data?.token);
+      customerJwtToken = json.data.token;
+      assert.strictEqual(json.data?.customer?.id, createdCustomerId);
+    });
+  });
+
+  describe('3. Staff & Coordinator Dedicated Authentication (POST /api/v1/auth/staff/login)', () => {
+    it('should return 400 when phone number is missing', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'staff' }),
+      });
+
+      assert.strictEqual(res.status, 400);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'VALIDATION_ERROR');
+    });
+
+    it('should return 404 STAFF_NOT_FOUND when non-existent staff phone logs in', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: '0988000000',
+          role: 'staff',
+        }),
+      });
+
+      assert.strictEqual(res.status, 404);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'STAFF_NOT_FOUND');
+    });
+
+    it('should authenticate registered field staff and issue JWT token (HTTP 200)', async () => {
+      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
+      assert.ok(staffList.length > 0, 'Database seed must contain at least 1 active staff');
+      const sampleStaff = staffList[0];
+
+      const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: sampleStaff.phone,
+          role: 'staff',
+        }),
+      });
+
+      assert.strictEqual(res.status, 200);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.success, true);
+      assert.strictEqual(json.data?.role, 'staff');
+      assert.strictEqual(json.data?.user?.id, sampleStaff.id);
+      assert.ok(json.data?.token);
+      staffJwtToken = json.data.token;
+    });
+
+    it('should authenticate registered coordinator and issue JWT token (HTTP 200)', async () => {
+      const coordinatorList = await prisma.staff.findMany({ where: { role: 'COORDINATOR', status: 'ACTIVE' } });
+      assert.ok(coordinatorList.length > 0, 'Database seed must contain at least 1 active coordinator');
+      const sampleCoordinator = coordinatorList[0];
+
+      const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: sampleCoordinator.phone,
+          role: 'coordinator',
+        }),
+      });
+
+      assert.strictEqual(res.status, 200);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.success, true);
+      assert.strictEqual(json.data?.role, 'coordinator');
+      assert.strictEqual(json.data?.user?.id, sampleCoordinator.id);
+      assert.strictEqual(json.data?.user?.role, 'COORDINATOR');
+      assert.ok(json.data?.token);
+      coordinatorJwtToken = json.data.token;
+    });
+
+    it('should prevent role mismatch: field staff attempting coordinator login returns HTTP 403 ROLE_MISMATCH', async () => {
+      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
+      const sampleStaff = staffList[0];
+
+      const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: sampleStaff.phone,
+          role: 'coordinator',
+        }),
+      });
+
+      assert.strictEqual(res.status, 403);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'ROLE_MISMATCH');
+      assert.match(json.error?.message, /Điều phối/i);
+    });
+
+    it('should prevent role mismatch: coordinator attempting staff login returns HTTP 403 ROLE_MISMATCH', async () => {
+      const coordinatorList = await prisma.staff.findMany({ where: { role: 'COORDINATOR', status: 'ACTIVE' } });
+      const sampleCoordinator = coordinatorList[0];
+
+      const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: sampleCoordinator.phone,
+          role: 'staff',
+        }),
+      });
+
+      assert.strictEqual(res.status, 403);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'ROLE_MISMATCH');
+      assert.match(json.error?.message, /Nhân viên/i);
+    });
+
+    it('should reject inactive staff account with HTTP 403 STAFF_INACTIVE', async () => {
+      const inactive = await prisma.staff.create({
+        data: {
+          phone: `0989${Date.now().toString().slice(-6)}`,
+          displayName: 'Nhân Sự Bị Vô Hiệu',
+          role: 'STAFF',
+          status: 'INACTIVE',
+        },
+      });
+      inactiveStaffId = inactive.id;
+
+      const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: inactive.phone,
+          role: 'staff',
+        }),
+      });
+
+      assert.strictEqual(res.status, 403);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'STAFF_INACTIVE');
+    });
+  });
+
+  describe('4. Legacy Login Endpoint Compatibility (POST /api/auth/login)', () => {
+    it('should authenticate registered field staff on /api/auth/login (HTTP 200)', async () => {
+      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
+      const sampleStaff = staffList[0];
+
+      const res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: sampleStaff.phone,
+          role: 'staff',
+        }),
+      });
+
+      assert.strictEqual(res.status, 200);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.success, true);
+      assert.strictEqual(json.data?.role, 'staff');
+      assert.strictEqual(json.data?.user?.id, sampleStaff.id);
+    });
+
+    it('should authenticate registered coordinator on /api/auth/login (HTTP 200)', async () => {
+      const coordinatorList = await prisma.staff.findMany({ where: { role: 'COORDINATOR', status: 'ACTIVE' } });
+      const sampleCoordinator = coordinatorList[0];
+
+      const res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: sampleCoordinator.phone,
+          role: 'coordinator',
+        }),
+      });
+
+      assert.strictEqual(res.status, 200);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.success, true);
+      assert.strictEqual(json.data?.role, 'coordinator');
+      assert.strictEqual(json.data?.user?.id, sampleCoordinator.id);
+    });
+  });
+
+  describe('5. Session Verification & Maintenance Pipeline (GET /api/v1/auth/me)', () => {
+    it('should reject requests without authorization header (HTTP 401 AUTH_REQUIRED)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/me`);
+      assert.strictEqual(res.status, 401);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'AUTH_REQUIRED');
+    });
+
+    it('should reject invalid or malformed tokens (HTTP 401 AUTH_INVALID)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: { Authorization: 'Bearer invalid-token-xyz' },
+      });
+      assert.strictEqual(res.status, 401);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'AUTH_INVALID');
+    });
+
+    it('should verify and maintain active session for Customer with real JWT (HTTP 200)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${customerJwtToken}` },
+      });
+
+      assert.strictEqual(res.status, 200);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.success, true);
+      assert.strictEqual(json.data?.role, 'customer');
+      assert.strictEqual(json.data?.user?.id, createdCustomerId);
+      assert.strictEqual(json.data?.user?.phone, testPhone);
+    });
+
+    it('should verify and maintain active session for Staff with real JWT (HTTP 200)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${staffJwtToken}` },
+      });
+
+      assert.strictEqual(res.status, 200);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.success, true);
+      assert.strictEqual(json.data?.role, 'staff');
+      assert.strictEqual(json.data?.user?.role, 'STAFF');
+    });
+
+    it('should verify and maintain active session for Coordinator with real JWT (HTTP 200)', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${coordinatorJwtToken}` },
+      });
+
+      assert.strictEqual(res.status, 200);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.success, true);
+      assert.strictEqual(json.data?.role, 'coordinator');
+      assert.strictEqual(json.data?.user?.role, 'COORDINATOR');
+    });
+
+    it('should support legacy mock tokens for backward compatibility (HTTP 200)', async () => {
+      const customerToken = `mock-jwt-customer-${createdCustomerId}`;
+      const res = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${customerToken}` },
+      });
+
+      assert.strictEqual(res.status, 200);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.success, true);
+      assert.strictEqual(json.data?.role, 'customer');
+      assert.strictEqual(json.data?.user?.id, createdCustomerId);
+    });
+
+    it('should reject expired JWT token with HTTP 401 AUTH_INVALID', async () => {
+      // Create an expired JWT token
+      const expiredToken = await signJwt(
+        {
+          sub: createdCustomerId,
+          phone: testPhone,
+          role: 'customer',
+          exp: Math.floor(Date.now() / 1000) - 3600, // Expired 1h ago
+        },
+        ENV.AUTH_SECRET
+      );
+
+      const res = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${expiredToken}` },
+      });
+
+      assert.strictEqual(res.status, 401);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'AUTH_INVALID');
+    });
+  });
+});

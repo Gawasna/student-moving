@@ -1,0 +1,41 @@
+{
+  "name": "student-moving-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Student Moving Service - Cross-platform and Offline-first monorepo",
+  "workspaces": [
+    "packages/*",
+    "apps/web",
+    "apps/android",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n \"SERVER,WEB\" -c \"blue,green\" \"npm run dev:server\" \"npm run dev:web\"",
+    "dev:server": "npm --workspace=server run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build:shared": "npm --workspace=packages/shared run build",
+    "build:server": "npm --workspace=server run build",
+    "build:web": "npm --workspace=apps/web run build",
+    "build": "npm run build:shared && npm run build:server && npm run build:web",
+    "typecheck": "npm run build:shared && npm run --workspaces --if-present typecheck",
+    "lint": "npm run --workspaces --if-present lint",
+    "test": "npm run test:shared && npm run test:web && npm run test:server",
+    "test:shared": "npm --workspace=packages/shared test",
+    "test:web": "npm --workspace=apps/web test",
+    "test:server": "npm --workspace=server test",
+    "db:generate": "prisma generate --schema=./prisma/schema.prisma",
+    "db:push": "prisma db push --schema=./prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema=./prisma/schema.prisma",
+    "db:seed": "tsx ./prisma/seed/seed.ts",
+    "db:studio": "prisma studio --schema=./prisma/schema.prisma",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "concurrently": "^9.1.2",
+    "prisma": "^6.4.1",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

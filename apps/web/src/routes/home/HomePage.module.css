@@ -1,0 +1,461 @@
+/* Scoped Styles for Landing Home Page v0.3 (Service Orientation & Conversion) */
+
+.pageWrapper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+/* Section Containers & Background Rhythm */
+.section {
+  width: 100%;
+  padding: var(--space-12) 0;
+}
+
+.sectionInner {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+.sectionBase {
+  background-color: var(--color-bg);
+}
+
+.sectionWhite {
+  background-color: var(--color-surface);
+  border-top: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.sectionTinted {
+  background-color: #fafbfc;
+  border-top: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+@media (max-width: 768px) {
+  .section {
+    padding: var(--space-8) 0;
+  }
+}
+
+/* ==========================================================================
+   1. HERO SECTION (HIGH - Primary Visual Anchor & Contextual Working Shot)
+   ========================================================================== */
+.heroGrid {
+  display: grid;
+  grid-template-columns: 1.25fr 0.95fr;
+  gap: var(--space-10);
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .heroGrid {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+  }
+}
+
+.heroEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--color-primary);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: var(--space-1);
+}
+
+.heroEyebrowDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-primary);
+}
+
+.heroVisualFrame {
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-subtle);
+  overflow: hidden;
+}
+
+.heroVisualHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-divider);
+  font-size: var(--font-size-caption);
+}
+
+.heroVisualBody {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.heroMilestoneItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+}
+
+.heroMilestoneNum {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--color-primary);
+  background-color: var(--color-info-bg);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.heroVisualFooter {
+  padding: var(--space-2) var(--space-4);
+  background-color: var(--color-surface-subtle);
+  border-top: 1px solid var(--color-divider);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ==========================================================================
+   2. CUSTOMER SITUATION (MEDIUM-HIGH - Real Problem Context)
+   ========================================================================== */
+.situationGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 768px) {
+  .situationGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.situationCard {
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.situationHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.situationDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   3. SERVICE SNAPSHOT (MEDIUM - 4-stage Compact Preview)
+   ========================================================================== */
+.snapshotGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 960px) {
+  .snapshotGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .snapshotGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.snapshotCard {
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.snapshotIndex {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--color-primary);
+  background-color: var(--color-info-bg);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  display: inline-block;
+  align-self: flex-start;
+}
+
+.snapshotActionWrapper {
+  margin-top: var(--space-6);
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* ==========================================================================
+   4. WORKING SHOT / OPERATIONAL VISUAL (HIGH - Real Contextual Scene)
+   ========================================================================== */
+.workingShotContainer {
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-subtle);
+  overflow: hidden;
+  margin-top: var(--space-6);
+}
+
+.workingShotHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-divider);
+  font-size: var(--font-size-caption);
+}
+
+.workingShotContent {
+  padding: var(--space-6);
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: var(--space-6);
+  align-items: center;
+}
+
+@media (max-width: 860px) {
+  .workingShotContent {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+    padding: var(--space-4);
+  }
+}
+
+.workingShotSceneBox {
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-subtle);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.workingShotSceneItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-body-sm);
+}
+
+.workingShotCaption {
+  font-size: var(--font-size-body-sm);
+  color: var(--color-text-secondary);
+  line-height: 22px;
+}
+
+.workingShotTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.workingShotTag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-primary);
+  background-color: var(--color-info-bg);
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+}
+
+/* ==========================================================================
+   5. PROCESS PREVIEW (MEDIUM - Connected Timeline Workflow Preview)
+   ========================================================================== */
+.processTimeline {
+  position: relative;
+  margin-top: var(--space-8);
+}
+
+.processLine {
+  position: absolute;
+  top: 18px;
+  left: 36px;
+  right: 36px;
+  height: 2px;
+  background-color: var(--color-border);
+  z-index: 1;
+}
+
+.processTrack {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-4);
+  position: relative;
+  z-index: 2;
+}
+
+.processNode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.stepBadge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  border: 2px solid var(--color-primary);
+  color: var(--color-primary);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--space-3);
+  box-shadow: var(--shadow-subtle);
+}
+
+@media (max-width: 860px) {
+  .processLine {
+    top: 18px;
+    bottom: 24px;
+    left: 17px;
+    width: 2px;
+    height: auto;
+    right: auto;
+  }
+
+  .processTrack {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+    padding-left: var(--space-10);
+  }
+
+  .processNode {
+    position: relative;
+  }
+
+  .stepBadge {
+    position: absolute;
+    left: calc(-1 * var(--space-10) + 0px);
+    top: 0;
+    margin-bottom: 0;
+  }
+}
+
+.processActionWrapper {
+  margin-top: var(--space-6);
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* ==========================================================================
+   6. TRUST THROUGH PROCESS (MEDIUM - 3 Concrete Signals, No Fake Proof)
+   ========================================================================== */
+.trustSignalsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 768px) {
+  .trustSignalsGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.trustSignalCard {
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.trustSignalTag {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--color-primary);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* ==========================================================================
+   7. BOOKING CTA (HIGH - Contained Panel, Clear Conclusion)
+   ========================================================================== */
+.ctaPanel {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-10) var(--space-6);
+  box-shadow: var(--shadow-subtle);
+  text-align: center;
+}
+
+.ctaSubtleNote {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+  margin-top: var(--space-2);
+}
+
+.routeHandoffLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  color: var(--color-primary);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.routeHandoffLink:hover {
+  text-decoration: underline;
+  color: var(--color-primary-hover);
+}

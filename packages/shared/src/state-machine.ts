@@ -1,0 +1,138 @@
+import { JobStatus, StaffRole } from './enums.js';
+
+/**
+ * Valid canonical transitions for JobStatus per DOMAIN.md Section 3
+ * Linear progression:
+ * ASSIGNED -> IN_PROGRESS -> PICKUP_COMPLETED -> IN_TRANSIT -> DELIVERY_INSPECTION -> COMPLETED
+ */
+const CANONICAL_SUCCESSOR_MAP: Record<JobStatus, JobStatus | null> = {
+  [JobStatus.ASSIGNED]: JobStatus.IN_PROGRESS,
+  [JobStatus.IN_PROGRESS]: JobStatus.PICKUP_COMPLETED,
+  [JobStatus.PICKUP_COMPLETED]: JobStatus.IN_TRANSIT,
+  [JobStatus.IN_TRANSIT]: JobStatus.DELIVERY_INSPECTION,
+  [JobStatus.DELIVERY_INSPECTION]: JobStatus.COMPLETED,
+  [JobStatus.COMPLETED]: null,
+  [JobStatus.ABANDONED]: null,
+};
+
+/**
+ * States that permit transition to ABANDONED
+ */
+const ABANDONABLE_STATES = new Set<JobStatus>([
+  JobStatus.ASSIGNED,
+  JobStatus.IN_PROGRESS,
+  JobStatus.PICKUP_COMPLETED,
+  JobStatus.IN_TRANSIT,
+  JobStatus.DELIVERY_INSPECTION,
+]);
+
+export interface TransitionValidationResult {
+  allowed: boolean;
+  reason?: string;
+}
+
+/**
+ * Validates whether a job transition from currentStatus to targetStatus is valid
+ * per DOMAIN.md rules.
+ */
+export function canTransitionJob(
+  currentStatus: JobStatus,
+  targetStatus: JobStatus,
+  options?: { abandonedReason?: string }
+): TransitionValidationResult {
+  // Terminal states cannot transition to anything
+  if (currentStatus === JobStatus.COMPLETED || currentStatus === JobStatus.ABANDONED) {
+    return {
+      allowed: false,
+      reason: `Cannot transition from terminal state ${currentStatus}`,
+    };
+  }
+
+  // Same state is a no-op / disallowed transition
+  if (currentStatus === targetStatus) {
+    return {
+      allowed: false,
+      reason: `Job is already in state ${currentStatus}`,
+    };
+  }
+
+  // Transition to ABANDONED
+  if (targetStatus === JobStatus.ABANDONED) {
+    if (!ABANDONABLE_STATES.has(currentStatus)) {
+      return {
+        allowed: false,
+        reason: `State ${currentStatus} cannot be abandoned`,
+      };
+    }
+    const reason = options?.abandonedReason?.trim();
+    if (!reason || reason.length < 5) {
+      return {
+        allowed: false,
+        reason: 'Abandoning a job requires an abandonedReason with at least 5 characters',
+      };
+    }
+    return { allowed: true };
+  }
+
+  // Canonical linear progression
+  const expectedNext = CANONICAL_SUCCESSOR_MAP[currentStatus];
+  if (targetStatus !== expectedNext) {
+    return {
+      allowed: false,
+      reason: `Invalid transition from ${currentStatus} to ${targetStatus}. Expected next state is ${expectedNext || 'none'}.`,
+    };
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * Asserts that a job transition is valid, throwing an Error if not
+ */
+export function assertJobTransition(
+  currentStatus: JobStatus,
+  targetStatus: JobStatus,
+  options?: { abandonedReason?: string }
+): void {
+  const result = canTransitionJob(currentStatus, targetStatus, options);
+  if (!result.allowed) {
+    throw new Error(`Domain Invariant Violation: ${result.reason}`);
+  }
+}
+
+/**
+ * Assignment Invariant: Only staff with role STAFF can be assigned to execute a Job in the field.
+ * Coordinators manage bookings and schedules, but cannot be assigned as field operators.
+ */
+export function canAssignStaffToJob(staffRole: StaffRole): TransitionValidationResult {
+  if (staffRole === StaffRole.STAFF) {
+    return { allowed: true };
+  }
+  return {
+    allowed: false,
+    reason: `Actor model violation: Role ${staffRole} cannot be assigned as field staff on a Job`,
+  };
+}
+
+/**
+ * Optimistic Concurrency Control (OCC) helper
+ * Validates version match and produces next monotonic version
+ */
+export function applyOccMutation<T extends { version: number }>(
+  entity: T,
+  expectedVersion: number,
+  mutation: (current: T) => Partial<T>
+): T {
+  if (entity.version !== expectedVersion) {
+    throw new Error(
+      `OCC Conflict: Expected version ${expectedVersion} does not match current version ${entity.version}`
+    );
+  }
+
+  const updates = mutation(entity);
+  return {
+    ...entity,
+    ...updates,
+    version: entity.version + 1,
+  };
+}

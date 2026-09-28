@@ -1,0 +1,586 @@
+/* Scoped Styles for Service Description Route (/services) v0.2
+   Editorial Service Catalogue & Operational Manual Architecture */
+
+.pageWrapper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+/* Section Containers & Background Rhythm */
+.section {
+  width: 100%;
+  padding: var(--space-12) 0;
+}
+
+.sectionInner {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+.sectionBase {
+  background-color: var(--color-bg);
+}
+
+.sectionWhite {
+  background-color: var(--color-surface);
+  border-top: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.sectionTinted {
+  background-color: #fafbfc;
+  border-top: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+@media (max-width: 768px) {
+  .section {
+    padding: var(--space-8) 0;
+  }
+}
+
+/* ==========================================================================
+   1. PAGE INTRO (HIGH Typography, LOW Decoration - Content First)
+   Replaces v0.1 Hero Grid (NO right visual frame, NO image dependency)
+   ========================================================================== */
+.introContainer {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.introEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--color-primary);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.introEyebrowDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-primary);
+}
+
+.introTitle {
+  font-size: var(--font-size-display);
+  line-height: var(--line-height-display);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+  margin: 0;
+}
+
+.introDescription {
+  font-size: var(--font-size-body);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  max-width: 680px;
+  margin: 0;
+}
+
+.introActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+}
+
+/* ==========================================================================
+   2. EDITORIAL INDEX BAR (Section Navigation / Structural Label)
+   ========================================================================== */
+.indexBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-surface);
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  margin-top: var(--space-6);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.indexBar::-webkit-scrollbar {
+  display: none;
+}
+
+.indexItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--duration-fast) var(--ease-default);
+  text-decoration: none;
+}
+
+.indexItem:hover {
+  color: var(--color-primary);
+  background-color: var(--color-surface-subtle);
+}
+
+.indexNum {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+/* ==========================================================================
+   3. SERVICE OVERVIEW (Editorial Two-Column Summary)
+   ========================================================================== */
+.overviewLayout {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: var(--space-10);
+  align-items: flex-start;
+}
+
+@media (max-width: 860px) {
+  .overviewLayout {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+  }
+}
+
+.overviewLeft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.overviewLeadLabel {
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--color-primary);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.overviewList {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-divider);
+}
+
+.overviewRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.overviewNum {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+  color: var(--color-primary);
+  flex-shrink: 0;
+  width: 24px;
+}
+
+.overviewRowContent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.overviewRowTitle {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.overviewRowDesc {
+  font-size: var(--font-size-body-sm);
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   4. WHAT WE HANDLE (Editorial Numbered Scope List - No Card Inflation)
+   ========================================================================== */
+.handleEditorialList {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--color-divider);
+}
+
+.handleRow {
+  display: grid;
+  grid-template-columns: 80px 1.2fr 2fr;
+  gap: var(--space-6);
+  padding: var(--space-6) 0;
+  border-bottom: 1px solid var(--color-divider);
+  align-items: flex-start;
+}
+
+@media (max-width: 860px) {
+  .handleRow {
+    grid-template-columns: 60px 1fr;
+    gap: var(--space-3);
+  }
+
+  .handleRowItems {
+    grid-column: 1 / -1;
+    margin-top: var(--space-2);
+  }
+}
+
+.handleNum {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.handleMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.handleCategoryName {
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--color-text);
+  letter-spacing: 0.02em;
+}
+
+.handleCategorySub {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
+.handleRowItems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.handleItemBullet {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--font-size-body-sm);
+  color: var(--color-text);
+}
+
+.handleBulletDot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: var(--color-primary);
+  flex-shrink: 0;
+  transform: translateY(-2px);
+}
+
+/* ==========================================================================
+   5. SERVICE WORKFLOW (Primary Visual Anchor - Connected Timeline)
+   ========================================================================== */
+.workflowTimeline {
+  position: relative;
+  margin-top: var(--space-8);
+}
+
+.workflowLine {
+  position: absolute;
+  top: 18px;
+  left: 36px;
+  right: 36px;
+  height: 2px;
+  background-color: var(--color-border);
+  z-index: 1;
+}
+
+.workflowTrack {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-4);
+  position: relative;
+  z-index: 2;
+}
+
+.workflowNode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.stepBadge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  border: 2px solid var(--color-primary);
+  color: var(--color-primary);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--space-3);
+  box-shadow: var(--shadow-subtle);
+}
+
+.stepDetail {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+  margin-top: var(--space-1);
+}
+
+@media (max-width: 860px) {
+  .workflowLine {
+    top: 18px;
+    bottom: 24px;
+    left: 17px;
+    width: 2px;
+    height: auto;
+    right: auto;
+  }
+
+  .workflowTrack {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+    padding-left: var(--space-10);
+  }
+
+  .workflowNode {
+    position: relative;
+  }
+
+  .stepBadge {
+    position: absolute;
+    left: calc(-1 * var(--space-10) + 0px);
+    top: 0;
+    margin-bottom: 0;
+  }
+}
+
+/* ==========================================================================
+   6. WHAT IS INCLUDED (Checklist Activities)
+   ========================================================================== */
+.includedGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 768px) {
+  .includedGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.includedItem {
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.includedIcon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--color-success-bg);
+  color: var(--color-success);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+   7. CUSTOMER PREPARATION (Lightweight Checklist Utility)
+   ========================================================================== */
+.prepGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 768px) {
+  .prepGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.prepCard {
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.prepBoxMarker {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+  font-weight: 700;
+  font-size: 11px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+   8. SPECIAL CASES & LIMITATIONS (Notice Panel)
+   ========================================================================== */
+.specialNoticeBox {
+  border: 1px solid var(--color-border-strong);
+  border-left: 4px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-5) var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.specialGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 768px) {
+  .specialGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.specialItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--font-size-body-sm);
+  color: var(--color-text-secondary);
+}
+
+.specialBullet {
+  color: var(--color-warning);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   9. OPERATIONAL ASSURANCE (Secondary Visual Anchor - Asymmetric Layout)
+   ========================================================================== */
+.assuranceGrid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: var(--space-8);
+  align-items: center;
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 900px) {
+  .assuranceGrid {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+  }
+}
+
+.assuranceRecordCard {
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-subtle);
+  overflow: hidden;
+}
+
+.assuranceRecordHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-divider);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.assuranceRecordBody {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.assuranceItemRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-body-sm);
+}
+
+/* ==========================================================================
+   10. BOOKING CTA (Contained Action Panel - No Giant Marketing Banner)
+   ========================================================================== */
+.ctaPanel {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-8) var(--space-6);
+  box-shadow: var(--shadow-subtle);
+  text-align: center;
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.ctaActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+
+.ctaSubtleNote {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+  margin-top: var(--space-3);
+}

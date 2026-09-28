@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StaffRole {
+  STAFF
+  COORDINATOR
+}
+
+enum StaffStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum BookingStatus {
+  CREATED
+  CONFIRMED
+  CANCELLED
+  CONVERTED
+}
+
+enum JobStatus {
+  ASSIGNED
+  IN_PROGRESS
+  PICKUP_COMPLETED
+  IN_TRANSIT
+  DELIVERY_INSPECTION
+  COMPLETED
+  ABANDONED
+}
+
+enum InspectionCheckpoint {
+  PICKUP
+  DELIVERY
+}
+
+enum ItemCondition {
+  GOOD
+  MINOR_DAMAGE
+  DAMAGED
+  UNKNOWN
+}
+
+enum EvidenceType {
+  PICKUP
+  DELIVERY
+  DAMAGE
+  OTHER
+}
+
+model Customer {
+  id          String    @id @default(uuid()) @db.Uuid
+  phone       String    @unique @db.VarChar(50)
+  displayName String    @map("display_name") @db.VarChar(255)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  bookings    Booking[]
+
+  @@map("customers")
+}
+
+model Staff {
+  id          String      @id @default(uuid()) @db.Uuid
+  phone       String      @unique @db.VarChar(50)
+  displayName String      @map("display_name") @db.VarChar(255)
+  role        StaffRole   @default(STAFF)
+  status      StaffStatus @default(ACTIVE)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  jobs        Job[]
+
+  @@map("staff")
+}
+
+model Booking {
+  id              String        @id @default(uuid()) @db.Uuid
+  customerId      String        @map("customer_id") @db.Uuid
+  pickupAddress   String        @map("pickup_address") @db.Text
+  dropoffAddress  String        @map("dropoff_address") @db.Text
+  estimatedVolume Decimal       @map("estimated_volume") @db.Decimal(10, 2)
+  preferredTime   DateTime      @map("preferred_time") @db.Timestamptz
+  status          BookingStatus @default(CREATED)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  job      Job?
+
+  @@index([customerId])
+  @@map("bookings")
+}
+
+model Job {
+  id               String    @id @default(uuid()) @db.Uuid
+  bookingId        String    @unique @map("booking_id") @db.Uuid
+  assignedStaffId  String    @map("assigned_staff_id") @db.Uuid
+  scheduledAt      DateTime  @map("scheduled_at") @db.Timestamptz
+  status           JobStatus @default(ASSIGNED)
+  version          Int       @default(1) @map("version")
+  pickupCheckinAt  DateTime? @map("pickup_checkin_at") @db.Timestamptz
+  deliveryAt       DateTime? @map("delivery_at") @db.Timestamptz
+  abandonedReason  String?   @map("abandoned_reason") @db.Text
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  booking           Booking            @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  assignedStaff     Staff              @relation(fields: [assignedStaffId], references: [id], onDelete: Restrict)
+  items             Item[]
+  evidences         Evidence[]
+  completionReceipt CompletionReceipt?
+
+  @@index([assignedStaffId])
+  @@index([status])
+  @@map("jobs")
+}
+
+model Item {
+  id        String   @id @default(uuid()) @db.Uuid
+  jobId     String   @map("job_id") @db.Uuid
+  name      String   @db.VarChar(255)
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  job         Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  inspections ItemInspection[]
+  evidences   Evidence[]
+
+  @@index([jobId])
+  @@map("items")
+}
+
+model ItemInspection {
+  id          String               @id @default(uuid()) @db.Uuid
+  itemId      String               @map("item_id") @db.Uuid
+  checkpoint  InspectionCheckpoint
+  quantity    Int                  @default(1)
+  condition   ItemCondition        @default(GOOD)
+  note        String?              @db.Text
+  inspectedAt DateTime             @default(now()) @map("inspected_at") @db.Timestamptz
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, checkpoint])
+  @@map("item_inspections")
+}
+
+model Evidence {
+  id         String       @id @default(uuid()) @db.Uuid
+  jobId      String       @map("job_id") @db.Uuid
+  itemId     String?      @map("item_id") @db.Uuid
+  type       EvidenceType
+  storageKey String       @map("storage_key") @db.Text
+  mimeType   String       @map("mime_type") @db.VarChar(100)
+  fileSize   BigInt       @map("file_size")
+  capturedAt DateTime     @default(now()) @map("captured_at") @db.Timestamptz
+  latitude   Decimal?     @db.Decimal(10, 7)
+  longitude  Decimal?     @db.Decimal(10, 7)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  job  Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  item Item? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([jobId])
+  @@index([itemId])
+  @@map("evidences")
+}
+
+model CompletionReceipt {
+  id              String   @id @default(uuid()) @db.Uuid
+  jobId           String   @unique @map("job_id") @db.Uuid
+  confirmedByName String   @map("confirmed_by_name") @db.VarChar(255)
+  confirmedAt     DateTime @default(now()) @map("confirmed_at") @db.Timestamptz
+  note            String?  @db.Text
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  job       Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  signature Signature?
+
+  @@map("completion_receipts")
+}
+
+model Signature {
+  id         String   @id @default(uuid()) @db.Uuid
+  receiptId  String   @unique @map("receipt_id") @db.Uuid
+  signerName String   @map("signer_name") @db.VarChar(255)
+  storageKey String   @map("storage_key") @db.Text
+  mimeType   String   @map("mime_type") @db.VarChar(100)
+  signedAt   DateTime @default(now()) @map("signed_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  receipt CompletionReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  @@map("signatures")
+}

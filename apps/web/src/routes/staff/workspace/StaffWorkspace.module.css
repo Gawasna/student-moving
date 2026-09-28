@@ -1,0 +1,326 @@
+/* Staff Workspace Styles (UIUX_DESIGN_SYSTEM.md Baseline) */
+.workspaceWrapper {
+  min-height: calc(100vh - 120px);
+  background-color: var(--color-bg-base, #f5f6f8);
+  padding-bottom: var(--space-12, 48px);
+}
+
+/* Header Bar */
+.headerContainer {
+  background-color: #ffffff;
+  border-bottom: 1px solid var(--color-border, #d9dde3);
+  padding: var(--space-4, 16px) var(--space-6, 24px);
+  margin-bottom: var(--space-6, 24px);
+}
+
+.headerInner {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4, 16px);
+}
+
+.brandGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.systemEyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-primary, #1890ff);
+}
+
+.systemTitle {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text, #1e242c);
+  margin: 0;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3, 12px);
+}
+
+.userCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: 4px 10px;
+  background-color: var(--color-bg-subtle, #f0f2f5);
+  border: 1px solid var(--color-border-subtle, #eef1f4);
+  border-radius: var(--radius-sm, 4px);
+  font-size: 13px;
+}
+
+.userName {
+  font-weight: 600;
+  color: var(--color-text, #1e242c);
+}
+
+.syncButton {
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Content Container */
+.contentContainer {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 var(--space-6, 24px);
+}
+
+/* Alerts */
+.alertSection {
+  margin-bottom: var(--space-5, 20px);
+}
+
+/* Workspace Title */
+.workspaceTitleSection {
+  margin-bottom: var(--space-6, 24px);
+}
+
+.pageTitle {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--color-text, #1e242c);
+  margin: 0 0 6px 0;
+  letter-spacing: -0.01em;
+}
+
+.pageSubtitle {
+  font-size: 14px;
+  color: var(--color-text-secondary, #525f70);
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Toolbar */
+.toolbarCard {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-sm, 4px);
+  padding: var(--space-4, 16px);
+  margin-bottom: var(--space-6, 24px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+}
+
+.filterControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  flex: 1;
+}
+
+.searchInput {
+  min-width: 260px;
+  max-width: 400px;
+  flex: 1;
+}
+
+.statusSelect {
+  width: 190px;
+}
+
+.summaryCount {
+  font-size: 13px;
+  color: var(--color-text-tertiary, #8c9ba5);
+  font-weight: 500;
+}
+
+/* Job List */
+.jobListStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+}
+
+/* Job Card (AssignedJobItem) */
+.jobCard {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-sm, 4px);
+  padding: var(--space-5, 20px);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.jobCard:hover {
+  border-color: var(--color-primary, #1890ff);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.cardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  padding-bottom: var(--space-3, 12px);
+  border-bottom: 1px solid var(--color-border-subtle, #eef1f4);
+  margin-bottom: var(--space-4, 16px);
+}
+
+.jobMetaLeft {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.jobCode {
+  font-family: var(--font-family-mono, monospace);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text, #1e242c);
+  background-color: var(--color-bg-subtle, #f0f2f5);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm, 4px);
+}
+
+.cardBadges {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+/* Route Display */
+.routeSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  margin-bottom: var(--space-4, 16px);
+}
+
+.routePoint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2, 8px);
+  font-size: 14px;
+}
+
+.routePointIcon {
+  margin-top: 2px;
+  font-size: 15px;
+}
+
+.pickupPoint .routePointIcon {
+  color: var(--color-primary, #1890ff);
+}
+
+.dropoffPoint .routePointIcon {
+  color: #52c41a;
+}
+
+.pointLabel {
+  font-weight: 600;
+  color: var(--color-text-secondary, #525f70);
+  min-width: 44px;
+}
+
+.pointAddress {
+  font-weight: 500;
+  color: var(--color-text, #1e242c);
+  line-height: 1.4;
+}
+
+/* Meta Details & Customer */
+.detailsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3, 12px);
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  background-color: var(--color-bg-subtle, #fafbfc);
+  border-radius: var(--radius-sm, 4px);
+  margin-bottom: var(--space-4, 16px);
+  font-size: 13px;
+}
+
+.detailItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  color: var(--color-text-secondary, #525f70);
+}
+
+.detailItem strong {
+  color: var(--color-text, #1e242c);
+}
+
+.phoneLink {
+  color: var(--color-primary, #1890ff);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.phoneLink:hover {
+  text-decoration: underline;
+}
+
+/* Card Action */
+.cardFooter {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-3, 12px);
+}
+
+.executeButton {
+  min-height: 44px; /* Touch target requirement AC-ST-12 */
+  font-weight: 600;
+  padding: 0 var(--space-5, 20px);
+}
+
+/* Responsive Rules (Section 23) */
+@media (max-width: 768px) {
+  .headerContainer {
+    padding: var(--space-3, 12px) var(--space-4, 16px);
+  }
+
+  .contentContainer {
+    padding: 0 var(--space-4, 16px);
+  }
+
+  .toolbarCard {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filterControls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .searchInput {
+    min-width: 100%;
+    max-width: 100%;
+  }
+
+  .statusSelect {
+    width: 100%;
+  }
+
+  .executeButton {
+    width: 100%;
+  }
+
+  .cardFooter {
+    justify-content: stretch;
+  }
+}

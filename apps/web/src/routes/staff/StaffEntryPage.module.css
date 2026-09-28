@@ -1,0 +1,257 @@
+/* Staff Entry Page - Visual Contract (STAFF_ENTRY_PAGE_DESIGN.md) */
+
+.pageWrapper {
+  min-height: calc(100vh - 160px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) var(--space-4);
+  background-color: var(--color-background, #f5f6f8);
+}
+
+.gatewayCard {
+  width: 100%;
+  max-width: 480px;
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-sm, 4px);
+  padding: var(--space-6) var(--space-6) var(--space-5);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.introSection {
+  margin-bottom: var(--space-5);
+}
+
+.badgeRow {
+  margin-bottom: var(--space-2);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  background-color: var(--color-neutral-subtle, #f0f2f5);
+  color: var(--color-text-secondary, #64748b);
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-sm, 4px);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.title {
+  margin: 0 0 var(--space-1) 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text-primary, #1e293b);
+  line-height: 1.3;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary, #64748b);
+  line-height: 1.5;
+}
+
+.roleSelectionGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+/* Role Option Card Component */
+.roleCard {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-4);
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-sm, 4px);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+  min-height: 56px;
+}
+
+.roleCard:hover {
+  background-color: #fafbfc;
+  border-color: var(--color-primary, #1890ff);
+}
+
+.roleCard:focus-visible {
+  outline: 2px solid var(--color-primary, #1890ff);
+  outline-offset: 2px;
+}
+
+.roleCardContent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.roleIconWrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  background-color: var(--color-neutral-subtle, #f0f2f5);
+  border-radius: var(--radius-sm, 4px);
+  color: var(--color-text-primary, #1e293b);
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.roleTextGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.roleTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1e293b);
+  line-height: 1.3;
+}
+
+.roleDescription {
+  font-size: 12px;
+  color: var(--color-text-secondary, #64748b);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.roleAffordance {
+  color: var(--color-text-tertiary, #94a3b8);
+  font-size: 14px;
+  transition: transform 0.15s ease, color 0.15s ease;
+  margin-left: var(--space-2);
+}
+
+.roleCard:hover .roleAffordance {
+  color: var(--color-primary, #1890ff);
+  transform: translateX(2px);
+}
+
+/* Auth Form Styles */
+.authFormWrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+.backNavRow {
+  margin-bottom: var(--space-3);
+}
+
+.backButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-primary, #1890ff);
+  cursor: pointer;
+}
+
+.backButton:hover {
+  text-decoration: underline;
+}
+
+.formHeader {
+  margin-bottom: var(--space-4);
+}
+
+.formTitle {
+  margin: 0 0 var(--space-1) 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-text-primary, #1e293b);
+}
+
+.formSubtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary, #64748b);
+}
+
+.alertBox {
+  margin-bottom: var(--space-4);
+}
+
+.fieldLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1e293b);
+}
+
+.inputIcon {
+  color: var(--color-text-tertiary, #94a3b8);
+}
+
+.helperText {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--color-text-secondary, #64748b);
+}
+
+.submitButton {
+  min-height: 42px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* Footer / Supporting Info (Section 22) */
+.supportingFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border-subtle, #eef1f4);
+  font-size: 12px;
+  color: var(--color-text-tertiary, #94a3b8);
+}
+
+.publicExitLink {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary, #64748b);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.publicExitLink:hover {
+  color: var(--color-text-primary, #1e293b);
+}
+
+/* Mobile Responsive (< 768px) */
+@media (max-width: 768px) {
+  .pageWrapper {
+    padding: var(--space-4) var(--space-3);
+    align-items: flex-start;
+  }
+
+  .gatewayCard {
+    max-width: 100%;
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .roleCard {
+    min-height: 60px;
+    padding: var(--space-3) var(--space-3);
+  }
+
+  .submitButton {
+    min-height: 44px;
+  }
+}

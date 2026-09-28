@@ -1,0 +1,39 @@
+/* Design System - Semantic Color Tokens (Light-only) */
+:root {
+  --color-bg: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #fafafa;
+  --color-surface-raised: #ffffff;
+
+  --color-border: #d9dde3;
+  --color-border-strong: #b8bec7;
+  --color-divider: #e8eaed;
+
+  --color-text: #1f2328;
+  --color-text-secondary: #59636e;
+  --color-text-muted: #737d87;
+  --color-text-disabled: #a3aab2;
+
+  --color-primary: #2457a6;
+  --color-primary-hover: #1d4a91;
+  --color-primary-active: #173d78;
+
+  --color-success: #2f7d32;
+  --color-success-bg: #edf7ee;
+
+  --color-warning: #a66a00;
+  --color-warning-bg: #fff7e6;
+
+  --color-danger: #b42318;
+  --color-danger-bg: #fff1f0;
+
+  --color-info: #2457a6;
+  --color-info-bg: #eef4ff;
+
+  --color-offline: #6b7280;
+  --color-offline-bg: #f3f4f6;
+  --color-syncing: #2457a6;
+  --color-syncing-bg: #eef4ff;
+  --color-conflict: #b42318;
+  --color-conflict-bg: #fff1f0;
+}

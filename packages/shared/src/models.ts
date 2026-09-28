@@ -1,0 +1,124 @@
+import {
+  BookingStatus,
+  EvidenceType,
+  InspectionCheckpoint,
+  ItemCondition,
+  JobStatus,
+  StaffRole,
+  StaffStatus,
+  SyncStatus
+} from './enums.js';
+
+export interface CustomerModel {
+  id: string;
+  phone: string;
+  displayName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffModel {
+  id: string;
+  phone: string;
+  displayName: string;
+  role?: StaffRole;
+  status: StaffStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BookingModel {
+  id: string;
+  customerId: string;
+  pickupAddress: string;
+  dropoffAddress: string;
+  estimatedVolume: number;
+  preferredTime: string;
+  status: BookingStatus;
+  createdAt: string;
+  updatedAt: string;
+  customer?: CustomerModel;
+}
+
+export interface ItemInspectionModel {
+  id: string;
+  itemId: string;
+  checkpoint: InspectionCheckpoint;
+  quantity: number;
+  condition: ItemCondition;
+  note: string | null;
+  inspectedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ItemModel {
+  id: string;
+  jobId: string;
+  name: string;
+  quantity: number;
+  createdAt: string;
+  updatedAt: string;
+  inspections?: ItemInspectionModel[];
+}
+
+export interface EvidenceModel {
+  id: string;
+  jobId: string;
+  itemId: string | null;
+  type: EvidenceType;
+  storageKey: string;
+  mimeType: string;
+  fileSize: number;
+  capturedAt: string;
+  latitude: number | null;
+  longitude: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SignatureModel {
+  id: string;
+  receiptId: string;
+  signerName: string;
+  storageKey: string;
+  mimeType: string;
+  signedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CompletionReceiptModel {
+  id: string;
+  jobId: string;
+  confirmedByName: string;
+  confirmedAt: string;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+  signature?: SignatureModel | null;
+}
+
+export interface JobModel {
+  id: string;
+  bookingId: string;
+  assignedStaffId: string;
+  scheduledAt: string;
+  status: JobStatus;
+  version: number;
+  pickupCheckinAt: string | null;
+  deliveryAt: string | null;
+  abandonedReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  booking?: BookingModel;
+  assignedStaff?: StaffModel;
+  items?: ItemModel[];
+  evidences?: EvidenceModel[];
+  completionReceipt?: CompletionReceiptModel | null;
+}
+
+export interface OfflineJobRecord extends JobModel {
+  localSyncStatus: SyncStatus;
+  localUpdatedAt: string;
+}

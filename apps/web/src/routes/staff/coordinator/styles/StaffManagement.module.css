@@ -1,0 +1,354 @@
+/* Staff Roster & Workload Management Styles - Coordinator Workspace */
+.staffManagementContainer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5, 20px);
+  width: 100%;
+}
+
+/* Roster Summary KPI Bar */
+.rosterKpiWrapper {
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-base, 8px);
+  padding: var(--space-4, 16px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.rosterKpiHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-3, 12px);
+}
+
+.rosterKpiTitle {
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary, #59636e);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rosterKpiGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3, 12px);
+}
+
+.rosterKpiCard {
+  background: var(--color-surface-subtle, #fafafa);
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-sm, 6px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  outline: none;
+  position: relative;
+  overflow: hidden;
+}
+
+.rosterKpiCard:hover {
+  background-color: #ffffff;
+  border-color: var(--color-primary, #2457a6);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.rosterKpiCardActive {
+  background-color: #ffffff !important;
+  border-color: var(--color-primary, #2457a6) !important;
+  box-shadow: 0 0 0 2px rgba(36, 87, 166, 0.15) !important;
+}
+
+.rosterKpiCardActive::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background-color: var(--color-primary, #2457a6);
+}
+
+.rosterKpiLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary, #59636e);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rosterKpiValue {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--color-text, #1f2328);
+  line-height: 1.1;
+  font-family: var(--font-family-mono, monospace);
+}
+
+.rosterKpiSubtext {
+  font-size: 11px;
+  color: var(--color-text-muted, #656d76);
+}
+
+/* Filter Toolbar */
+.filterToolbarWrapper {
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-base, 8px);
+  padding: var(--space-4, 16px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+
+.filterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filterControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+
+.filterActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.searchInput {
+  min-width: 260px;
+  max-width: 380px;
+  flex: 1;
+}
+
+.filterSelect {
+  min-width: 150px;
+}
+
+/* Staff Table Section */
+.staffTableSection {
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-base, 8px);
+  padding: var(--space-4, 16px);
+  overflow-x: auto;
+}
+
+.staffTableHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-3, 12px);
+}
+
+.staffTableTitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text, #1f2328);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.staffCountBadge {
+  font-size: 12px;
+  font-weight: 600;
+  background-color: #f0f2f5;
+  color: #59636e;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
+/* Table Cell Styling */
+.staffProfileCell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.staffAvatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1677ff 0%, #722ed1 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.staffInfoMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.staffNameRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.staffNameText {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--color-text, #1f2328);
+}
+
+.staffIdSubtext {
+  font-size: 11px;
+  color: #8c8c8c;
+  font-family: monospace;
+}
+
+.contactMetaCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.phoneLink {
+  color: var(--color-primary, #2457a6);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.phoneLink:hover {
+  text-decoration: underline;
+}
+
+.areaText {
+  font-size: 12px;
+  color: #59636e;
+}
+
+.vehicleText {
+  font-size: 11px;
+  color: #8c8c8c;
+}
+
+/* Workload Progress Cell */
+.workloadCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+}
+
+.workloadBarHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+
+.workloadRatioText {
+  font-weight: 600;
+  font-family: monospace;
+}
+
+.workloadPercentText {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.workloadProgressBar {
+  height: 8px;
+  background-color: #f0f0f0;
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+.workloadProgressFill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.workloadLow {
+  background-color: #52c41a;
+}
+
+.workloadMedium {
+  background-color: #1677ff;
+}
+
+.workloadHigh {
+  background-color: #faad14;
+}
+
+.workloadOverload {
+  background-color: #f5222d;
+}
+
+.workloadStatsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #8c8c8c;
+}
+
+/* Skills Cell */
+.skillsGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 220px;
+}
+
+/* Action Buttons Cell */
+.actionsGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Modal Form Styles */
+.modalFormWrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.formGridFull {
+  grid-column: span 2;
+}
+
+.formHelpText {
+  font-size: 12px;
+  color: #8c8c8c;
+  margin-top: 4px;
+}

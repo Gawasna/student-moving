@@ -1,0 +1,32 @@
+/* Design System - Typography Tokens */
+:root {
+  --font-sans: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, Menlo, monospace;
+
+  /* Font Sizes */
+  --font-size-display: 28px;
+  --font-size-h1: 24px;
+  --font-size-h2: 20px;
+  --font-size-h3: 16px;
+  --font-size-body: 14px;
+  --font-size-body-sm: 13px;
+  --font-size-label: 13px;
+  --font-size-caption: 12px;
+  --font-size-table: 13px;
+
+  /* Line Heights */
+  --line-height-display: 36px;
+  --line-height-h1: 32px;
+  --line-height-h2: 28px;
+  --line-height-h3: 24px;
+  --line-height-body: 22px;
+  --line-height-body-sm: 20px;
+  --line-height-label: 20px;
+  --line-height-caption: 18px;
+  --line-height-table: 20px;
+
+  /* Weights */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+}

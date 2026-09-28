@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Student Moving</string>
+    <string name="title_activity_main">Student Moving</string>
+    <string name="package_name">com.studentmoving.app</string>
+    <string name="custom_url_scheme">com.studentmoving.app</string>
+</resources>

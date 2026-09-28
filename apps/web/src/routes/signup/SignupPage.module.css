@@ -1,0 +1,168 @@
+/* Customer Signup Page - Visual Contract (CUSTOMER_SIGNUP_DESIGN_CONTRACT.md) */
+
+.pageWrapper {
+  min-height: calc(100vh - 160px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) var(--space-4);
+  background-color: var(--color-background, #f5f6f8);
+}
+
+.authCard {
+  width: 100%;
+  max-width: 440px;
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-sm, 4px);
+  padding: var(--space-6) var(--space-6) var(--space-5);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.headerSection {
+  margin-bottom: var(--space-5);
+}
+
+.badgeRow {
+  margin-bottom: var(--space-2);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  background-color: var(--color-neutral-subtle, #f0f2f5);
+  color: var(--color-text-secondary, #64748b);
+  border: 1px solid var(--color-border, #d9dde3);
+  border-radius: var(--radius-sm, 4px);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.title {
+  margin: 0 0 var(--space-1) 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text-primary, #1e293b);
+  line-height: 1.3;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary, #64748b);
+  line-height: 1.5;
+}
+
+.policyCallout {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: var(--radius-sm, 4px);
+  font-size: 12px;
+  color: #166534;
+}
+
+.policyIcon {
+  font-size: 14px;
+  color: #16a34a;
+}
+
+.formContainer {
+  margin-top: var(--space-2);
+}
+
+.alertBox {
+  margin-bottom: var(--space-4);
+}
+
+.fieldLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1e293b);
+}
+
+.inputIcon {
+  color: var(--color-text-tertiary, #94a3b8);
+}
+
+.helperText {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--color-text-secondary, #64748b);
+}
+
+.submitButton {
+  min-height: 42px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.switcherBox {
+  text-align: center;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-subtle, #eef1f4);
+  font-size: 13px;
+  color: var(--color-text-secondary, #64748b);
+}
+
+.linkButton {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary, #1890ff);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.linkButton:hover {
+  color: var(--color-primary-hover, #40a9ff);
+}
+
+.staffLinkBox {
+  margin-top: var(--space-4);
+  text-align: center;
+}
+
+.staffLink {
+  background: none;
+  border: none;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--color-text-tertiary, #94a3b8);
+  cursor: pointer;
+  border-radius: var(--radius-sm, 4px);
+  transition: color 0.15s ease;
+}
+
+.staffLink:hover {
+  color: var(--color-text-secondary, #64748b);
+  background-color: var(--color-neutral-subtle, #f0f2f5);
+}
+
+/* Mobile Responsive (< 768px) */
+@media (max-width: 768px) {
+  .pageWrapper {
+    padding: var(--space-4) var(--space-3);
+    align-items: flex-start;
+  }
+
+  .authCard {
+    max-width: 100%;
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .submitButton {
+    min-height: 44px;
+  }
+}
