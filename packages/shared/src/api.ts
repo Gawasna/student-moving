@@ -124,3 +124,53 @@ export interface CompleteJobRequest {
   note?: string;
   signatureBase64?: string;
 }
+
+export type CustomerBookingTrackingPhase =
+  | 'CREATED'
+  | 'CONFIRMED'
+  | 'IN_PROGRESS'
+  | 'IN_TRANSIT'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export interface CustomerBookingTrackingReceiptDto {
+  confirmedByName: string;
+  confirmedAt: string;
+  note: string | null;
+  signerName: string | null;
+  signedAt: string | null;
+}
+
+export interface CustomerBookingTrackingDto {
+  phase: CustomerBookingTrackingPhase;
+  phaseLabel: string;
+  jobStatus: JobStatus | null;
+  scheduledAt: string | null;
+  pickupCheckinAt: string | null;
+  deliveryAt: string | null;
+  assignedStaff: {
+    displayName: string;
+    phone: string;
+  } | null;
+  completionReceipt: CustomerBookingTrackingReceiptDto | null;
+}
+
+export interface CustomerBookingDetailDto extends BookingModel {
+  tracking: CustomerBookingTrackingDto;
+}
+
+export interface CancelBookingRequest {
+  reason?: string;
+  cancellationReason?: string;
+}
+
+export interface CancelBookingResponse {
+  id: string;
+  status: BookingStatus;
+  cancellationReason: string | null;
+  cancelledAt: string | null;
+  updatedAt: string;
+}
+
+export type CustomerBookingsListResponse = CustomerBookingDetailDto[];
+export type CustomerBookingDetailResponse = CustomerBookingDetailDto;

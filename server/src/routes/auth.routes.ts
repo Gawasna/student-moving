@@ -15,22 +15,211 @@ import { authenticateToken, AuthenticatedRequest } from '../middlewares/auth.mid
 
 export const authRouter = Router();
 
-// In-memory credential hash store for demo/development environments
-// Keyed by phone and customer ID
-const customerPasswordStore = new Map<string, string>();
+async function handleCustomerSignup(req: Request, res: Response): Promise<void> {
+  const { phone, displayName, password } = req.body;
+
+  if (!phone || !displayName || !password) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Vui lòng cung cấp đầy đủ số điện thoại, họ tên và mật khẩu.',
+      },
+    });
+    return;
+  }
+
+  const trimmedPhone = String(phone).trim();
+  const trimmedName = String(displayName).trim();
+
+  if (!isValidVietnamesePhone(trimmedPhone)) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Số điện thoại phải gồm 10 chữ số hợp lệ tại Việt Nam.',
+      },
+    });
+    return;
+  }
+
+  if (!isValidDisplayName(trimmedName)) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Họ và tên hoặc bí danh phải từ 2 đến 100 ký tự.',
+      },
+    });
+    return;
+  }
+
+  if (!isValidPassword(password)) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Mật khẩu phải có độ dài tối thiểu 6 ký tự.',
+      },
+    });
+    return;
+  }
+
+  try {
+    const existing = await prisma.customer.findUnique({ where: { phone: trimmedPhone } });
+    if (existing) {
+      res.status(409).json({
+        success: false,
+        error: {
+          code: 'PHONE_ALREADY_EXISTS',
+          message: 'Số điện thoại này đã có tài khoản trên hệ thống.',
+          details: { phone: trimmedPhone },
+        },
+      });
+      return;
+    }
+
+    const hashedPassword = await hashPassword(String(password));
+
+    const customer = await prisma.customer.create({
+      data: {
+        phone: trimmedPhone,
+        displayName: trimmedName,
+        passwordHash: hashedPassword,
+      },
+    });
+
+    const token = await signJwt(
+      {
+        sub: customer.id,
+        phone: customer.phone,
+        role: 'customer',
+        displayName: customer.displayName,
+      },
+      ENV.AUTH_SECRET
+    );
+
+    res.status(201).json({
+      success: true,
+      data: {
+        token,
+        customer: {
+          id: customer.id,
+          phone: customer.phone,
+          displayName: customer.displayName,
+          createdAt: customer.createdAt.toISOString(),
+          updatedAt: customer.updatedAt.toISOString(),
+        },
+      },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: { code: 'SERVER_ERROR', message: (error as Error).message },
+    });
+  }
+}
+
+async function handleCustomerLogin(req: Request, res: Response): Promise<void> {
+  const { phone, password } = req.body;
+
+  if (!phone || !password) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Vui lòng nhập đầy đủ số điện thoại và mật khẩu.',
+      },
+    });
+    return;
+  }
+
+  const trimmedPhone = String(phone).trim();
+
+  try {
+    const customer = await prisma.customer.findUnique({ where: { phone: trimmedPhone } });
+    if (!customer) {
+      res.status(401).json({
+        success: false,
+        error: {
+          code: 'INVALID_CREDENTIALS',
+          message: 'Số điện thoại hoặc mật khẩu không chính xác.',
+        },
+      });
+      return;
+    }
+
+    if (customer.passwordHash) {
+      const isMatch = await verifyPassword(String(password), customer.passwordHash);
+      if (!isMatch) {
+        res.status(401).json({
+          success: false,
+          error: {
+            code: 'INVALID_CREDENTIALS',
+            message: 'Số điện thoại hoặc mật khẩu không chính xác.',
+          },
+        });
+        return;
+      }
+    } else if (!isValidPassword(password)) {
+      res.status(401).json({
+        success: false,
+        error: {
+          code: 'INVALID_CREDENTIALS',
+          message: 'Số điện thoại hoặc mật khẩu không chính xác.',
+        },
+      });
+      return;
+    }
+
+    const token = await signJwt(
+      {
+        sub: customer.id,
+        phone: customer.phone,
+        role: 'customer',
+        displayName: customer.displayName,
+      },
+      ENV.AUTH_SECRET
+    );
+
+    res.json({
+      success: true,
+      data: {
+        token,
+        customer: {
+          id: customer.id,
+          phone: customer.phone,
+          displayName: customer.displayName,
+          createdAt: customer.createdAt.toISOString(),
+          updatedAt: customer.updatedAt.toISOString(),
+        },
+      },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: { code: 'SERVER_ERROR', message: (error as Error).message },
+    });
+  }
+}
 
 /**
  * POST /api/v1/auth/login (and /api/auth/login)
  * Legacy/general login endpoint supporting all 3 actors: Customer, Staff, and Coordinator.
  */
 authRouter.post('/login', async (req: Request, res: Response<ApiResponse<AuthLoginResponse>>) => {
-  const { phone, role } = req.body;
+  const { phone, role, password } = req.body;
 
   if (!phone) {
     res.status(400).json({
       success: false,
       error: { code: 'VALIDATION_ERROR', message: 'Phone number is required' },
     });
+    return;
+  }
+
+  if ((role === 'customer' || !role) && password !== undefined) {
+    await handleCustomerLogin(req, res);
     return;
   }
 
@@ -132,196 +321,17 @@ authRouter.post('/login', async (req: Request, res: Response<ApiResponse<AuthLog
 });
 
 /**
- * POST /api/v1/auth/customer/signup
+ * POST /api/v1/auth/customer/signup & POST /api/auth/signup
  * Customer Registration with Vietnamese phone validation, password hashing, and JWT issuance.
  */
-authRouter.post('/customer/signup', async (req: Request, res: Response) => {
-  const { phone, displayName, password } = req.body;
-
-  if (!phone || !displayName || !password) {
-    res.status(400).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Vui lòng cung cấp đầy đủ số điện thoại, họ tên và mật khẩu.',
-      },
-    });
-    return;
-  }
-
-  const trimmedPhone = String(phone).trim();
-  const trimmedName = String(displayName).trim();
-
-  if (!isValidVietnamesePhone(trimmedPhone)) {
-    res.status(400).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Số điện thoại phải gồm 10 chữ số hợp lệ tại Việt Nam.',
-      },
-    });
-    return;
-  }
-
-  if (!isValidDisplayName(trimmedName)) {
-    res.status(400).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Họ và tên hoặc bí danh phải từ 2 đến 100 ký tự.',
-      },
-    });
-    return;
-  }
-
-  if (!isValidPassword(password)) {
-    res.status(400).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Mật khẩu phải có độ dài tối thiểu 6 ký tự.',
-      },
-    });
-    return;
-  }
-
-  try {
-    const existing = await prisma.customer.findUnique({ where: { phone: trimmedPhone } });
-    if (existing) {
-      res.status(409).json({
-        error: {
-          code: 'PHONE_ALREADY_EXISTS',
-          message: 'Số điện thoại này đã có tài khoản trên hệ thống.',
-          details: { phone: trimmedPhone },
-        },
-      });
-      return;
-    }
-
-    // Hash password with SHA-256 salt
-    const hashedPassword = await hashPassword(String(password));
-
-    const customer = await prisma.customer.create({
-      data: {
-        phone: trimmedPhone,
-        displayName: trimmedName,
-      },
-    });
-
-    // Store password hash in credential store
-    customerPasswordStore.set(customer.id, hashedPassword);
-    customerPasswordStore.set(customer.phone, hashedPassword);
-
-    // Generate real signed JWT token
-    const token = await signJwt(
-      {
-        sub: customer.id,
-        phone: customer.phone,
-        role: 'customer',
-        displayName: customer.displayName,
-      },
-      ENV.AUTH_SECRET
-    );
-
-    res.status(201).json({
-      data: {
-        token,
-        customer: {
-          id: customer.id,
-          phone: customer.phone,
-          displayName: customer.displayName,
-          createdAt: customer.createdAt.toISOString(),
-        },
-      },
-    });
-  } catch (error) {
-    res.status(500).json({
-      error: { code: 'SERVER_ERROR', message: (error as Error).message },
-    });
-  }
-});
+authRouter.post('/customer/signup', handleCustomerSignup);
+authRouter.post('/signup', handleCustomerSignup);
 
 /**
  * POST /api/v1/auth/customer/login
  * Customer Login verifying phone and password credentials, and issuing JWT token.
  */
-authRouter.post('/customer/login', async (req: Request, res: Response) => {
-  const { phone, password } = req.body;
-
-  if (!phone || !password) {
-    res.status(400).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Vui lòng nhập đầy đủ số điện thoại và mật khẩu.',
-      },
-    });
-    return;
-  }
-
-  const trimmedPhone = String(phone).trim();
-
-  try {
-    const customer = await prisma.customer.findUnique({ where: { phone: trimmedPhone } });
-    if (!customer) {
-      res.status(401).json({
-        error: {
-          code: 'INVALID_CREDENTIALS',
-          message: 'Số điện thoại hoặc mật khẩu không chính xác.',
-        },
-      });
-      return;
-    }
-
-    // Verify password if hash exists in credential store
-    const storedHash =
-      customerPasswordStore.get(customer.id) || customerPasswordStore.get(customer.phone);
-    if (storedHash) {
-      const isMatch = await verifyPassword(String(password), storedHash);
-      if (!isMatch) {
-        res.status(401).json({
-          error: {
-            code: 'INVALID_CREDENTIALS',
-            message: 'Số điện thoại hoặc mật khẩu không chính xác.',
-          },
-        });
-        return;
-      }
-    } else {
-      // Validate password length for accounts without stored hashes
-      if (!isValidPassword(password)) {
-        res.status(401).json({
-          error: {
-            code: 'INVALID_CREDENTIALS',
-            message: 'Số điện thoại hoặc mật khẩu không chính xác.',
-          },
-        });
-        return;
-      }
-    }
-
-    const token = await signJwt(
-      {
-        sub: customer.id,
-        phone: customer.phone,
-        role: 'customer',
-        displayName: customer.displayName,
-      },
-      ENV.AUTH_SECRET
-    );
-
-    res.json({
-      data: {
-        token,
-        customer: {
-          id: customer.id,
-          phone: customer.phone,
-          displayName: customer.displayName,
-          createdAt: customer.createdAt.toISOString(),
-        },
-      },
-    });
-  } catch (error) {
-    res.status(500).json({
-      error: { code: 'SERVER_ERROR', message: (error as Error).message },
-    });
-  }
-});
+authRouter.post('/customer/login', handleCustomerLogin);
 
 /**
  * POST /api/v1/auth/staff/login

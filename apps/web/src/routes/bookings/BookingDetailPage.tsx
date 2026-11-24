@@ -1,0 +1,310 @@
+import React, { useEffect, useState } from 'react';
+import { Alert } from 'antd';
+import {
+  ArrowLeft,
+  Calendar,
+  MapPin,
+  Package,
+  Phone,
+  Truck,
+  User,
+} from 'lucide-react';
+import { CustomerBookingDetailDto } from '@student-moving/shared';
+import {
+  Button,
+  ErrorState,
+  Heading,
+  Inline,
+  LoadingState,
+  OfflineBanner,
+  PageHeader,
+  PageShell,
+  Stack,
+  StatusBadge,
+  Text,
+} from '@/design-system';
+import { bookingService } from '../../services/booking.service';
+import { BookingTimeline } from './components/BookingTimeline';
+import { CancelBookingModal } from './components/CancelBookingModal';
+import { CompletionReceiptCard } from './components/CompletionReceiptCard';
+import styles from './BookingsPage.module.css';
+
+export interface BookingDetailPageProps {
+  bookingId: string;
+  isOffline: boolean;
+  onBack: () => void;
+  onUnauthorized: () => void;
+}
+
+export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
+  bookingId,
+  isOffline,
+  onBack,
+  onUnauthorized,
+}) => {
+  const [booking, setBooking] = useState<CustomerBookingDetailDto | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorState, setErrorState] = useState<{
+    message: string;
+    isAccessOrNotFound: boolean;
+  } | null>(null);
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+
+  const loadDetail = async () => {
+    setIsLoading(true);
+    setErrorState(null);
+
+    const res = await bookingService.getBookingDetail(bookingId);
+    setIsLoading(false);
+
+    if (res.success && res.data) {
+      setBooking(res.data);
+      return;
+    }
+
+    if (res.error?.unauthorized) {
+      onUnauthorized();
+      return;
+    }
+
+    const isAccessOrNotFound =
+      res.error?.statusCode === 403 ||
+      res.error?.statusCode === 404 ||
+      res.error?.code === 'FORBIDDEN' ||
+      res.error?.code === 'NOT_FOUND';
+
+    setErrorState({
+      message: res.error?.message || 'Không thể tải thông tin chi tiết đơn đặt lịch.',
+      isAccessOrNotFound,
+    });
+  };
+
+  useEffect(() => {
+    loadDetail();
+  }, [bookingId]);
+
+  const formatDate = (iso: string) =>
+    new Date(iso).toLocaleString('vi-VN', {
+      dateStyle: 'full',
+      timeStyle: 'short',
+    });
+
+  const canCancel =
+    booking && (booking.status === 'CREATED' || booking.status === 'CONFIRMED');
+  const isConvertedActive =
+    booking &&
+    booking.status === 'CONVERTED' &&
+    booking.tracking.phase !== 'COMPLETED';
+
+  return (
+    <PageShell maxWidth={960}>
+      <OfflineBanner
+        isOffline={isOffline}
+        message="Bạn đang ngoại tuyến. Dữ liệu trạng thái đơn cần kết nối mạng để làm mới."
+      />
+
+      <PageHeader
+        title={booking ? `Chi tiết đơn #${booking.id.slice(0, 8)}` : 'Chi tiết đơn đặt lịch'}
+        description="Theo dõi trạng thái xử lý thực tế và thông tin nhân viên phụ trách."
+        actions={
+          <Button variant="default" onClick={onBack} style={{ minHeight: 44 }}>
+            <ArrowLeft size={16} style={{ marginRight: 6 }} />
+            Quay lại danh sách
+          </Button>
+        }
+      />
+
+      {isLoading ? (
+        <LoadingState type="skeleton" rows={6} />
+      ) : errorState ? (
+        <Stack gap="md">
+          <ErrorState
+            title={
+              errorState.isAccessOrNotFound
+                ? 'Không thể truy cập đơn đặt lịch'
+                : 'Lỗi tải thông tin đơn'
+            }
+            message={errorState.message}
+            onRetry={errorState.isAccessOrNotFound ? undefined : loadDetail}
+          />
+          <div>
+            <Button variant="primary" onClick={onBack} style={{ minHeight: 44 }}>
+              Quay lại danh sách đơn
+            </Button>
+          </div>
+        </Stack>
+      ) : booking ? (
+        <div className={styles.detailGrid}>
+          {/* Left Column: Timeline & Route Details */}
+          <Stack gap="md">
+            <div className={styles.sectionCard}>
+              <Stack gap="md">
+                <Inline justify="space-between" align="center" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <Heading level={3} style={{ margin: 0 }}>
+                    Tiến trình thực hiện
+                  </Heading>
+                  <StatusBadge status={booking.tracking.phase} label={booking.tracking.phaseLabel} />
+                </Inline>
+
+                <BookingTimeline
+                  tracking={booking.tracking}
+                  createdAt={booking.createdAt}
+                  cancelledAt={booking.cancelledAt}
+                  cancellationReason={booking.cancellationReason}
+                />
+              </Stack>
+            </div>
+
+            {booking.tracking.phase === 'COMPLETED' &&
+              booking.tracking.completionReceipt && (
+                <CompletionReceiptCard receipt={booking.tracking.completionReceipt} />
+              )}
+
+            <div className={styles.sectionCard}>
+              <Stack gap="sm">
+                <Heading level={3} style={{ margin: 0 }}>
+                  Thông tin lộ trình & đồ đạc
+                </Heading>
+
+                <div className={styles.infoRow}>
+                  <Inline gap="xs" align="center">
+                    <MapPin size={15} color="var(--color-primary)" />
+                    <Text variant="secondary">Điểm lấy đồ</Text>
+                  </Inline>
+                  <Text weight="medium" style={{ textAlign: 'right', maxWidth: '65%' }}>
+                    {booking.pickupAddress}
+                  </Text>
+                </div>
+
+                <div className={styles.infoRow}>
+                  <Inline gap="xs" align="center">
+                    <MapPin size={15} color="var(--color-success)" />
+                    <Text variant="secondary">Điểm trả đồ</Text>
+                  </Inline>
+                  <Text weight="medium" style={{ textAlign: 'right', maxWidth: '65%' }}>
+                    {booking.dropoffAddress}
+                  </Text>
+                </div>
+
+                <div className={styles.infoRow}>
+                  <Inline gap="xs" align="center">
+                    <Calendar size={15} color="var(--color-text-secondary)" />
+                    <Text variant="secondary">Thời gian hẹn</Text>
+                  </Inline>
+                  <Text weight="semibold">{formatDate(booking.preferredTime)}</Text>
+                </div>
+
+                <div className={styles.infoRow}>
+                  <Inline gap="xs" align="center">
+                    <Package size={15} color="var(--color-text-secondary)" />
+                    <Text variant="secondary">Khối lượng ước tính</Text>
+                  </Inline>
+                  <Text weight="semibold">{booking.estimatedVolume} m³</Text>
+                </div>
+              </Stack>
+            </div>
+          </Stack>
+
+          {/* Right Column: Assigned Staff & Safe Actions */}
+          <Stack gap="md">
+            <div className={styles.staffCard}>
+              <Stack gap="sm">
+                <Inline gap="xs" align="center">
+                  <Truck size={18} color="var(--color-primary)" />
+                  <Heading level={3} style={{ margin: 0 }}>
+                    Phân bổ vận chuyển
+                  </Heading>
+                </Inline>
+
+                {booking.tracking.assignedStaff ? (
+                  <Stack gap="xs">
+                    <Inline gap="xs" align="center">
+                      <User size={15} color="var(--color-text-secondary)" />
+                      <Text weight="semibold">
+                        {booking.tracking.assignedStaff.displayName}
+                      </Text>
+                    </Inline>
+                    <Inline gap="xs" align="center">
+                      <Phone size={15} color="var(--color-primary)" />
+                      <a
+                        href={`tel:${booking.tracking.assignedStaff.phone}`}
+                        style={{ color: 'var(--color-primary)', fontWeight: 600 }}
+                      >
+                        {booking.tracking.assignedStaff.phone}
+                      </a>
+                    </Inline>
+                    <Text variant="secondary" style={{ fontSize: 12 }}>
+                      Tổng đài hỗ trợ: <a href="tel:19001234">1900 1234</a>
+                    </Text>
+                  </Stack>
+                ) : (
+                  <Text variant="secondary" style={{ fontSize: 13 }}>
+                    Điều phối viên đang sắp xếp xe và nhân viên phù hợp với lịch hẹn của bạn.
+                  </Text>
+                )}
+              </Stack>
+            </div>
+
+            <div className={styles.sectionCard}>
+              <Stack gap="sm">
+                <Heading level={3} style={{ margin: 0 }}>
+                  Thao tác đơn hàng
+                </Heading>
+
+                {isConvertedActive && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="Không thể tự hủy trực tuyến"
+                    description="Đơn chuyển trọ đã được điều phối nhân viên. Vui lòng liên hệ tổng đài để được hỗ trợ điều chỉnh"
+                  />
+                )}
+
+                {canCancel && (
+                  <div className={styles.dangerSection} style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
+                    <Text variant="secondary" style={{ fontSize: 13 }}>
+                      Bạn có thể hủy lịch miễn phí trước khi đơn được điều phối nhân viên hiện trường.
+                    </Text>
+                    <Button
+                      variant="danger"
+                      onClick={() => setIsCancelModalOpen(true)}
+                      disabled={isOffline}
+                      className={styles.cancelButton}
+                    >
+                      Hủy lịch đặt
+                    </Button>
+                  </div>
+                )}
+
+                {booking.status === 'CANCELLED' && (
+                  <Text variant="secondary" style={{ fontSize: 13 }}>
+                    Đơn này đã được hủy. Bạn có thể tạo lịch đặt mới bất cứ lúc nào.
+                  </Text>
+                )}
+
+                {booking.tracking.phase === 'COMPLETED' && (
+                  <Text variant="secondary" style={{ fontSize: 13 }}>
+                    Chuyến chuyển trọ đã hoàn tất thành công. Cảm ơn bạn đã sử dụng Student Moving.
+                  </Text>
+                )}
+              </Stack>
+            </div>
+          </Stack>
+        </div>
+      ) : null}
+
+      {booking && (
+        <CancelBookingModal
+          open={isCancelModalOpen}
+          bookingId={booking.id}
+          onClose={() => setIsCancelModalOpen(false)}
+          onSuccess={() => {
+            setIsCancelModalOpen(false);
+            loadDetail();
+          }}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
+    </PageShell>
+  );
+};

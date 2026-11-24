@@ -54,12 +54,13 @@ enum EvidenceType {
 }
 
 model Customer {
-  id          String    @id @default(uuid()) @db.Uuid
-  phone       String    @unique @db.VarChar(50)
-  displayName String    @map("display_name") @db.VarChar(255)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  bookings    Booking[]
+  id           String    @id @default(uuid()) @db.Uuid
+  phone        String    @unique @db.VarChar(50)
+  displayName  String    @map("display_name") @db.VarChar(255)
+  passwordHash String?   @map("password_hash") @db.Text
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  bookings     Booking[]
 
   @@map("customers")
 }
@@ -78,15 +79,17 @@ model Staff {
 }
 
 model Booking {
-  id              String        @id @default(uuid()) @db.Uuid
-  customerId      String        @map("customer_id") @db.Uuid
-  pickupAddress   String        @map("pickup_address") @db.Text
-  dropoffAddress  String        @map("dropoff_address") @db.Text
-  estimatedVolume Decimal       @map("estimated_volume") @db.Decimal(10, 2)
-  preferredTime   DateTime      @map("preferred_time") @db.Timestamptz
-  status          BookingStatus @default(CREATED)
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  id                 String        @id @default(uuid()) @db.Uuid
+  customerId         String        @map("customer_id") @db.Uuid
+  pickupAddress      String        @map("pickup_address") @db.Text
+  dropoffAddress     String        @map("dropoff_address") @db.Text
+  estimatedVolume    Decimal       @map("estimated_volume") @db.Decimal(10, 2)
+  preferredTime      DateTime      @map("preferred_time") @db.Timestamptz
+  status             BookingStatus @default(CREATED)
+  cancellationReason String?       @map("cancellation_reason") @db.Text
+  cancelledAt        DateTime?     @map("cancelled_at") @db.Timestamptz
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
   job      Job?

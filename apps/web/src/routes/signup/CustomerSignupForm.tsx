@@ -25,8 +25,10 @@ export const CustomerSignupForm: React.FC<CustomerSignupFormProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [phoneConflict, setPhoneConflict] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const handleSubmit = async (values: CustomerSignupPayload) => {
+    setValidationErrors([]);
     if (isOffline) {
       setGeneralError('Bạn đang ngoại tuyến. Không thể tạo tài khoản lúc này.');
       return;
@@ -108,10 +110,37 @@ export const CustomerSignupForm: React.FC<CustomerSignupFormProps> = ({
         </div>
       )}
 
+      {/* Validation Error Summary */}
+      {validationErrors.length > 0 && (
+        <div className={styles.alertBox} role="alert" aria-live="assertive">
+          <Alert
+            type="error"
+            showIcon
+            message="Vui lòng kiểm tra lại thông tin đăng ký:"
+            description={
+              <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                {validationErrors.map((err, idx) => (
+                  <li key={idx}>{err}</li>
+                ))}
+              </ul>
+            }
+            closable
+            onClose={() => setValidationErrors([])}
+          />
+        </div>
+      )}
+
       <Form<CustomerSignupPayload>
         form={form}
         layout="vertical"
+        validateTrigger="onBlur"
         onFinish={handleSubmit}
+        onFinishFailed={({ errorFields }) => {
+          const msgs = errorFields
+            .flatMap((f) => f.errors)
+            .filter((m): m is string => Boolean(m));
+          setValidationErrors(msgs);
+        }}
         requiredMark={false}
         scrollToFirstError
       >

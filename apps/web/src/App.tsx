@@ -11,11 +11,12 @@ import { ServicePage } from './routes/services';
 import { PricingPage } from './routes/pricing';
 import { SignupPage } from './routes/signup';
 import { LoginPage } from './routes/login';
+import { MyBookingsPage, BookingDetailPage } from './routes/bookings';
 import { StaffEntryPage, StaffWorkspace, CoordinatorWorkspace } from './routes/staff';
 import { CustomerBookingPage } from './features/customer/CustomerBookingPage';
 import { FieldExecutionPage } from './features/jobs/FieldExecutionPage';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
-import { authService, StaffSession } from './services/auth.service';
+import { authService, CustomerSession, StaffSession } from './services/auth.service';
 import {
   SyncQueueItem,
   SyncStatus,
@@ -122,6 +123,14 @@ const initialDemoJobs: JobModel[] = [
 export const App: React.FC = () => {
   const { isOnline } = useNetworkStatus();
 
+  const [customerSession, setCustomerSession] = useState<CustomerSession | null>(() =>
+    authService.getSession()
+  );
+  const [selectedBookingId, setSelectedBookingId] = useState<string | null>(() => {
+    const match = window.location.pathname.match(/^\/bookings\/([^/]+)$/);
+    return match ? decodeURIComponent(match[1]) : null;
+  });
+
   // Initialize navigation and query params from browser URL
   const [activeNav, setActiveNav] = useState<NavKey>(() => {
     const path = window.location.pathname;
@@ -130,12 +139,18 @@ export const App: React.FC = () => {
     if (path === '/services') return 'services';
     if (path === '/pricing') return 'pricing';
     if (path === '/booking') return 'customer';
+    if (path === '/bookings') return authService.getSession() ? 'bookings' : 'login';
+    if (/^\/bookings\/[^/]+$/.test(path)) return authService.getSession() ? 'booking-detail' : 'login';
     if (path === '/staff') return 'staff';
     return 'home';
   });
 
   const [redirectUrl, setRedirectUrl] = useState<string>(() => {
+    const path = window.location.pathname;
     const params = new URLSearchParams(window.location.search);
+    if ((path === '/bookings' || /^\/bookings\/[^/]+$/.test(path)) && !authService.getSession()) {
+      return path;
+    }
     return params.get('redirect') || '/booking';
   });
 
@@ -186,17 +201,35 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (isOnline) {
       authService.verifySession().then((isValid) => {
-        if (!isValid && staffSession) {
-          setStaffSession(null);
+        if (!isValid) {
+          if (staffSession) setStaffSession(null);
+          if (customerSession) setCustomerSession(null);
+        } else {
+          setCustomerSession(authService.getSession());
         }
       });
     }
   }, [isOnline]);
 
-  // Synchronize browser history and activeNav
+  // Synchronize browser history and activeNav with Route Guard for customer bookings
   const navigateTo = (nav: NavKey, urlPath?: string) => {
+    const currentCustomer = authService.getSession();
+    if ((nav === 'bookings' || nav === 'booking-detail') && !currentCustomer) {
+      const intendedTarget = urlPath || '/bookings';
+      setRedirectUrl(intendedTarget);
+      setActiveNav('login');
+      const loginPath = `/login?redirect=${encodeURIComponent(intendedTarget)}`;
+      if (window.location.pathname + window.location.search !== loginPath) {
+        window.history.pushState(null, '', loginPath);
+      }
+      return;
+    }
+
     setActiveNav(nav);
     setSelectedJobId(null);
+    if (nav !== 'booking-detail') {
+      setSelectedBookingId(null);
+    }
     const targetPath =
       urlPath ||
       (nav === 'home'
@@ -219,6 +252,23 @@ export const App: React.FC = () => {
       setRedirectUrl(redirectParam);
       setRoleParam(roleP);
 
+      const bookingMatch = path.match(/^\/bookings\/([^/]+)$/);
+      if (path === '/bookings' || bookingMatch) {
+        if (!authService.getSession()) {
+          setRedirectUrl(path);
+          setActiveNav('login');
+          return;
+        }
+        if (bookingMatch) {
+          setSelectedBookingId(decodeURIComponent(bookingMatch[1]));
+          setActiveNav('booking-detail');
+          return;
+        }
+        setSelectedBookingId(null);
+        setActiveNav('bookings');
+        return;
+      }
+
       if (path === '/signup') setActiveNav('signup');
       else if (path === '/login') setActiveNav('login');
       else if (path === '/services') setActiveNav('services');
@@ -237,14 +287,37 @@ export const App: React.FC = () => {
   };
 
   const handleAuthSuccess = (targetRedirect: string) => {
+    setCustomerSession(authService.getSession());
     const validated = authService.validateRedirect(targetRedirect);
-    if (validated === '/services') {
+    const bookingMatch = validated.match(/^\/bookings\/([^/]+)$/);
+    if (validated === '/bookings') {
+      navigateTo('bookings', '/bookings');
+    } else if (bookingMatch) {
+      setSelectedBookingId(decodeURIComponent(bookingMatch[1]));
+      navigateTo('booking-detail', validated);
+    } else if (validated === '/services') {
       navigateTo('services', '/services');
     } else if (validated === '/pricing') {
       navigateTo('pricing', '/pricing');
     } else {
       navigateTo('customer', '/booking');
     }
+  };
+
+  const handleLogoutCustomer = async () => {
+    await authService.logout();
+    setCustomerSession(null);
+    setSelectedBookingId(null);
+    if (activeNav === 'bookings' || activeNav === 'booking-detail') {
+      navigateTo('home', '/');
+    }
+  };
+
+  const handleUnauthorizedBooking = () => {
+    authService.clearSession();
+    setCustomerSession(null);
+    const currentPath = window.location.pathname;
+    navigateTo('login', `/login?redirect=${encodeURIComponent(currentPath || '/bookings')}`);
   };
 
   const handleQueueMutation = (type: string, payload: unknown) => {
@@ -315,6 +388,12 @@ export const App: React.FC = () => {
         isSyncing={isSyncing}
         pendingSyncCount={syncQueue.length}
         onOpenSyncDrawer={() => setIsSyncDrawerOpen(true)}
+        customerSession={customerSession}
+        onLogoutCustomer={handleLogoutCustomer}
+        onNavigateLogin={() => {
+          setRedirectUrl('/bookings');
+          navigateTo('login', '/login?redirect=%2Fbookings');
+        }}
       >
         {activeNav === 'home' && (
           <HomePage
@@ -363,7 +442,33 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeNav === 'customer' && <CustomerBookingPage isOffline={!isOnline} />}
+        {activeNav === 'customer' && (
+          <CustomerBookingPage
+            isOffline={!isOnline}
+            onNavigateBookings={() => navigateTo('bookings', '/bookings')}
+          />
+        )}
+
+        {activeNav === 'bookings' && customerSession && (
+          <MyBookingsPage
+            isOffline={!isOnline}
+            onSelectBooking={(id) => {
+              setSelectedBookingId(id);
+              navigateTo('booking-detail', `/bookings/${encodeURIComponent(id)}`);
+            }}
+            onNavigateCreateBooking={handleNavigateBooking}
+            onUnauthorized={handleUnauthorizedBooking}
+          />
+        )}
+
+        {activeNav === 'booking-detail' && customerSession && selectedBookingId && (
+          <BookingDetailPage
+            bookingId={selectedBookingId}
+            isOffline={!isOnline}
+            onBack={() => navigateTo('bookings', '/bookings')}
+            onUnauthorized={handleUnauthorizedBooking}
+          />
+        )}
 
         {/* Staff Entry Gateway (STAFF_ENTRY_PAGE_DESIGN.md) */}
         {activeNav === 'staff' && !staffSession && (

@@ -18,9 +18,9 @@ import {
   SERVICE_PACKAGES,
   ServicePackage,
   CreateBookingRequest,
-  ApiResponse,
 } from '@student-moving/shared';
 import { authService } from '../../services/auth.service';
+import { bookingService } from '../../services/booking.service';
 import { PackageSelector } from './components/PackageSelector';
 import { VolumeEstimator } from './components/VolumeEstimator';
 import { BookingSuccessCard } from './components/BookingSuccessCard';
@@ -38,9 +38,13 @@ import {
 
 export interface CustomerBookingPageProps {
   isOffline: boolean;
+  onNavigateBookings?: () => void;
 }
 
-export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({ isOffline }) => {
+export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
+  isOffline,
+  onNavigateBookings,
+}) => {
   // Read query params from URL if navigated from /services or /pricing
   const getInitialParams = () => {
     const params = new URLSearchParams(window.location.search);
@@ -153,29 +157,22 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({ isOffl
     };
 
     try {
-      const res = await fetch('/api/bookings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const result = await bookingService.createBooking(payload);
 
-      const json: ApiResponse<BookingModel> = await res.json();
-
-      if (res.ok && json.success && json.data) {
-        setCreatedBooking(json.data);
-      } else {
-        if (json.error?.details && Array.isArray(json.error.details)) {
+      if (result.success && result.data) {
+        setCreatedBooking(result.data);
+      } else if (result.error) {
+        if (result.error.details && Array.isArray(result.error.details)) {
           const detailMap: Record<string, string> = {};
-          json.error.details.forEach((d: any) => {
+          result.error.details.forEach((d) => {
             if (d.field && d.message) detailMap[d.field] = d.message;
           });
           setErrors(detailMap);
         } else {
-          setErrors({ form: json.error?.message || 'Không thể tạo đơn đặt lịch. Vui lòng thử lại.' });
+          setErrors({ form: result.error.message });
         }
       }
     } catch {
-      // Offline fallback: when server is unreachable
       if (isOffline) {
         setErrors({ form: 'Bạn đang ngoại tuyến. Vui lòng kết nối Internet để gửi yêu cầu đặt lịch.' });
       } else {
@@ -208,7 +205,11 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({ isOffl
       />
 
       {createdBooking ? (
-        <BookingSuccessCard booking={createdBooking} onReset={handleReset} />
+        <BookingSuccessCard
+          booking={createdBooking}
+          onReset={handleReset}
+          onNavigateBookings={onNavigateBookings}
+        />
       ) : (
         <form onSubmit={handleSubmit} noValidate>
           <Stack gap="lg">

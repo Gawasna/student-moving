@@ -1,8 +1,10 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'http';
+import { signJwt } from '@student-moving/shared';
 import { createApp } from '../../src/app';
 import { prisma } from '../../src/db/prisma';
+import { ENV } from '../../src/config/env';
 
 describe('API Integration: Booking Routes (TASK-SDLC-20261124-customer-h)', () => {
   let server: http.Server;
@@ -157,7 +159,18 @@ describe('API Integration: Booking Routes (TASK-SDLC-20261124-customer-h)', () =
   });
 
   it('TC-01.6: should return list of bookings on GET /api/bookings', async () => {
-    const res = await fetch(`${baseUrl}/api/bookings?customerId=${testCustomerId}`);
+    const token = await signJwt(
+      {
+        sub: testCustomerId,
+        phone: testPhone,
+        role: 'customer',
+        displayName: 'Test Customer Hero Flow',
+      },
+      ENV.AUTH_SECRET
+    );
+    const res = await fetch(`${baseUrl}/api/bookings?customerId=${testCustomerId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.success, true);

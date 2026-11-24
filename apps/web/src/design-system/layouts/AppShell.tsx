@@ -1,13 +1,24 @@
 import React, { useState } from 'react';
 import { Drawer, Divider } from 'antd';
-import { Menu, ChevronRight } from 'lucide-react';
+import { Menu, ChevronRight, User, LogOut, ClipboardList } from 'lucide-react';
 import { SyncIndicator } from '../patterns/SyncIndicator';
 import { ScrollIndicator } from '../patterns/ScrollIndicator';
 import { Button } from '../components/Button';
 import { Text } from '../primitives/Text';
+import type { CustomerSession } from '../../services/auth.service';
 import styles from './AppShell.module.css';
 
-export type NavKey = 'home' | 'services' | 'pricing' | 'customer' | 'staff' | 'sync' | 'signup' | 'login';
+export type NavKey =
+  | 'home'
+  | 'services'
+  | 'pricing'
+  | 'customer'
+  | 'bookings'
+  | 'booking-detail'
+  | 'staff'
+  | 'sync'
+  | 'signup'
+  | 'login';
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -18,6 +29,9 @@ export interface AppShellProps {
   isSyncing?: boolean;
   pendingSyncCount?: number;
   onOpenSyncDrawer?: () => void;
+  customerSession?: CustomerSession | null;
+  onLogoutCustomer?: () => void;
+  onNavigateLogin?: () => void;
 }
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -29,6 +43,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   isSyncing = false,
   pendingSyncCount = 0,
   onOpenSyncDrawer,
+  customerSession,
+  onLogoutCustomer,
+  onNavigateLogin,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -41,12 +58,15 @@ export const AppShell: React.FC<AppShellProps> = ({
     }
   };
 
-  const navItems = [
-    { key: 'home' as NavKey, label: 'Trang Chủ' },
-    { key: 'services' as NavKey, label: 'Dịch Vụ' },
-    { key: 'pricing' as NavKey, label: 'Bảng Giá' },
-    { key: 'staff' as NavKey, label: 'Hiện Trường' },
+  const navItems: Array<{ key: NavKey; label: string }> = [
+    { key: 'home', label: 'Trang Chủ' },
+    { key: 'services', label: 'Dịch Vụ' },
+    { key: 'pricing', label: 'Bảng Giá' },
+    ...(customerSession ? [{ key: 'bookings' as NavKey, label: 'Đơn Của Tôi' }] : []),
+    { key: 'staff', label: 'Hiện Trường' },
   ];
+
+  const isBookingsActive = activeNav === 'bookings' || activeNav === 'booking-detail';
 
   return (
     <div className={styles.shell}>
@@ -68,24 +88,70 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </div>
 
-          {/* Desktop Navigation Bar (Quy Trình and FAQ removed - they are on Home) */}
+          {/* Desktop Navigation Bar */}
           <nav className={styles.desktopNav} aria-label="Điều hướng chính">
-            {navItems.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => handleNavClick(item.key)}
-                className={`${styles.navButton} ${
-                  activeNav === item.key ? styles.navButtonActive : ''
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+            {navItems.map((item) => {
+              const isActive =
+                item.key === 'bookings' ? isBookingsActive : activeNav === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => handleNavClick(item.key)}
+                  className={`${styles.navButton} ${isActive ? styles.navButtonActive : ''}`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </nav>
 
           {/* Desktop Actions & Status */}
           <div className={styles.desktopActions}>
+            {customerSession ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+                <button
+                  type="button"
+                  onClick={() => handleNavClick('bookings')}
+                  className={styles.navButton}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 'var(--space-1)',
+                    fontSize: 13,
+                    color: 'var(--color-text)',
+                  }}
+                  aria-label="Tài khoản khách hàng"
+                >
+                  <User size={14} />
+                  <span>{customerSession.customer.displayName}</span>
+                </button>
+                {onLogoutCustomer && (
+                  <Button
+                    variant="default"
+                    size="small"
+                    onClick={onLogoutCustomer}
+                    aria-label="Đăng xuất"
+                  >
+                    <LogOut size={14} style={{ marginRight: 4 }} />
+                    Đăng xuất
+                  </Button>
+                )}
+              </div>
+            ) : (
+              onNavigateLogin && (
+                <Button
+                  variant={activeNav === 'login' ? 'default' : 'default'}
+                  size="small"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onNavigateLogin();
+                  }}
+                >
+                  Đăng nhập
+                </Button>
+              )
+            )}
             <Button
               variant={activeNav === 'customer' ? 'default' : 'primary'}
               size="small"
@@ -149,30 +215,90 @@ export const AppShell: React.FC<AppShellProps> = ({
         styles={{ body: { padding: '16px' } }}
       >
         <nav className={styles.mobileDrawerNav} aria-label="Điều hướng di động">
-          {navItems.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => handleNavClick(item.key)}
-              className={`${styles.mobileNavItem} ${
-                activeNav === item.key ? styles.mobileNavItemActive : ''
-              }`}
-            >
-              <span>{item.label}</span>
-              <ChevronRight size={16} style={{ color: 'var(--color-text-muted)' }} />
-            </button>
-          ))}
+          {navItems.map((item) => {
+            const isActive =
+              item.key === 'bookings' ? isBookingsActive : activeNav === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleNavClick(item.key)}
+                className={`${styles.mobileNavItem} ${isActive ? styles.mobileNavItemActive : ''}`}
+              >
+                <span>{item.label}</span>
+                <ChevronRight size={16} style={{ color: 'var(--color-text-muted)' }} />
+              </button>
+            );
+          })}
         </nav>
 
-        <div className={styles.mobileDrawerCta}>
+        <div className={styles.mobileDrawerCta} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
           <Button
             variant={activeNav === 'customer' ? 'default' : 'primary'}
             size="middle"
             onClick={() => handleNavClick('customer')}
-            style={{ width: '100%' }}
+            style={{ width: '100%', minHeight: 44 }}
           >
             Đăng Ký Đặt Dịch Vụ
           </Button>
+          {customerSession ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 'var(--space-2)',
+                  padding: 'var(--space-2) var(--space-3)',
+                  background: 'var(--color-surface-subtle)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-sm)',
+                }}
+              >
+                <User size={16} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>{customerSession.customer.displayName}</div>
+                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{customerSession.customer.phone}</div>
+                </div>
+              </div>
+              <Button
+                variant="default"
+                size="middle"
+                onClick={() => handleNavClick('bookings')}
+                style={{ width: '100%', minHeight: 44 }}
+              >
+                <ClipboardList size={16} style={{ marginRight: 6 }} />
+                Đơn Của Tôi
+              </Button>
+              {onLogoutCustomer && (
+                <Button
+                  variant="default"
+                  size="middle"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onLogoutCustomer();
+                  }}
+                  style={{ width: '100%', minHeight: 44 }}
+                >
+                  <LogOut size={16} style={{ marginRight: 6 }} />
+                  Đăng xuất
+                </Button>
+              )}
+            </div>
+          ) : (
+            onNavigateLogin && (
+              <Button
+                variant="default"
+                size="middle"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onNavigateLogin();
+                }}
+                style={{ width: '100%', minHeight: 44 }}
+              >
+                Đăng nhập khách hàng
+              </Button>
+            )
+          )}
         </div>
 
         <Divider style={{ margin: '16px 0' }} />

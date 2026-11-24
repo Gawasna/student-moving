@@ -96,6 +96,26 @@ class AuthService {
   }
 
   /**
+   * Check whether a JWT token is expired based on its exp claim
+   */
+  isTokenExpired(token: string | null | undefined): boolean {
+    if (!token) return true;
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    try {
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const payloadJson = atob(base64);
+      const payload = JSON.parse(payloadJson) as { exp?: number };
+      if (typeof payload.exp === 'number') {
+        return Date.now() >= payload.exp * 1000;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Get active customer session if present
    */
   getSession(): CustomerSession | null {
@@ -104,6 +124,10 @@ class AuthService {
       if (!stored) return null;
       const parsed = JSON.parse(stored) as CustomerSession;
       if (parsed && parsed.token && parsed.customer?.id) {
+        if (this.isTokenExpired(parsed.token)) {
+          this.clearSession();
+          return null;
+        }
         return parsed;
       }
       return null;
@@ -124,6 +148,24 @@ class AuthService {
    */
   clearSession(): void {
     localStorage.removeItem(SESSION_STORAGE_KEY);
+  }
+
+  /**
+   * Customer Logout (best-effort API notification + local session clear)
+   */
+  async logout(): Promise<void> {
+    const session = this.getSession();
+    if (session?.token && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      try {
+        await fetch('/api/v1/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.token}` },
+        });
+      } catch {
+        // Best-effort server logout
+      }
+    }
+    this.clearSession();
   }
 
   /**
@@ -347,11 +389,29 @@ class AuthService {
     const token = staffSession?.token || customerSession?.token;
     if (!token) return false;
 
+    if (this.isTokenExpired(token)) {
+      if (staffSession) this.clearStaffSession();
+      if (customerSession) this.clearSession();
+      return false;
+    }
+
     try {
       const res = await fetch('/api/v1/auth/me', {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.data?.role === 'customer' && json?.data?.user && customerSession) {
+          this.setSession({
+            token: customerSession.token,
+            customer: {
+              ...customerSession.customer,
+              id: json.data.user.id || customerSession.customer.id,
+              phone: json.data.user.phone || customerSession.customer.phone,
+              displayName: json.data.user.displayName || customerSession.customer.displayName,
+            },
+          });
+        }
         return true;
       }
       if (res.status === 401) {

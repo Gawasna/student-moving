@@ -26,6 +26,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   const [form] = Form.useForm<CustomerLoginPayload>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   useEffect(() => {
     if (prefilledPhone) {
@@ -34,6 +35,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   }, [prefilledPhone, form]);
 
   const handleSubmit = async (values: CustomerLoginPayload) => {
+    setValidationErrors([]);
     if (isOffline) {
       setLoginError('Bạn đang ngoại tuyến. Không thể xác thực tài khoản lúc này.');
       return;
@@ -78,10 +80,37 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
         </div>
       )}
 
+      {/* Validation Error Summary */}
+      {validationErrors.length > 0 && (
+        <div className={styles.alertBox} role="alert" aria-live="assertive">
+          <Alert
+            type="error"
+            showIcon
+            message="Vui lòng kiểm tra lại thông tin đăng nhập:"
+            description={
+              <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                {validationErrors.map((err, idx) => (
+                  <li key={idx}>{err}</li>
+                ))}
+              </ul>
+            }
+            closable
+            onClose={() => setValidationErrors([])}
+          />
+        </div>
+      )}
+
       <Form<CustomerLoginPayload>
         form={form}
         layout="vertical"
+        validateTrigger="onBlur"
         onFinish={handleSubmit}
+        onFinishFailed={({ errorFields }) => {
+          const msgs = errorFields
+            .flatMap((f) => f.errors)
+            .filter((m): m is string => Boolean(m));
+          setValidationErrors(msgs);
+        }}
         requiredMark={false}
         scrollToFirstError
       >

@@ -35,6 +35,8 @@ export interface BookingModel {
   estimatedVolume: number;
   preferredTime: string;
   status: BookingStatus;
+  cancellationReason?: string | null;
+  cancelledAt?: string | null;
   createdAt: string;
   updatedAt: string;
   customer?: CustomerModel;

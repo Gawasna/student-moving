@@ -6,11 +6,13 @@ import { CheckCircle2, Copy, Check, MapPin, Calendar, Box as BoxIcon, Phone, Clo
 export interface BookingSuccessCardProps {
   booking: BookingModel;
   onReset: () => void;
+  onNavigateBookings?: () => void;
 }
 
 export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
   booking,
   onReset,
+  onNavigateBookings,
 }) => {
   const [copied, setCopied] = useState(false);
 
@@ -217,8 +219,21 @@ export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
           </Stack>
         </Box>
 
-        <Inline justify="center" gap="md" style={{ paddingTop: 'var(--space-2)' }}>
-          <Button variant="primary" onClick={onReset} style={{ minHeight: '44px', minWidth: '180px' }}>
+        <Inline justify="center" gap="md" style={{ paddingTop: 'var(--space-2)', flexWrap: 'wrap' }}>
+          {onNavigateBookings && (
+            <Button
+              variant="primary"
+              onClick={onNavigateBookings}
+              style={{ minHeight: '44px', minWidth: '200px' }}
+            >
+              Xem danh sách đơn của tôi
+            </Button>
+          )}
+          <Button
+            variant={onNavigateBookings ? 'default' : 'primary'}
+            onClick={onReset}
+            style={{ minHeight: '44px', minWidth: '180px' }}
+          >
             Tạo Yêu Cầu Chuyển Trọ Khác
           </Button>
         </Inline>
