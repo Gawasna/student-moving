@@ -233,12 +233,7 @@ export const App: React.FC = () => {
   }, []);
 
   const handleNavigateBooking = () => {
-    if (authService.isAuthenticated()) {
-      navigateTo('customer', '/booking');
-    } else {
-      setRedirectUrl('/booking');
-      navigateTo('signup', '/signup?redirect=/booking');
-    }
+    navigateTo('customer', '/booking');
   };
 
   const handleAuthSuccess = (targetRedirect: string) => {

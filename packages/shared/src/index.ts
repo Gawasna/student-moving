@@ -6,3 +6,4 @@ export * from './crypto.js';
 export * from './sync.js';
 export * from './state-machine.js';
 export * from './sync-engine.js';
+export * from './constants/moving-catalog.js';

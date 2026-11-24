@@ -92,7 +92,11 @@ export interface CreateBookingRequest {
   pickupAddress: string;
   dropoffAddress: string;
   estimatedVolume: number;
-  preferredTime: string;
+  preferredTime: string; // ISO 8601 string
+  phone?: string;
+  customerId?: string;
+  customerNote?: string;
+  packageId?: string;
 }
 
 export interface CheckinJobRequest {
