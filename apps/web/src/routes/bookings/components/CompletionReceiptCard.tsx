@@ -21,32 +21,32 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({ re
     <div className={styles.receiptCard}>
       <Stack gap="sm">
         <Inline gap="xs" align="center">
-          <CheckCircle2 size={20} color="var(--color-success)" />
-          <Heading level={3} style={{ margin: 0, color: 'var(--color-success)' }}>
+          <CheckCircle2 size={20} className={styles.receiptIcon} aria-hidden="true" />
+          <Heading level={3} className={styles.receiptHeading}>
             Biên bản nghiệm thu bàn giao
           </Heading>
         </Inline>
 
-        <Text variant="secondary" style={{ fontSize: 13 }}>
+        <Text variant="secondary" className={styles.smallText}>
           Đơn chuyển trọ đã hoàn tất và được xác nhận bàn giao tại điểm đến.
         </Text>
 
         <div className={styles.infoRow}>
-          <Text variant="secondary" style={{ fontSize: 13 }}>
+          <Text variant="secondary" className={styles.smallText}>
             Thời gian nghiệm thu
           </Text>
-          <Text weight="semibold" style={{ fontSize: 13 }}>
+          <Text weight="semibold" className={styles.smallText}>
             {formatTime(receipt.confirmedAt)}
           </Text>
         </div>
 
         <div className={styles.infoRow}>
-          <Text variant="secondary" style={{ fontSize: 13 }}>
+          <Text variant="secondary" className={styles.smallText}>
             Nhân viên bàn giao
           </Text>
           <Inline gap="xs" align="center">
-            <UserCheck size={14} color="var(--color-success)" />
-            <Text weight="semibold" style={{ fontSize: 13 }}>
+            <UserCheck size={14} className={styles.receiptIcon} aria-hidden="true" />
+            <Text weight="semibold" className={styles.smallText}>
               {receipt.confirmedByName}
             </Text>
           </Inline>
@@ -54,12 +54,12 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({ re
 
         {receipt.signerName && (
           <div className={styles.infoRow}>
-            <Text variant="secondary" style={{ fontSize: 13 }}>
+            <Text variant="secondary" className={styles.smallText}>
               Người xác nhận ký nhận
             </Text>
             <Inline gap="xs" align="center">
-              <FileCheck2 size={14} color="var(--color-success)" />
-              <Text weight="semibold" style={{ fontSize: 13 }}>
+              <FileCheck2 size={14} className={styles.receiptIcon} aria-hidden="true" />
+              <Text weight="semibold" className={styles.smallText}>
                 {receipt.signerName}
                 {receipt.signedAt ? ` (${formatTime(receipt.signedAt)})` : ''}
               </Text>
@@ -69,16 +69,16 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({ re
 
         {receipt.note && (
           <div className={styles.infoRow}>
-            <Text variant="secondary" style={{ fontSize: 13 }}>
+            <Text variant="secondary" className={styles.smallText}>
               Ghi chú bàn giao
             </Text>
-            <Text style={{ fontSize: 13 }}>{receipt.note}</Text>
+            <Text className={styles.smallText}>{receipt.note}</Text>
           </div>
         )}
 
-        <Inline gap="xs" align="center" style={{ paddingTop: 4 }}>
-          <PhoneCall size={14} color="var(--color-text-secondary)" />
-          <Text variant="secondary" style={{ fontSize: 12 }}>
+        <Inline gap="xs" align="center" className={styles.receiptFooter}>
+          <PhoneCall size={14} className={styles.metaIcon} aria-hidden="true" />
+          <Text variant="secondary" className={styles.captionText}>
             Cần hỗ trợ sau bàn giao? Liên hệ tổng đài CSKH: <a href="tel:19001234">1900 1234</a>
           </Text>
         </Inline>

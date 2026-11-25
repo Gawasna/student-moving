@@ -1,4 +1,4 @@
-import { JobModel as SharedJobModel, JobStatus, StaffRole } from '@student-moving/shared';
+import { JobModel as SharedJobModel, JobStatus, StaffRole, SyncStatus } from '@student-moving/shared';
 
 /**
  * Trạng thái trực vận hành của nhân sự thực địa
@@ -127,6 +127,10 @@ export interface CoordinatorJobModel extends Omit<SharedJobModel, 'status'> {
   incidents?: OperationalIncident[];
   notes?: string;
   priority?: 'NORMAL' | 'HIGH' | 'URGENT';
+  localSyncStatus?: SyncStatus;
+  hasSyncConflict?: boolean;
+  serverVersion?: number;
+  syncErrorMessage?: string;
 }
 export type JobModel = CoordinatorJobModel;
 
@@ -138,6 +142,7 @@ export interface CoordinatorFilterState {
   status?: string; // 'ALL' | CoordinatorJobStatus
   staffId?: string; // Lọc theo nhân sự được giao
   hasIncident?: boolean; // Chỉ lấy đơn có sự cố
+  hasSyncConflict?: boolean; // Chỉ lấy đơn có xung đột/lỗi đồng bộ OCC
   priority?: 'NORMAL' | 'HIGH' | 'URGENT';
   area?: string; // Khu vực KTX / Quận
   dateFrom?: string; // ISO date string

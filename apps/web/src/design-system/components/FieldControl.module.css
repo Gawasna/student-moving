@@ -1,0 +1,14 @@
+.control {
+  width: 100%;
+  min-height: var(--ds-control-height);
+}
+
+@media (pointer: coarse) {
+  .control {
+    min-height: 44px;
+  }
+}
+
+:global([data-density="field"]) .control {
+  min-height: 48px;
+}

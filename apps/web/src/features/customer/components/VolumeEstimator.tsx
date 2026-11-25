@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { STUDENT_MOVING_CATALOG } from '@student-moving/shared';
 import { Box, Stack, Inline, Text, Heading, Button } from '@/design-system';
 import { Plus, Minus, Calculator, RotateCcw } from 'lucide-react';
+import styles from '../CustomerBookingPage.module.css';
 
 export interface VolumeEstimatorProps {
   currentVolume?: number;
@@ -46,124 +47,73 @@ export const VolumeEstimator: React.FC<VolumeEstimatorProps> = ({
 
   return (
     <Box
-      surface="default"
+      surface="subtle"
       border
       radius="md"
-      padding="var(--space-4)"
-      style={{
-        background: 'var(--color-surface-subtle, #f8fafc)',
-        borderColor: 'var(--color-border-subtle, #e2e8f0)',
-      }}
+      className={styles.estimatorBox}
     >
       <Stack gap="md">
-        <Inline justify="space-between" align="center">
+        <Inline justify="space-between" align="center" className={styles.estimatorHeader}>
           <Inline gap="xs" align="center">
-            <Calculator size={18} color="var(--color-primary, #2563eb)" />
-            <Heading level={3} style={{ fontSize: 'var(--font-size-base, 16px)', margin: 0 }}>
+            <Calculator size={18} className={styles.estimatorTitleIcon} aria-hidden="true" />
+            <Heading level={3} className={styles.sectionHeading}>
               Công cụ tính thể tích đồ trọ (Volume Estimator)
             </Heading>
           </Inline>
           <Button
-            variant="default"
+            variant="secondary"
             size="small"
             onClick={handleReset}
-            style={{ minHeight: '36px' }}
+            className={styles.estimatorResetBtn}
+            icon={<RotateCcw size={14} aria-hidden="true" />}
           >
-            <RotateCcw size={14} style={{ marginRight: '4px' }} />
             Xóa chọn
           </Button>
         </Inline>
 
-        <Text variant="secondary" style={{ fontSize: 'var(--font-size-xs, 12px)' }}>
+        <Text variant="secondary" className={styles.captionText}>
           Chọn số lượng các món đồ dùng sinh viên phổ biến bên dưới để ước lượng tổng thể tích chính xác.
         </Text>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-            gap: 'var(--space-3)',
-          }}
-        >
+        <div className={styles.estimatorGrid}>
           {STUDENT_MOVING_CATALOG.map((item) => {
             const count = quantities[item.id] || 0;
             return (
-              <div
-                key={item.id}
-                style={{
-                  background: 'var(--color-surface, #ffffff)',
-                  border: '1px solid var(--color-border, #e2e8f0)',
-                  borderRadius: 'var(--radius-md, 8px)',
-                  padding: 'var(--space-3)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 'var(--space-2)',
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Text weight="medium" style={{ fontSize: 'var(--font-size-sm, 14px)' }}>
+              <div key={item.id} className={styles.estimatorItemCard}>
+                <div className={styles.estimatorItemMeta}>
+                  <Text weight="medium" className={styles.smallText}>
                     {item.name}
                   </Text>
-                  <Text variant="secondary" style={{ fontSize: '11px' }}>
+                  <Text variant="secondary" className={styles.microText}>
                     {item.volumeM3} m³ / món
                   </Text>
                 </div>
 
                 <Inline gap="xs" align="center">
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    htmlType="button"
                     onClick={() => handleUpdate(item.id, -1)}
                     disabled={count === 0}
-                    style={{
-                      width: '44px',
-                      height: '44px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      border: '1px solid var(--color-border, #cbd5e1)',
-                      borderRadius: 'var(--radius-md, 6px)',
-                      background: count === 0 ? 'var(--color-surface-disabled, #f1f5f9)' : '#ffffff',
-                      color: count === 0 ? 'var(--color-text-disabled, #94a3b8)' : '#0f172a',
-                      cursor: count === 0 ? 'not-allowed' : 'pointer',
-                      outline: 'none',
-                    }}
+                    className={styles.qtyButton}
                     aria-label={`Giảm số lượng ${item.name}`}
                   >
-                    <Minus size={16} />
-                  </button>
+                    <Minus size={16} aria-hidden="true" />
+                  </Button>
 
-                  <div
-                    style={{
-                      minWidth: '28px',
-                      textAlign: 'center',
-                      fontWeight: 600,
-                      fontSize: 'var(--font-size-sm, 14px)',
-                    }}
-                  >
+                  <div className={styles.qtyValue} aria-live="polite">
                     {count}
                   </div>
 
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    htmlType="button"
                     onClick={() => handleUpdate(item.id, 1)}
-                    style={{
-                      width: '44px',
-                      height: '44px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      border: '1px solid var(--color-border, #cbd5e1)',
-                      borderRadius: 'var(--radius-md, 6px)',
-                      background: '#ffffff',
-                      color: 'var(--color-primary, #2563eb)',
-                      cursor: 'pointer',
-                      outline: 'none',
-                    }}
+                    className={styles.qtyButton}
                     aria-label={`Tăng số lượng ${item.name}`}
                   >
-                    <Plus size={16} />
-                  </button>
+                    <Plus size={16} aria-hidden="true" />
+                  </Button>
                 </Inline>
               </div>
             );
@@ -173,24 +123,14 @@ export const VolumeEstimator: React.FC<VolumeEstimatorProps> = ({
         <Box
           surface="default"
           radius="md"
-          padding="var(--space-3)"
-          style={{
-            background: 'var(--color-primary-subtle, #eff6ff)',
-            border: '1px solid var(--color-primary-border, #bfdbfe)',
-          }}
+          className={styles.estimatorSummaryBox}
         >
-          <Inline justify="space-between" align="center" style={{ flexWrap: 'wrap', gap: '8px' }}>
+          <Inline justify="space-between" align="center" className={styles.estimatorSummaryRow}>
             <div>
-              <Text variant="secondary" style={{ fontSize: 'var(--font-size-xs, 12px)' }}>
+              <Text variant="secondary" className={styles.captionText}>
                 Tổng thể tích đồ đã chọn:
               </Text>
-              <Text
-                weight="semibold"
-                style={{
-                  fontSize: 'var(--font-size-h3, 18px)',
-                  color: 'var(--color-primary, #2563eb)',
-                }}
-              >
+              <Text weight="semibold" className={styles.estimatorTotalValue}>
                 {roundedVolume > 0 ? `${roundedVolume} m³` : '0 m³ (Chưa chọn đồ)'}
               </Text>
             </div>
@@ -198,7 +138,7 @@ export const VolumeEstimator: React.FC<VolumeEstimatorProps> = ({
             <Button
               variant="primary"
               onClick={() => onApplyVolume(roundedVolume > 0 ? roundedVolume : 1.0)}
-              style={{ minHeight: '44px' }}
+              className={styles.estimatorApplyBtn}
             >
               Áp dụng thể tích ({roundedVolume > 0 ? `${roundedVolume} m³` : '1.0 m³'})
             </Button>

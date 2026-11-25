@@ -1,10 +1,6 @@
 import React from 'react';
-import { Input, Select, Button } from 'antd';
-import {
-  SearchOutlined,
-  ReloadOutlined,
-  FilterOutlined,
-} from '@ant-design/icons';
+import { Filter, RefreshCw, Search } from 'lucide-react';
+import { Button, Input, Select } from '@/design-system';
 import { CoordinatorFilterState, CoordinatorJobStatus, StaffProfile } from '../types';
 import styles from '../styles/DispatchBoard.module.css';
 
@@ -26,6 +22,8 @@ const DEFAULT_AREAS = [
   'Thủ Đức',
 ];
 
+const SYNC_CONFLICT_TAB = 'SYNC_CONFLICT';
+
 const STATUS_OPTIONS = [
   { key: 'ALL', label: 'Tất cả' },
   { key: CoordinatorJobStatus.PENDING, label: 'Chờ phân công' },
@@ -33,6 +31,7 @@ const STATUS_OPTIONS = [
   { key: CoordinatorJobStatus.IN_PROGRESS, label: 'Đang thực hiện' },
   { key: CoordinatorJobStatus.COMPLETED, label: 'Đã hoàn tất' },
   { key: CoordinatorJobStatus.INCIDENT, label: 'Sự cố' },
+  { key: SYNC_CONFLICT_TAB, label: 'Xung đột đồng bộ' },
 ];
 
 export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
@@ -44,7 +43,9 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
   onRefresh,
   isLoading = false,
 }) => {
-  const currentStatus = filterState.hasIncident
+  const currentStatus = filterState.hasSyncConflict
+    ? SYNC_CONFLICT_TAB
+    : filterState.hasIncident
     ? CoordinatorJobStatus.INCIDENT
     : filterState.status || 'ALL';
 
@@ -56,17 +57,26 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
   };
 
   const handleStatusTabClick = (statusKey: string) => {
-    if (statusKey === CoordinatorJobStatus.INCIDENT) {
+    if (statusKey === SYNC_CONFLICT_TAB) {
+      onChange({
+        ...filterState,
+        status: 'ALL',
+        hasIncident: undefined,
+        hasSyncConflict: true,
+      });
+    } else if (statusKey === CoordinatorJobStatus.INCIDENT) {
       onChange({
         ...filterState,
         status: 'ALL',
         hasIncident: true,
+        hasSyncConflict: undefined,
       });
     } else {
       onChange({
         ...filterState,
         status: statusKey,
         hasIncident: undefined,
+        hasSyncConflict: undefined,
       });
     }
   };
@@ -95,6 +105,7 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
         area: undefined,
         staffId: undefined,
         hasIncident: undefined,
+        hasSyncConflict: undefined,
       });
     }
   };
@@ -106,7 +117,7 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
         <div className={styles.searchField}>
           <Input
             data-testid="filter-search-input"
-            prefix={<SearchOutlined style={{ color: 'var(--color-text-muted)' }} />}
+            prefix={<Search size={15} className={styles.searchIconMuted} aria-hidden="true" />}
             placeholder="Tìm theo mã Job, khách hàng, lộ trình, nhân viên..."
             value={filterState.search || ''}
             onChange={handleSearchChange}
@@ -118,10 +129,10 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
         <div className={styles.filterSelect}>
           <Select
             data-testid="filter-area-select"
-            style={{ width: '100%' }}
+            className={styles.filterSelectControl}
             placeholder="Khu vực hoạt động"
             value={filterState.area || 'ALL'}
-            onChange={handleAreaChange}
+            onChange={(val) => handleAreaChange(String(val))}
             options={[
               { value: 'ALL', label: 'Tất cả khu vực' },
               ...areas.map((a) => ({ value: a, label: a })),
@@ -133,10 +144,10 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
         <div className={styles.filterSelect}>
           <Select
             data-testid="filter-staff-select"
-            style={{ width: '100%' }}
+            className={styles.filterSelectControl}
             placeholder="Nhân sự phụ trách"
             value={filterState.staffId || 'ALL'}
-            onChange={handleStaffChange}
+            onChange={(val) => handleStaffChange(String(val))}
             options={[
               { value: 'ALL', label: 'Tất cả nhân sự' },
               ...staffList.map((s) => ({
@@ -150,16 +161,19 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
         {/* Actions */}
         <div className={styles.filterActions}>
           <Button
+            variant="secondary"
             data-testid="filter-reset-button"
-            icon={<FilterOutlined />}
+            icon={<Filter size={14} aria-hidden="true" />}
             onClick={handleReset}
           >
             Xóa lọc
           </Button>
           {onRefresh && (
             <Button
+              variant="secondary"
               data-testid="filter-refresh-button"
-              icon={<ReloadOutlined spin={isLoading} />}
+              loading={isLoading}
+              icon={<RefreshCw size={14} aria-hidden="true" />}
               onClick={onRefresh}
             >
               Làm mới
@@ -173,17 +187,18 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
         {STATUS_OPTIONS.map((opt) => {
           const isActive = currentStatus === opt.key;
           return (
-            <button
+            <Button
               key={opt.key}
-              type="button"
+              variant={isActive ? 'primary' : 'secondary'}
+              size="small"
               role="tab"
               aria-selected={isActive}
               data-testid={`status-tab-${opt.key}`}
-              className={`${styles.statusTab} ${isActive ? styles.statusTabActive : ''}`}
+              className={`${styles.statusTab} ${isActive ? styles.statusTabActive : ''}`.trim()}
               onClick={() => handleStatusTabClick(opt.key)}
             >
               {opt.label}
-            </button>
+            </Button>
           );
         })}
       </div>

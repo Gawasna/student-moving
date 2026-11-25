@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Input, Select, InputNumber, Button, Alert } from 'antd';
-import { UserOutlined, PhoneOutlined } from '@ant-design/icons';
+import { Alert, InputNumber, Modal } from 'antd';
+import { Phone, User } from 'lucide-react';
 import { StaffRole } from '@student-moving/shared';
+import { Button, FormField, Input, Select } from '@/design-system';
 import {
   StaffDutyStatus,
   StaffProfile,
@@ -73,7 +74,6 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
   const [rating, setRating] = useState<number>(staff?.rating ?? 5.0);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Sync state whenever modal opens or target staff changes
   useEffect(() => {
     if (staff) {
       setDisplayName(staff.displayName || '');
@@ -100,14 +100,12 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
   }, [staff, open]);
 
   const handleSubmit = async () => {
-    // 1. Validate display name
     const trimmedName = displayName.trim();
     if (!trimmedName || trimmedName.length < 2) {
       setValidationError('Họ và tên nhân sự là bắt buộc (tối thiểu 2 ký tự).');
       return;
     }
 
-    // 2. Validate phone number
     const trimmedPhone = phone.trim();
     if (!trimmedPhone || !VN_PHONE_REGEX.test(trimmedPhone)) {
       setValidationError('Số điện thoại không hợp lệ (yêu cầu 10 chữ số chuẩn di động Việt Nam).');
@@ -164,147 +162,138 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
           type="error"
           message={validationError}
           showIcon
-          style={{ marginBottom: 8 }}
+          className={styles.modalAlert}
         />
       )}
 
       <div className={styles.formGrid}>
         {/* Display Name */}
         <div className={styles.formGridFull}>
-          <label className={styles.formLabel}>
-            <strong>Họ và tên <span style={{ color: '#ff4d4f' }}>*</span></strong>
-          </label>
-          <Input
-            prefix={<UserOutlined />}
-            placeholder="VD: Nguyễn Văn An"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            maxLength={60}
-          />
+          <FormField label="Họ và tên" required>
+            <Input
+              prefix={<User size={14} aria-hidden="true" />}
+              placeholder="VD: Nguyễn Văn An"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              maxLength={60}
+            />
+          </FormField>
         </div>
 
         {/* Phone Number */}
         <div>
-          <label className={styles.formLabel}>
-            <strong>Số điện thoại <span style={{ color: '#ff4d4f' }}>*</span></strong>
-          </label>
-          <Input
-            prefix={<PhoneOutlined />}
-            placeholder="VD: 0988000111"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            maxLength={12}
-          />
+          <FormField label="Số điện thoại" required>
+            <Input
+              prefix={<Phone size={14} aria-hidden="true" />}
+              placeholder="VD: 0988000111"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              maxLength={12}
+            />
+          </FormField>
         </div>
 
         {/* Role */}
         <div>
-          <label className={styles.formLabel}>
-            <strong>Vai trò vận hành <span style={{ color: '#ff4d4f' }}>*</span></strong>
-          </label>
-          <Select
-            style={{ width: '100%' }}
-            value={role}
-            onChange={(val) => setRole(val as StaffRole)}
-            options={[
-              { value: StaffRole.STAFF, label: 'Nhân sự thực địa (Staff)' },
-              { value: StaffRole.COORDINATOR, label: 'Điều phối viên (Coordinator)' },
-            ]}
-          />
+          <FormField label="Vai trò vận hành" required>
+            <Select
+              className={styles.fullWidthControl}
+              value={role}
+              onChange={(val) => setRole(val as StaffRole)}
+              options={[
+                { value: StaffRole.STAFF, label: 'Nhân sự thực địa (Staff)' },
+                { value: StaffRole.COORDINATOR, label: 'Điều phối viên (Coordinator)' },
+              ]}
+            />
+          </FormField>
         </div>
 
         {/* Duty Status */}
         <div>
-          <label className={styles.formLabel}>
-            <strong>Trạng thái trực ca</strong>
-          </label>
-          <Select
-            style={{ width: '100%' }}
-            value={dutyStatus}
-            onChange={(val) => setDutyStatus(val as StaffDutyStatus)}
-            options={[
-              { value: StaffDutyStatus.AVAILABLE, label: 'Sẵn sàng nhận việc (Available)' },
-              { value: StaffDutyStatus.ON_DUTY, label: 'Đang làm việc (On Duty)' },
-              { value: StaffDutyStatus.BUSY, label: 'Bận / Cao điểm (Busy)' },
-              { value: StaffDutyStatus.OFF_DUTY, label: 'Ngoài ca trực (Off Duty)' },
-              { value: StaffDutyStatus.ON_LEAVE, label: 'Nghỉ phép (On Leave)' },
-            ]}
-          />
+          <FormField label="Trạng thái trực ca">
+            <Select
+              className={styles.fullWidthControl}
+              value={dutyStatus}
+              onChange={(val) => setDutyStatus(val as StaffDutyStatus)}
+              options={[
+                { value: StaffDutyStatus.AVAILABLE, label: 'Sẵn sàng nhận việc (Available)' },
+                { value: StaffDutyStatus.ON_DUTY, label: 'Đang làm việc (On Duty)' },
+                { value: StaffDutyStatus.BUSY, label: 'Bận / Cao điểm (Busy)' },
+                { value: StaffDutyStatus.OFF_DUTY, label: 'Ngoài ca trực (Off Duty)' },
+                { value: StaffDutyStatus.ON_LEAVE, label: 'Nghỉ phép (On Leave)' },
+              ]}
+            />
+          </FormField>
         </div>
 
         {/* Max Capacity */}
         <div>
-          <label className={styles.formLabel}>
-            <strong>Năng lực tải tối đa (số đơn)</strong>
-          </label>
-          <InputNumber
-            style={{ width: '100%' }}
-            min={1}
-            max={6}
-            value={maxCapacity}
-            onChange={(val) => setMaxCapacity(val || 2)}
-          />
+          <FormField label="Năng lực tải tối đa (số đơn)">
+            <InputNumber
+              className={styles.fullWidthControl}
+              min={1}
+              max={6}
+              value={maxCapacity}
+              onChange={(val) => setMaxCapacity(val || 2)}
+            />
+          </FormField>
         </div>
 
         {/* Active Area */}
         <div>
-          <label className={styles.formLabel}>
-            <strong>Khu vực phụ trách</strong>
-          </label>
-          <Select
-            style={{ width: '100%' }}
-            value={activeArea}
-            onChange={(val) => setActiveArea(val)}
-            options={AREA_OPTIONS}
-            placeholder="Chọn khu vực hoạt động"
-          />
+          <FormField label="Khu vực phụ trách">
+            <Select
+              className={styles.fullWidthControl}
+              value={activeArea}
+              onChange={(val) => setActiveArea(String(val))}
+              options={AREA_OPTIONS}
+              placeholder="Chọn khu vực hoạt động"
+            />
+          </FormField>
         </div>
 
         {/* Vehicle Type */}
         <div>
-          <label className={styles.formLabel}>
-            <strong>Phương tiện vận chuyển</strong>
-          </label>
-          <Select
-            style={{ width: '100%' }}
-            value={vehicleType}
-            onChange={(val) => setVehicleType(val)}
-            options={VEHICLE_OPTIONS}
-            placeholder="Chọn phương tiện"
-          />
+          <FormField label="Phương tiện vận chuyển">
+            <Select
+              className={styles.fullWidthControl}
+              value={vehicleType}
+              onChange={(val) => setVehicleType(String(val))}
+              options={VEHICLE_OPTIONS}
+              placeholder="Chọn phương tiện"
+            />
+          </FormField>
         </div>
 
         {/* Rating */}
         <div>
-          <label className={styles.formLabel}>
-            <strong>Điểm đánh giá sao</strong>
-          </label>
-          <InputNumber
-            style={{ width: '100%' }}
-            min={1.0}
-            max={5.0}
-            step={0.1}
-            value={rating}
-            onChange={(val) => setRating(val || 5.0)}
-          />
+          <FormField label="Điểm đánh giá sao">
+            <InputNumber
+              className={styles.fullWidthControl}
+              min={1.0}
+              max={5.0}
+              step={0.1}
+              value={rating}
+              onChange={(val) => setRating(val || 5.0)}
+            />
+          </FormField>
         </div>
 
         {/* Skills Tag Multi-Select */}
         <div className={styles.formGridFull}>
-          <label className={styles.formLabel}>
-            <strong>Thẻ kỹ năng chuyên môn</strong>
-          </label>
-          <Select
-            mode="multiple"
-            style={{ width: '100%' }}
-            placeholder="Chọn các kỹ năng của nhân sự"
-            value={skills}
-            onChange={(val) => setSkills(val as StaffSkillTag[])}
-            options={SKILL_OPTIONS}
-          />
-          <span className={styles.formHelpText}>
-            Ghi nhận năng lực bốc vác, lái xe, tháo lắp hoặc đóng gói đồ dễ vỡ để điều phối viên dễ dàng phân công công việc.
-          </span>
+          <FormField
+            label="Thẻ kỹ năng chuyên môn"
+            helperText="Ghi nhận năng lực bốc vác, lái xe, tháo lắp hoặc đóng gói đồ dễ vỡ để điều phối viên dễ dàng phân công công việc."
+          >
+            <Select<StaffSkillTag[]>
+              mode="multiple"
+              className={styles.fullWidthControl}
+              placeholder="Chọn các kỹ năng của nhân sự"
+              value={skills}
+              onChange={(val) => setSkills(val)}
+              options={SKILL_OPTIONS}
+            />
+          </FormField>
         </div>
       </div>
     </div>
@@ -312,12 +301,14 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
 
   if (inline) {
     return (
-      <div data-testid="staff-edit-modal-inline">
-        <h3>{modalTitle}</h3>
+      <div data-testid="staff-edit-modal-inline" className={styles.inlineModalRoot}>
+        <h3 className={styles.inlineModalTitle}>{modalTitle}</h3>
         {modalBody}
-        <div>
-          <Button onClick={onClose}>Hủy bỏ</Button>
-          <Button type="primary" onClick={handleSubmit}>
+        <div className={styles.inlineModalFooter}>
+          <Button variant="secondary" onClick={onClose}>
+            Hủy bỏ
+          </Button>
+          <Button variant="primary" onClick={handleSubmit}>
             {isEditing ? 'Lưu thay đổi' : 'Tạo mới nhân sự'}
           </Button>
         </div>
@@ -331,12 +322,12 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
       title={modalTitle}
       onCancel={onClose}
       footer={[
-        <Button key="cancel" onClick={onClose} disabled={isLoading}>
+        <Button key="cancel" variant="secondary" onClick={onClose} disabled={isLoading}>
           Hủy bỏ
         </Button>,
         <Button
           key="submit"
-          type="primary"
+          variant="primary"
           onClick={handleSubmit}
           loading={isLoading}
         >

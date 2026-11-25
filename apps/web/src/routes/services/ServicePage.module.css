@@ -1,5 +1,4 @@
-/* Scoped Styles for Service Description Route (/services) v0.2
-   Editorial Service Catalogue & Operational Manual Architecture */
+/* Scoped Styles for Service Description Route (/services) */
 
 .pageWrapper {
   display: flex;
@@ -10,55 +9,88 @@
 /* Section Containers & Background Rhythm */
 .section {
   width: 100%;
-  padding: var(--space-12) 0;
+  padding: var(--ds-space-12) 0;
+}
+
+.sectionScrollTarget {
+  scroll-margin-top: 80px;
 }
 
 .sectionInner {
   max-width: 1140px;
   margin: 0 auto;
-  padding: 0 var(--space-4);
+  padding: 0 var(--ds-space-4);
 }
 
 .sectionBase {
-  background-color: var(--color-bg);
+  background-color: var(--ds-color-bg-canvas);
 }
 
 .sectionWhite {
-  background-color: var(--color-surface);
-  border-top: 1px solid var(--color-divider);
-  border-bottom: 1px solid var(--color-divider);
+  background-color: var(--ds-color-bg-surface);
+  border-top: 1px solid var(--ds-color-divider);
+  border-bottom: 1px solid var(--ds-color-divider);
 }
 
 .sectionTinted {
-  background-color: #fafbfc;
-  border-top: 1px solid var(--color-divider);
-  border-bottom: 1px solid var(--color-divider);
+  background-color: var(--ds-color-bg-subtle);
+  border-top: 1px solid var(--ds-color-divider);
+  border-bottom: 1px solid var(--ds-color-divider);
 }
 
 @media (max-width: 768px) {
   .section {
-    padding: var(--space-8) 0;
+    padding: var(--ds-space-8) 0;
   }
 }
 
+.sectionHeading {
+  margin: 0;
+}
+
+.sectionLeadText {
+  max-width: 640px;
+}
+
+.cardTitle {
+  font-size: var(--ds-font-size-body);
+  color: var(--ds-color-text);
+  display: block;
+}
+
+.cardDesc {
+  font-size: var(--ds-font-size-body-sm);
+  margin-top: var(--ds-space-1);
+  display: block;
+}
+
+.primaryCtaButton {
+  min-width: 160px;
+  min-height: 44px;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.secondaryCtaButton {
+  min-height: 44px;
+}
+
 /* ==========================================================================
-   1. PAGE INTRO (HIGH Typography, LOW Decoration - Content First)
-   Replaces v0.1 Hero Grid (NO right visual frame, NO image dependency)
+   1. PAGE INTRO (Typography-First, Content First)
    ========================================================================== */
 .introContainer {
   max-width: 760px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--ds-space-4);
 }
 
 .introEyebrow {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-  color: var(--color-primary);
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-primary);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -66,22 +98,22 @@
 .introEyebrowDot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  background-color: var(--color-primary);
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-primary);
 }
 
 .introTitle {
-  font-size: var(--font-size-display);
-  line-height: var(--line-height-display);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text);
+  font-size: var(--ds-font-size-display);
+  line-height: var(--ds-line-height-display);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
   margin: 0;
 }
 
 .introDescription {
-  font-size: var(--font-size-body);
-  line-height: 1.6;
-  color: var(--color-text-secondary);
+  font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
+  color: var(--ds-color-text-secondary);
   max-width: 680px;
   margin: 0;
 }
@@ -89,23 +121,23 @@
 .introActions {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--ds-space-3);
   flex-wrap: wrap;
-  padding-top: var(--space-2);
+  padding-top: var(--ds-space-2);
 }
 
 /* ==========================================================================
-   2. EDITORIAL INDEX BAR (Section Navigation / Structural Label)
+   2. EDITORIAL INDEX BAR (Section Navigation)
    ========================================================================== */
 .indexBar {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background-color: var(--color-surface);
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  margin-top: var(--space-6);
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  background-color: var(--ds-color-bg-surface);
+  border: var(--ds-border-default);
+  border-radius: var(--ds-radius-md);
+  margin-top: var(--ds-space-6);
   overflow-x: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -118,30 +150,22 @@
 .indexItem {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  background: none;
-  border: none;
-  cursor: pointer;
+  gap: var(--ds-space-2);
+  min-height: 44px;
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border-radius: var(--ds-radius-sm);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text-secondary);
   white-space: nowrap;
-  transition: all var(--duration-fast) var(--ease-default);
-  text-decoration: none;
-}
-
-.indexItem:hover {
-  color: var(--color-primary);
-  background-color: var(--color-surface-subtle);
+  flex-shrink: 0;
 }
 
 .indexNum {
-  font-family: var(--font-mono);
+  font-family: var(--ds-font-mono);
   font-size: 11px;
-  font-weight: 700;
-  color: var(--color-primary);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-primary);
 }
 
 /* ==========================================================================
@@ -150,50 +174,55 @@
 .overviewLayout {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
-  gap: var(--space-10);
+  gap: var(--ds-space-10);
   align-items: flex-start;
 }
 
 @media (max-width: 860px) {
   .overviewLayout {
     grid-template-columns: 1fr;
-    gap: var(--space-6);
+    gap: var(--ds-space-6);
   }
 }
 
 .overviewLeft {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--ds-space-3);
 }
 
 .overviewLeadLabel {
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-  color: var(--color-primary);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-primary);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.overviewDesc {
+  font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
 }
 
 .overviewList {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--color-divider);
+  border-top: 1px solid var(--ds-color-divider);
 }
 
 .overviewRow {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-4);
-  padding: var(--space-4) 0;
-  border-bottom: 1px solid var(--color-divider);
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-4) 0;
+  border-bottom: 1px solid var(--ds-color-divider);
 }
 
 .overviewNum {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-body-sm);
-  font-weight: 700;
-  color: var(--color-primary);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-primary);
   flex-shrink: 0;
   width: 24px;
 }
@@ -205,103 +234,103 @@
 }
 
 .overviewRowTitle {
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  color: var(--color-text);
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
 }
 
 .overviewRowDesc {
-  font-size: var(--font-size-body-sm);
-  color: var(--color-text-secondary);
-  line-height: 1.5;
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+  line-height: var(--ds-line-height-body-sm);
 }
 
 /* ==========================================================================
-   4. WHAT WE HANDLE (Editorial Numbered Scope List - No Card Inflation)
+   4. WHAT WE HANDLE (Editorial Numbered Scope List)
    ========================================================================== */
 .handleEditorialList {
   display: flex;
   flex-direction: column;
-  margin-top: var(--space-6);
-  border-top: 1px solid var(--color-divider);
+  margin-top: var(--ds-space-6);
+  border-top: 1px solid var(--ds-color-divider);
 }
 
 .handleRow {
   display: grid;
   grid-template-columns: 80px 1.2fr 2fr;
-  gap: var(--space-6);
-  padding: var(--space-6) 0;
-  border-bottom: 1px solid var(--color-divider);
+  gap: var(--ds-space-6);
+  padding: var(--ds-space-6) 0;
+  border-bottom: 1px solid var(--ds-color-divider);
   align-items: flex-start;
 }
 
 @media (max-width: 860px) {
   .handleRow {
     grid-template-columns: 60px 1fr;
-    gap: var(--space-3);
+    gap: var(--ds-space-3);
   }
 
   .handleRowItems {
     grid-column: 1 / -1;
-    margin-top: var(--space-2);
+    margin-top: var(--ds-space-2);
   }
 }
 
 .handleNum {
-  font-family: var(--font-mono);
+  font-family: var(--ds-font-mono);
   font-size: 22px;
-  font-weight: 700;
-  color: var(--color-primary);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-primary);
 }
 
 .handleMeta {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--ds-space-1);
 }
 
 .handleCategoryName {
-  font-size: var(--font-size-body);
-  font-weight: 700;
-  color: var(--color-text);
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
   letter-spacing: 0.02em;
 }
 
 .handleCategorySub {
-  font-size: var(--font-size-caption);
-  color: var(--color-text-secondary);
-  line-height: 1.4;
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+  line-height: var(--ds-line-height-caption);
 }
 
 .handleRowItems {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--ds-space-2);
 }
 
 .handleItemBullet {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
-  font-size: var(--font-size-body-sm);
-  color: var(--color-text);
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text);
 }
 
 .handleBulletDot {
   width: 4px;
   height: 4px;
-  border-radius: 50%;
-  background-color: var(--color-primary);
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-primary);
   flex-shrink: 0;
   transform: translateY(-2px);
 }
 
 /* ==========================================================================
-   5. SERVICE WORKFLOW (Primary Visual Anchor - Connected Timeline)
+   5. SERVICE WORKFLOW (Connected Timeline)
    ========================================================================== */
 .workflowTimeline {
   position: relative;
-  margin-top: var(--space-8);
+  margin-top: var(--ds-space-8);
 }
 
 .workflowLine {
@@ -310,14 +339,14 @@
   left: 36px;
   right: 36px;
   height: 2px;
-  background-color: var(--color-border);
+  background-color: var(--ds-color-border);
   z-index: 1;
 }
 
 .workflowTrack {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: var(--space-4);
+  gap: var(--ds-space-4);
   position: relative;
   z-index: 2;
 }
@@ -331,25 +360,30 @@
 .stepBadge {
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
-  border: 2px solid var(--color-primary);
-  color: var(--color-primary);
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 14px;
+  border-radius: var(--ds-radius-sm);
+  background-color: var(--ds-color-bg-surface);
+  border: 2px solid var(--ds-color-primary);
+  color: var(--ds-color-primary);
+  font-family: var(--ds-font-mono);
+  font-weight: var(--ds-font-weight-bold);
+  font-size: var(--ds-font-size-body);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: var(--space-3);
-  box-shadow: var(--shadow-subtle);
+  margin-bottom: var(--ds-space-3);
+  box-shadow: var(--ds-shadow-subtle);
+}
+
+.workflowStepDesc {
+  font-size: var(--ds-font-size-caption);
+  line-height: var(--ds-line-height-caption);
 }
 
 .stepDetail {
-  font-size: var(--font-size-caption);
-  color: var(--color-text-secondary);
-  line-height: 1.4;
-  margin-top: var(--space-1);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+  line-height: var(--ds-line-height-caption);
+  margin-top: var(--ds-space-1);
 }
 
 @media (max-width: 860px) {
@@ -364,8 +398,8 @@
 
   .workflowTrack {
     grid-template-columns: 1fr;
-    gap: var(--space-6);
-    padding-left: var(--space-10);
+    gap: var(--ds-space-6);
+    padding-left: var(--ds-space-10);
   }
 
   .workflowNode {
@@ -374,7 +408,7 @@
 
   .stepBadge {
     position: absolute;
-    left: calc(-1 * var(--space-10) + 0px);
+    left: calc(-1 * var(--ds-space-10));
     top: 0;
     margin-bottom: 0;
   }
@@ -386,8 +420,8 @@
 .includedGrid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-4);
-  margin-top: var(--space-6);
+  gap: var(--ds-space-4);
+  margin-top: var(--ds-space-6);
 }
 
 @media (max-width: 768px) {
@@ -397,26 +431,24 @@
 }
 
 .includedItem {
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  padding: var(--space-4) var(--space-5);
+  border: var(--ds-border-default);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  padding: var(--ds-space-4) var(--ds-space-5);
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
+  gap: var(--ds-space-3);
 }
 
 .includedIcon {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background-color: var(--color-success-bg);
-  color: var(--color-success);
+  width: 22px;
+  height: 22px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-success-bg);
+  color: var(--ds-color-success);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -427,8 +459,8 @@
 .prepGrid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-4);
-  margin-top: var(--space-6);
+  gap: var(--ds-space-4);
+  margin-top: var(--ds-space-6);
 }
 
 @media (max-width: 768px) {
@@ -438,26 +470,24 @@
 }
 
 .prepCard {
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--ds-color-divider);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  padding: var(--ds-space-4) var(--ds-space-5);
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
+  gap: var(--ds-space-3);
 }
 
 .prepBoxMarker {
-  width: 18px;
-  height: 18px;
-  border: 1.5px solid var(--color-primary);
-  border-radius: var(--radius-sm);
+  width: 22px;
+  height: 22px;
+  border-radius: var(--ds-radius-sm);
+  background-color: var(--ds-color-primary-subtle);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-primary);
-  font-weight: 700;
-  font-size: 11px;
+  color: var(--ds-color-primary);
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -466,19 +496,24 @@
    8. SPECIAL CASES & LIMITATIONS (Notice Panel)
    ========================================================================== */
 .specialNoticeBox {
-  border: 1px solid var(--color-border-strong);
-  border-left: 4px solid var(--color-warning);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  padding: var(--space-5) var(--space-6);
-  margin-top: var(--space-6);
+  border: 1px solid var(--ds-color-border-strong);
+  border-left: 4px solid var(--ds-color-warning);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  padding: var(--ds-space-5) var(--ds-space-6);
+  margin-top: var(--ds-space-6);
+}
+
+.specialNoticeTitle {
+  color: var(--ds-color-text);
+  font-size: var(--ds-font-size-body);
 }
 
 .specialGrid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-4);
-  margin-top: var(--space-4);
+  gap: var(--ds-space-4);
+  margin-top: var(--ds-space-4);
 }
 
 @media (max-width: 768px) {
@@ -490,40 +525,57 @@
 .specialItem {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-2);
-  font-size: var(--font-size-body-sm);
-  color: var(--color-text-secondary);
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
 }
 
 .specialBullet {
-  color: var(--color-warning);
-  font-weight: 700;
+  color: var(--ds-color-warning);
   flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.specialItemLabel {
+  color: var(--ds-color-text);
+  margin-right: var(--ds-space-1);
 }
 
 /* ==========================================================================
-   9. OPERATIONAL ASSURANCE (Secondary Visual Anchor - Asymmetric Layout)
+   9. OPERATIONAL ASSURANCE (Asymmetric Layout)
    ========================================================================== */
 .assuranceGrid {
   display: grid;
   grid-template-columns: 1.15fr 0.85fr;
-  gap: var(--space-8);
+  gap: var(--ds-space-8);
   align-items: center;
-  margin-top: var(--space-6);
+  margin-top: var(--ds-space-6);
 }
 
 @media (max-width: 900px) {
   .assuranceGrid {
     grid-template-columns: 1fr;
-    gap: var(--space-6);
+    gap: var(--ds-space-6);
   }
 }
 
+.assuranceStepTitle {
+  font-size: var(--ds-font-size-body);
+  color: var(--ds-color-primary);
+  display: block;
+}
+
+.assuranceStepDesc {
+  font-size: var(--ds-font-size-body-sm);
+  margin-top: var(--ds-space-1);
+  display: block;
+}
+
 .assuranceRecordCard {
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-subtle);
+  border: var(--ds-border-default);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  box-shadow: var(--ds-shadow-subtle);
   overflow: hidden;
 }
 
@@ -531,56 +583,106 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: var(--space-3) var(--space-4);
-  background-color: var(--color-surface-subtle);
-  border-bottom: 1px solid var(--color-divider);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background-color: var(--ds-color-bg-subtle);
+  border-bottom: 1px solid var(--ds-color-divider);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.assuranceRecordTitle {
+  color: var(--ds-color-text);
+}
+
+.assuranceRecordStatus {
+  color: var(--ds-color-success);
+  font-family: var(--ds-font-mono);
 }
 
 .assuranceRecordBody {
-  padding: var(--space-4);
+  padding: var(--ds-space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--ds-space-2);
 }
 
 .assuranceItemRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--color-surface-subtle);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-body-sm);
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-divider);
+  border-radius: var(--ds-radius-sm);
+  font-size: var(--ds-font-size-body-sm);
+}
+
+.assuranceItemLabel {
+  color: var(--ds-color-text);
+}
+
+.assuranceItemValue {
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+}
+
+.assuranceItemValueSuccess {
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-success);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.assuranceRecordNote {
+  margin-top: var(--ds-space-2);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-muted);
 }
 
 /* ==========================================================================
-   10. BOOKING CTA (Contained Action Panel - No Giant Marketing Banner)
+   10. FAQ & BOOKING CTA
    ========================================================================== */
+.faqListWrapper {
+  margin-top: var(--ds-space-6);
+}
+
+.faqAnswerText {
+  font-size: var(--ds-font-size-body-sm);
+  line-height: var(--ds-line-height-body);
+}
+
 .ctaPanel {
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  padding: var(--space-8) var(--space-6);
-  box-shadow: var(--shadow-subtle);
+  border: 1px solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  padding: var(--ds-space-8) var(--ds-space-6);
+  box-shadow: var(--ds-shadow-subtle);
   text-align: center;
   max-width: 800px;
   margin: 0 auto;
+}
+
+.ctaDescription {
+  max-width: 540px;
+  font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
 }
 
 .ctaActions {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-3);
+  gap: var(--ds-space-3);
   flex-wrap: wrap;
-  margin-top: var(--space-4);
+  margin-top: var(--ds-space-4);
 }
 
 .ctaSubtleNote {
-  font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
-  margin-top: var(--space-3);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-muted);
+  margin-top: var(--ds-space-3);
 }

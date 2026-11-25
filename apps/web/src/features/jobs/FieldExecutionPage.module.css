@@ -1,0 +1,338 @@
+/* Field Execution Page - Mobile-First Field Ergonomics Styles */
+
+.fieldExecutionRoot {
+  width: 100%;
+}
+
+/* Ensure FieldShell scroll area and sticky bottom dock respect safe-area-inset-bottom */
+.fieldExecutionRoot > div {
+  padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+.fieldExecutionRoot > div > div:last-child {
+  padding: var(--ds-space-3) max(var(--ds-space-4), env(safe-area-inset-right, 0px))
+    max(var(--ds-space-3), env(safe-area-inset-bottom, 0px))
+    max(var(--ds-space-4), env(safe-area-inset-left, 0px)) !important;
+  background-color: var(--ds-color-bg-surface) !important;
+  border-top: 1px solid var(--ds-color-border) !important;
+}
+
+.jobContextRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+}
+
+.jobContextMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+}
+
+.jobIdLine {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.jobCode {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-sm);
+}
+
+.customerLine {
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+}
+
+.stepNavRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.stepChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-1) var(--ds-space-2);
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-surface);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.stepChipActive {
+  background-color: var(--ds-color-primary-subtle);
+  border-color: var(--ds-color-primary);
+  color: var(--ds-color-primary);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.stepChipDone {
+  background-color: var(--ds-color-success-bg);
+  border-color: var(--ds-color-success-border);
+  color: var(--ds-color-success);
+}
+
+.sectionCard {
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+.sectionHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--ds-font-size-h3);
+  line-height: var(--ds-line-height-h3);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.addressBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.addressRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-3);
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border-subtle);
+  border-radius: var(--ds-radius-md);
+}
+
+.addressIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--ds-color-primary);
+}
+
+.addressLabel {
+  display: block;
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text-muted);
+}
+
+.addressValue {
+  display: block;
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-medium);
+  color: var(--ds-color-text);
+}
+
+.checkinCallRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+}
+
+.gpsHint {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-muted);
+}
+
+.itemList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.itemCard {
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.itemTopRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.itemName {
+  margin: 0;
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.itemQty {
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+  margin-top: 2px;
+}
+
+.inspectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+}
+
+.inspectionButton {
+  flex: 1 1 110px;
+}
+
+.addItemForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ds-space-3);
+  padding-top: var(--ds-space-2);
+  border-top: 1px solid var(--ds-color-border-subtle);
+}
+
+.addItemInputWrap {
+  flex: 1 1 220px;
+}
+
+.addItemButton {
+  flex-shrink: 0;
+}
+
+.signatureError {
+  margin: 0;
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-danger);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.completedBanner {
+  border: 1px solid var(--ds-color-success-border);
+  background-color: var(--ds-color-success-bg);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.completedHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.completedTitle {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-success);
+}
+
+.completedMeta {
+  margin: 0;
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+}
+
+.abandonedBanner {
+  border: 1px solid var(--ds-color-danger-border);
+  background-color: var(--ds-color-danger-bg);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.abandonedTitle {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-danger);
+}
+
+/* Separated Incident / Abandon Card (isolated from primary dock per Gate 5) */
+.incidentCard {
+  margin-top: var(--ds-space-2);
+  border: 1px dashed var(--ds-color-danger-border);
+  background-color: var(--ds-color-bg-surface);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+}
+
+.incidentTextGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 220px;
+}
+
+.incidentTitle {
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.incidentDescription {
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+}
+
+.dockActionGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+}
+
+@media (max-width: 600px) {
+  .addItemButton {
+    width: 100%;
+  }
+
+  .incidentCard {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

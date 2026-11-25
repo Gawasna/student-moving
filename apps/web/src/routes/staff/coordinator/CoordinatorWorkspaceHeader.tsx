@@ -1,14 +1,14 @@
 import React from 'react';
-import { Tag, Button, Badge } from 'antd';
 import {
-  LogoutOutlined,
-  WifiOutlined,
-  DisconnectOutlined,
-  SafetyCertificateOutlined,
-  AlertOutlined,
-  AppstoreOutlined,
-  TeamOutlined,
-} from '@ant-design/icons';
+  AlertTriangle,
+  LayoutGrid,
+  LogOut,
+  ShieldCheck,
+  Users,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import { Button } from '@/design-system';
 import { StaffSession } from '../../../services/auth.service';
 import styles from './CoordinatorWorkspace.module.css';
 
@@ -34,7 +34,7 @@ export const CoordinatorWorkspaceHeader: React.FC<CoordinatorWorkspaceHeaderProp
   return (
     <header className={styles.headerContainer}>
       <div className={styles.headerInner}>
-        {/* System Identity (Section 10) */}
+        {/* System Identity */}
         <div className={styles.brandGroup}>
           <span className={styles.systemEyebrow}>Hệ thống vận hành nội bộ</span>
           <h2 className={styles.systemTitle}>Trung Tâm Điều Phối Vận Hành</h2>
@@ -42,80 +42,68 @@ export const CoordinatorWorkspaceHeader: React.FC<CoordinatorWorkspaceHeaderProp
 
         {/* Quick Module Switcher Tabs in Header */}
         {onTabChange && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <nav className={styles.headerNavGroup} aria-label="Điều hướng phân hệ điều phối">
             <Button
-              type={activeTab === 'dispatch' ? 'primary' : 'default'}
-              icon={<AppstoreOutlined />}
+              variant={activeTab === 'dispatch' ? 'primary' : 'secondary'}
+              icon={<LayoutGrid size={15} aria-hidden="true" />}
+              aria-pressed={activeTab === 'dispatch'}
               onClick={() => onTabChange('dispatch')}
             >
-              Bàn điều phối (Dispatch Board)
+              <span>Bàn điều phối (Dispatch Board)</span>
               {pendingCount > 0 && (
-                <Badge
-                  count={pendingCount}
-                  overflowCount={99}
-                  style={{
-                    backgroundColor: activeTab === 'dispatch' ? '#ffffff' : '#1677ff',
-                    color: activeTab === 'dispatch' ? '#1677ff' : '#ffffff',
-                    marginLeft: 6,
-                  }}
-                />
+                <span
+                  className={`${styles.tabCounterBadge} ${
+                    activeTab === 'dispatch' ? styles.tabCounterBadgeActive : ''
+                  }`.trim()}
+                  aria-label={`${pendingCount} đơn chờ phân công`}
+                >
+                  {pendingCount > 99 ? '99+' : pendingCount}
+                </span>
               )}
             </Button>
             <Button
-              type={activeTab === 'staff' ? 'primary' : 'default'}
-              icon={<TeamOutlined />}
+              variant={activeTab === 'staff' ? 'primary' : 'secondary'}
+              icon={<Users size={15} aria-hidden="true" />}
+              aria-pressed={activeTab === 'staff'}
               onClick={() => onTabChange('staff')}
             >
               Đội ngũ nhân sự (Staff Directory)
             </Button>
-          </div>
+          </nav>
         )}
 
         {/* Operational Status & Session Controls */}
         <div className={styles.headerActions}>
-          {/* Incident Warning Badge */}
           {incidentCount > 0 && (
-            <Tag
-              icon={<AlertOutlined />}
-              color="error"
-              style={{
-                margin: 0,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                fontWeight: 600,
-                padding: '4px 8px',
-              }}
-            >
-              Cảnh báo: {incidentCount} sự cố vận hành
-            </Tag>
+            <span className={styles.incidentAlertPill} role="status">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>Cảnh báo: {incidentCount} sự cố vận hành</span>
+            </span>
           )}
 
-          {/* Connection Status Tag */}
           {isOnline ? (
-            <Tag icon={<WifiOutlined />} color="success" style={{ margin: 0 }}>
-              Trực tuyến
-            </Tag>
+            <span className={`${styles.networkStatusPill} ${styles.networkOnline}`.trim()} role="status">
+              <Wifi size={14} aria-hidden="true" />
+              <span>Trực tuyến</span>
+            </span>
           ) : (
-            <Tag icon={<DisconnectOutlined />} color="warning" style={{ margin: 0 }}>
-              Ngoại tuyến (Bộ nhớ đệm)
-            </Tag>
+            <span className={`${styles.networkStatusPill} ${styles.networkOffline}`.trim()} role="status">
+              <WifiOff size={14} aria-hidden="true" />
+              <span>Ngoại tuyến (Bộ nhớ đệm)</span>
+            </span>
           )}
 
-          {/* User Session Badge */}
           <div className={styles.userCard}>
-            <SafetyCertificateOutlined style={{ color: '#722ed1' }} />
+            <ShieldCheck size={15} className={styles.userIcon} aria-hidden="true" />
             <span className={styles.userName}>{session.staff.displayName}</span>
-            <Tag color="purple" style={{ margin: 0, fontSize: 11 }}>
-              Điều phối viên
-            </Tag>
+            <span className={styles.rolePill}>Điều phối viên</span>
           </div>
 
-          {/* Logout Button */}
           <Button
+            variant="secondary"
             size="middle"
             onClick={onLogout}
-            icon={<LogoutOutlined />}
+            icon={<LogOut size={15} aria-hidden="true" />}
           >
             Đăng xuất
           </Button>

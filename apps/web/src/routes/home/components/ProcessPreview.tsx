@@ -1,9 +1,6 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-  Stack,
-} from '@/design-system';
+import { ArrowRight } from 'lucide-react';
+import { Heading, Text, Stack, Button } from '@/design-system';
 import styles from '../HomePage.module.css';
 
 export interface ProcessPreviewProps {
@@ -40,27 +37,31 @@ export const ProcessPreview: React.FC<ProcessPreviewProps> = ({ onNavigateServic
   ];
 
   return (
-    <section id="process" aria-labelledby="process-heading" style={{ scrollMarginTop: 80 }}>
+    <section
+      id="process"
+      aria-labelledby="process-heading"
+      className={styles.sectionScrollTarget}
+    >
       <Stack gap="xs">
         <Heading level={2} id="process-heading">
           Quy Trình Hoạt Động
         </Heading>
-        <Text variant="secondary" style={{ maxWidth: 640 }}>
+        <Text variant="secondary" className={styles.sectionLeadText}>
           5 bước tuần tự từ lúc gửi thông tin đến khi nhận đủ đồ đạc tại nơi ở mới.
         </Text>
       </Stack>
 
       <div className={styles.processTimeline}>
-        <div className={styles.processLine} />
+        <div className={styles.processLine} aria-hidden="true" />
         <div className={styles.processTrack}>
           {steps.map((s) => (
             <div key={s.num} className={styles.processNode}>
               <div className={styles.stepBadge}>{s.num}</div>
               <Stack gap="xs">
-                <Text weight="semibold" style={{ fontSize: 'var(--font-size-body)', color: 'var(--color-text)' }}>
+                <Text weight="semibold" className={styles.cardTitle}>
                   {s.title}
                 </Text>
-                <Text variant="secondary" style={{ fontSize: 'var(--font-size-caption)', lineHeight: '18px' }}>
+                <Text variant="secondary" className={styles.processStepDesc}>
                   {s.desc}
                 </Text>
               </Stack>
@@ -70,13 +71,14 @@ export const ProcessPreview: React.FC<ProcessPreviewProps> = ({ onNavigateServic
       </div>
 
       <div className={styles.processActionWrapper}>
-        <button
-          type="button"
+        <Button
+          variant="link"
           onClick={onNavigateServices}
-          className={styles.routeHandoffLink}
+          className={styles.routeHandoffBtn}
         >
-          Xem quy trình chi tiết tại trang Dịch Vụ &rarr;
-        </button>
+          <span>Xem quy trình chi tiết tại trang Dịch Vụ</span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </Button>
       </div>
     </section>
   );

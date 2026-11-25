@@ -1,39 +1,60 @@
-/* Design System - Semantic Color Tokens (Light-only) */
+/* Design System - Legacy Color Aliases mapped to Canonical --ds-* Tokens */
 :root {
-  --color-bg: #f5f6f8;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #fafafa;
-  --color-surface-raised: #ffffff;
+  --color-bg: var(--ds-color-bg-canvas);
+  --color-bg-base: var(--ds-color-bg-surface);
+  --color-bg-subtle: var(--ds-color-bg-subtle);
+  --color-background: var(--ds-color-bg-canvas);
+  --color-surface: var(--ds-color-bg-surface);
+  --color-surface-subtle: var(--ds-color-bg-subtle);
+  --color-surface-raised: var(--ds-color-bg-surface-raised);
+  --color-surface-disabled: var(--ds-color-bg-disabled);
+  --color-neutral-subtle: var(--ds-color-bg-subtle);
 
-  --color-border: #d9dde3;
-  --color-border-strong: #b8bec7;
-  --color-divider: #e8eaed;
+  --color-border: var(--ds-color-border);
+  --color-border-subtle: var(--ds-color-border-subtle);
+  --color-border-strong: var(--ds-color-border-strong);
+  --color-divider: var(--ds-color-divider);
 
-  --color-text: #1f2328;
-  --color-text-secondary: #59636e;
-  --color-text-muted: #737d87;
-  --color-text-disabled: #a3aab2;
+  --color-text: var(--ds-color-text);
+  --color-text-primary: var(--ds-color-text);
+  --color-text-secondary: var(--ds-color-text-secondary);
+  --color-text-muted: var(--ds-color-text-muted);
+  --color-text-tertiary: var(--ds-color-text-muted);
+  --color-text-disabled: var(--ds-color-text-disabled);
 
-  --color-primary: #2457a6;
-  --color-primary-hover: #1d4a91;
-  --color-primary-active: #173d78;
+  --color-primary: var(--ds-color-primary);
+  --color-primary-hover: var(--ds-color-primary-hover);
+  --color-primary-active: var(--ds-color-primary-active);
+  --color-primary-subtle: var(--ds-color-primary-subtle);
+  --color-primary-border: var(--ds-color-primary-border);
 
-  --color-success: #2f7d32;
-  --color-success-bg: #edf7ee;
+  --color-accent: var(--ds-color-accent);
+  --color-accent-hover: var(--ds-color-accent-hover);
 
-  --color-warning: #a66a00;
-  --color-warning-bg: #fff7e6;
+  --color-success: var(--ds-color-success);
+  --color-success-bg: var(--ds-color-success-bg);
+  --color-success-subtle: var(--ds-color-success-bg);
 
-  --color-danger: #b42318;
-  --color-danger-bg: #fff1f0;
+  --color-warning: var(--ds-color-warning);
+  --color-warning-bg: var(--ds-color-warning-bg);
+  --color-warning-subtle: var(--ds-color-warning-bg);
+  --color-warning-border: var(--ds-color-warning-border);
+  --color-warning-text: var(--ds-color-warning);
 
-  --color-info: #2457a6;
-  --color-info-bg: #eef4ff;
+  --color-danger: var(--ds-color-danger);
+  --color-danger-bg: var(--ds-color-danger-bg);
+  --color-error: var(--ds-color-danger);
+  --color-error-subtle: var(--ds-color-danger-bg);
+  --color-error-border: var(--ds-color-danger-border);
+  --color-error-text: var(--ds-color-danger);
 
-  --color-offline: #6b7280;
-  --color-offline-bg: #f3f4f6;
-  --color-syncing: #2457a6;
-  --color-syncing-bg: #eef4ff;
-  --color-conflict: #b42318;
-  --color-conflict-bg: #fff1f0;
+  --color-info: var(--ds-color-info);
+  --color-info-bg: var(--ds-color-info-bg);
+
+  --color-offline: var(--ds-color-offline);
+  --color-offline-bg: var(--ds-color-offline-bg);
+  --color-syncing: var(--ds-color-syncing);
+  --color-syncing-bg: var(--ds-color-syncing-bg);
+  --color-conflict: var(--ds-color-conflict);
+  --color-conflict-bg: var(--ds-color-conflict-bg);
 }

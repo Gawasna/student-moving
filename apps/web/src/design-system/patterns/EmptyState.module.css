@@ -1,0 +1,44 @@
+.container {
+  padding: var(--ds-space-8) var(--ds-space-4);
+  text-align: center;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  background-color: var(--ds-color-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.iconWrapper {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  color: var(--ds-color-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--ds-space-1);
+}
+
+.title {
+  margin: 0;
+  font-weight: var(--ds-font-weight-semibold);
+  font-size: var(--ds-font-size-body-lg);
+  line-height: var(--ds-line-height-body-lg);
+  color: var(--ds-color-text);
+}
+
+.description {
+  margin: 0;
+  max-width: 440px;
+  font-size: var(--ds-font-size-body-sm);
+  line-height: var(--ds-line-height-body-sm);
+  color: var(--ds-color-text-secondary);
+}
+
+.action {
+  margin-top: var(--ds-space-3);
+}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Button } from '@/design-system';
 import { serviceIndexItems } from '../data/services.data';
 import styles from '../ServicePage.module.css';
 
@@ -21,15 +22,15 @@ export const ServiceIndex: React.FC<ServiceIndexProps> = ({ onSelectSection }) =
   return (
     <nav aria-label="Mục lục dịch vụ" className={styles.indexBar}>
       {serviceIndexItems.map((item) => (
-        <button
+        <Button
           key={item.id}
-          type="button"
+          variant="ghost"
           className={styles.indexItem}
           onClick={() => handleScroll(item.id)}
         >
           <span className={styles.indexNum}>{item.num}</span>
           <span>{item.label}</span>
-        </button>
+        </Button>
       ))}
     </nav>
   );

@@ -96,6 +96,22 @@ export class CoordinatorMockService {
       }
     }
 
+    if (filter.hasSyncConflict !== undefined) {
+      if (filter.hasSyncConflict) {
+        result = result.filter(
+          (job) =>
+            Boolean(job.hasSyncConflict) ||
+            (typeof job.serverVersion === 'number' && job.serverVersion !== job.version)
+        );
+      } else {
+        result = result.filter(
+          (job) =>
+            !job.hasSyncConflict &&
+            (typeof job.serverVersion !== 'number' || job.serverVersion === job.version)
+        );
+      }
+    }
+
     if (filter.priority) {
       result = result.filter((job) => job.priority === filter.priority);
     }

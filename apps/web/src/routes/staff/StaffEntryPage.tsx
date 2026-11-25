@@ -1,6 +1,11 @@
-import React, { useEffect } from 'react';
-import { Alert, Button } from 'antd';
-import { ToolOutlined, ScheduleOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, CalendarClock, Wrench } from 'lucide-react';
+import {
+  AccessDeniedState,
+  Button,
+  ErrorState,
+  OfflineBanner,
+} from '@/design-system';
 import { RoleOption } from './RoleOption';
 import { StaffAuthForm } from './StaffAuthForm';
 import { authService, StaffSession } from '../../services/auth.service';
@@ -21,15 +26,14 @@ export const StaffEntryPage: React.FC<StaffEntryPageProps> = ({
   onAuthSuccess,
   onExitToPublic,
 }) => {
-  // Determine role context from query parameter
   const normalizedRole = roleParam ? roleParam.trim().toLowerCase() : null;
   const isValidRole = normalizedRole === 'staff' || normalizedRole === 'coordinator';
   const isInvalidRole = normalizedRole !== null && !isValidRole;
 
-  const [existingSessionMismatch, setExistingSessionMismatch] = React.useState<StaffSession | null>(null);
+  const [existingSessionMismatch, setExistingSessionMismatch] = useState<StaffSession | null>(null);
 
-  // Section 7 & 8: Existing Session Resolution & Authorization Boundary
   useEffect(() => {
+    if (typeof window === 'undefined') return;
     const existingSession = authService.getStaffSession();
     if (!existingSession) return;
 
@@ -48,55 +52,24 @@ export const StaffEntryPage: React.FC<StaffEntryPageProps> = ({
   return (
     <div className={styles.pageWrapper}>
       <div className={styles.gatewayCard}>
-        {/* State 0: Existing Session Role Mismatch (Section 8: AC-ST-04) */}
-        {existingSessionMismatch && (
-          <div>
-            <div className={styles.introSection}>
-              <div className={styles.badgeRow}>
-                <span className={styles.badge}>Phân quyền truy cập</span>
-              </div>
-              <h1 className={styles.title}>KHÔNG CÓ QUYỀN TRUY CẬP</h1>
-              <p className={styles.subtitle}>
-                Tài khoản hiện tại không có quyền truy cập khu vực này.
-              </p>
-            </div>
+        {existingSessionMismatch ? (
+          <AccessDeniedState
+            title="Không có quyền truy cập"
+            userName={existingSessionMismatch.staff.displayName}
+            currentRole={existingSessionMismatch.staff.role}
+            targetArea={`vai trò ${normalizedRole === 'staff' ? 'Nhân viên' : 'Điều phối'}`}
+            onChangeRole={() => {
+              setExistingSessionMismatch(null);
+              onSelectRole(null);
+            }}
+            onLogout={() => {
+              authService.clearStaffSession();
+              setExistingSessionMismatch(null);
+            }}
+          />
+        ) : null}
 
-            <div className={styles.alertBox}>
-              <Alert
-                type="warning"
-                showIcon
-                message="Lệch vai trò tài khoản"
-                description={`Bạn đang đăng nhập với tài khoản ${existingSessionMismatch.staff.displayName} (${existingSessionMismatch.staff.role}). Bạn không có quyền truy cập với vai trò "${normalizedRole === 'staff' ? 'Nhân viên' : 'Điều phối'}".`}
-                action={
-                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                    <Button
-                      size="small"
-                      type="primary"
-                      onClick={() => {
-                        setExistingSessionMismatch(null);
-                        onSelectRole(null);
-                      }}
-                    >
-                      Chọn vai trò khác
-                    </Button>
-                    <Button
-                      size="small"
-                      onClick={() => {
-                        authService.clearStaffSession();
-                        setExistingSessionMismatch(null);
-                      }}
-                    >
-                      Đăng xuất
-                    </Button>
-                  </div>
-                }
-              />
-            </div>
-          </div>
-        )}
-
-        {/* State 1: Invalid Role (Section 11.4: AC-S-05) */}
-        {!existingSessionMismatch && isInvalidRole && (
+        {!existingSessionMismatch && isInvalidRole ? (
           <div>
             <div className={styles.introSection}>
               <div className={styles.badgeRow}>
@@ -109,28 +82,26 @@ export const StaffEntryPage: React.FC<StaffEntryPageProps> = ({
             </div>
 
             <div className={styles.alertBox}>
-              <Alert
-                type="error"
-                showIcon
-                message="Yêu cầu truy cập không hợp lệ"
-                description={`Giá trị vai trò "?role=${roleParam}" không tồn tại. Hệ thống chỉ hỗ trợ vai trò "staff" hoặc "coordinator".`}
-                action={
-                  <Button
-                    size="small"
-                    type="primary"
-                    onClick={() => onSelectRole(null)}
-                    icon={<ArrowLeftOutlined />}
-                  >
-                    Quay lại chọn vai trò
-                  </Button>
-                }
+              <ErrorState
+                title="Yêu cầu truy cập không hợp lệ"
+                message={`Giá trị vai trò "?role=${roleParam}" không tồn tại. Hệ thống chỉ hỗ trợ vai trò "staff" hoặc "coordinator".`}
+                isDataSafe={false}
               />
             </div>
-          </div>
-        )}
 
-        {/* State 2: Role Selection (Section 6, 8, 11.1) */}
-        {!existingSessionMismatch && !normalizedRole && (
+            <Button
+              variant="primary"
+              touchSize="field"
+              block
+              onClick={() => onSelectRole(null)}
+              icon={<ArrowLeft size={16} aria-hidden="true" />}
+            >
+              Quay lại chọn vai trò
+            </Button>
+          </div>
+        ) : null}
+
+        {!existingSessionMismatch && !normalizedRole ? (
           <div>
             <div className={styles.introSection}>
               <div className={styles.badgeRow}>
@@ -142,55 +113,51 @@ export const StaffEntryPage: React.FC<StaffEntryPageProps> = ({
               </p>
             </div>
 
-            {/* Offline Alert if offline */}
-            {isOffline && (
-              <div className={styles.alertBox}>
-                <Alert
-                  type="warning"
-                  showIcon
-                  message="Bạn đang ngoại tuyến. Nếu chưa có phiên làm việc trước đó, bạn sẽ cần kết nối mạng để đăng nhập."
-                />
-              </div>
-            )}
+            <OfflineBanner
+              isOffline={isOffline}
+              message="Bạn đang ngoại tuyến. Nếu chưa có phiên làm việc trước đó, bạn sẽ cần kết nối mạng để đăng nhập."
+            />
 
             <div className={styles.roleSelectionGroup}>
-              {/* Option 1: Staff */}
               <RoleOption
                 role="staff"
                 title="NHÂN VIÊN"
                 description="Thực hiện và cập nhật công việc được phân công."
-                icon={<ToolOutlined />}
+                icon={<Wrench size={18} />}
                 onSelect={(r) => onSelectRole(r)}
               />
 
-              {/* Option 2: Coordinator */}
               <RoleOption
                 role="coordinator"
                 title="ĐIỀU PHỐI"
                 description="Theo dõi và xử lý công việc vận hành."
-                icon={<ScheduleOutlined />}
+                icon={<CalendarClock size={18} />}
                 onSelect={(r) => onSelectRole(r)}
               />
             </div>
           </div>
-        )}
+        ) : null}
 
-        {/* State 3: Staff / Coordinator Authentication Form (Section 11.2, 11.3, 16) */}
-        {!existingSessionMismatch && isValidRole && (
+        {!existingSessionMismatch && isValidRole ? (
           <StaffAuthForm
             role={normalizedRole as 'staff' | 'coordinator'}
             isOffline={isOffline}
             onBackToRoleSelection={() => onSelectRole(null)}
             onAuthSuccess={onAuthSuccess}
           />
-        )}
+        ) : null}
 
-        {/* Supporting Information Footer (Section 22) */}
         <div className={styles.supportingFooter}>
           <span>v0.1.0 · Cổng vận hành nội bộ</span>
-          <button type="button" className={styles.publicExitLink} onClick={onExitToPublic}>
-            ← Về trang dịch vụ
-          </button>
+          <Button
+            variant="ghost"
+            touchSize="field"
+            className={styles.publicExitButton}
+            onClick={onExitToPublic}
+            icon={<ArrowLeft size={14} aria-hidden="true" />}
+          >
+            Về trang dịch vụ
+          </Button>
         </div>
       </div>
     </div>

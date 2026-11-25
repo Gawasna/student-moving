@@ -1,3 +1,4 @@
+@import './design-system/tokens/tokens.css';
 @import './design-system/tokens/colors.css';
 @import './design-system/tokens/typography.css';
 @import './design-system/tokens/spacing.css';
@@ -9,16 +10,18 @@
   padding: 0;
 }
 
-html, body {
+html {
   height: 100%;
+  scroll-padding-top: var(--ds-header-height);
 }
 
 body {
-  font-family: var(--font-sans);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  color: var(--color-text);
-  background-color: var(--color-bg);
+  height: 100%;
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
+  color: var(--ds-color-text);
+  background-color: var(--ds-color-bg-canvas);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -31,6 +34,16 @@ body {
 
 /* Accessibility focus indicator */
 :focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
+  outline: 2px solid var(--ds-color-primary);
+  outline-offset: 2px;
+}
+
+/* Reduced motion global reset */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

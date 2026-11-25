@@ -1,12 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Table, Button, Select, Tag, Tooltip } from 'antd';
+import { Tooltip } from 'antd';
+import { Eye, UserCheck } from 'lucide-react';
 import {
-  UserSwitchOutlined,
-  EyeOutlined,
-  AlertOutlined,
-} from '@ant-design/icons';
-import { JobModel as SharedJobModel } from '@student-moving/shared';
-import { StatusBadge } from '../../../../design-system';
+  JobModel as SharedJobModel,
+  JobStatus,
+  SyncStatus,
+} from '@student-moving/shared';
+import {
+  Button,
+  ConfirmDialog,
+  Select,
+  StatusBadge,
+  Table,
+} from '@/design-system';
 import {
   CoordinatorFilterState,
   CoordinatorJobModel,
@@ -50,6 +56,12 @@ const DEFAULT_METRICS: DispatchOverviewMetrics = {
   activeStaffCount: 0,
 };
 
+interface PendingConfirmAction {
+  job: CoordinatorJobModel;
+  nextStatus: CoordinatorJobStatus;
+  kind: 'ABANDON' | 'UNASSIGN';
+}
+
 export const DispatchBoard: React.FC<DispatchBoardProps> = ({
   initialJobs,
   initialStaff,
@@ -79,6 +91,8 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
   const [detailModalOpen, setDetailModalOpen] = useState<boolean>(false);
   const [selectedJobForDetail, setSelectedJobForDetail] =
     useState<CoordinatorJobModel | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmAction | null>(null);
+  const [isConfirmSubmitting, setIsConfirmSubmitting] = useState<boolean>(false);
 
   // Load data from service
   const loadData = useCallback(async () => {
@@ -115,24 +129,28 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
         ...prev,
         status: 'ALL',
         hasIncident: undefined,
+        hasSyncConflict: undefined,
       }));
     } else if (key === 'PENDING') {
       setFilterState((prev) => ({
         ...prev,
         status: CoordinatorJobStatus.PENDING,
         hasIncident: undefined,
+        hasSyncConflict: undefined,
       }));
     } else if (key === 'IN_PROGRESS') {
       setFilterState((prev) => ({
         ...prev,
         status: CoordinatorJobStatus.IN_PROGRESS,
         hasIncident: undefined,
+        hasSyncConflict: undefined,
       }));
     } else if (key === 'INCIDENT') {
       setFilterState((prev) => ({
         ...prev,
         status: 'ALL',
         hasIncident: true,
+        hasSyncConflict: undefined,
       }));
     } else if (key === 'DUTY_STAFF') {
       setActiveMetricFilter('DUTY_STAFF');
@@ -148,7 +166,7 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
       setActiveMetricFilter('PENDING');
     } else if (newFilter.status === CoordinatorJobStatus.IN_PROGRESS) {
       setActiveMetricFilter('IN_PROGRESS');
-    } else if (newFilter.status === 'ALL') {
+    } else if (newFilter.status === 'ALL' && !newFilter.hasSyncConflict) {
       setActiveMetricFilter('ALL');
     } else {
       setActiveMetricFilter('');
@@ -169,27 +187,91 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
       await service.assignJob(request);
     }
     await loadData();
+    onRefresh?.();
     setAssignModalOpen(false);
   };
 
-  // Handle job status change
-  const handleJobStatusChange = async (jobId: string, newStatus: CoordinatorJobStatus) => {
-    try {
-      if (onStatusChange) {
-        await onStatusChange(jobId, newStatus);
-      } else if (newStatus === CoordinatorJobStatus.PENDING) {
-        await service.unassignJob(jobId);
-      } else {
-        // Update job directly if service provides or in-memory
-        const job = await service.getJobById(jobId);
-        if (job) {
-          job.status = newStatus;
+  const applyJobStatusUpdate = async (
+    jobId: string,
+    newStatus: CoordinatorJobStatus,
+    reason?: string
+  ) => {
+    if (onStatusChange) {
+      await onStatusChange(jobId, newStatus);
+    } else if (newStatus === CoordinatorJobStatus.PENDING) {
+      await service.unassignJob(jobId);
+    } else {
+      const targetJob = await service.getJobById(jobId);
+      if (targetJob) {
+        targetJob.status = newStatus;
+        if (reason) {
+          targetJob.abandonedReason = reason;
         }
       }
+      setJobs((prev) =>
+        prev.map((j) =>
+          j.id === jobId
+            ? {
+                ...j,
+                status: newStatus,
+                abandonedReason: reason ?? j.abandonedReason,
+              }
+            : j
+        )
+      );
+    }
+    if (!initialJobs) {
       await loadData();
+    }
+    onRefresh?.();
+  };
+
+  // Handle job status change with destructive confirmation guardrails
+  const handleJobStatusChange = async (
+    record: CoordinatorJobModel,
+    newStatus: CoordinatorJobStatus
+  ) => {
+    if (newStatus === CoordinatorJobStatus.ABANDONED) {
+      setPendingConfirm({
+        job: record,
+        nextStatus: newStatus,
+        kind: 'ABANDON',
+      });
+      return;
+    }
+
+    if (
+      newStatus === CoordinatorJobStatus.PENDING &&
+      record.assignedStaffId
+    ) {
+      setPendingConfirm({
+        job: record,
+        nextStatus: newStatus,
+        kind: 'UNASSIGN',
+      });
+      return;
+    }
+
+    try {
+      await applyJobStatusUpdate(record.id, newStatus);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái đơn.';
       console.error(msg);
+    }
+  };
+
+  const handleConfirmPendingAction = async (reason?: string) => {
+    if (!pendingConfirm) return;
+    setIsConfirmSubmitting(true);
+    try {
+      await applyJobStatusUpdate(
+        pendingConfirm.job.id,
+        pendingConfirm.nextStatus,
+        reason
+      );
+      setPendingConfirm(null);
+    } finally {
+      setIsConfirmSubmitting(false);
     }
   };
 
@@ -218,11 +300,16 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
       title: 'Mã Job',
       dataIndex: 'id',
       key: 'id',
-      width: 100,
-      render: (id: string) => (
-        <span className={styles.jobIdCode} data-testid={`job-code-${id}`}>
-          #{id.slice(0, 8)}
-        </span>
+      width: 110,
+      render: (id: string, record: CoordinatorJobModel) => (
+        <div>
+          <span className={styles.jobIdCode} data-testid={`job-code-${id}`}>
+            #{id.slice(0, 8)}
+          </span>
+          <div className={styles.jobMetaRow}>
+            <span className={styles.versionTag}>v{record.version}</span>
+          </div>
+        </div>
       ),
     },
     {
@@ -290,7 +377,7 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
     {
       title: 'Trạng thái',
       key: 'status',
-      width: 140,
+      width: 165,
       render: (_: unknown, record: CoordinatorJobModel) => {
         const hasActiveIncident =
           record.status === CoordinatorJobStatus.INCIDENT ||
@@ -299,26 +386,35 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
               record.incidents.some((i) => i.status !== 'RESOLVED')
           );
 
+        const hasConflict =
+          Boolean(record.hasSyncConflict) ||
+          (typeof record.serverVersion === 'number' &&
+            record.serverVersion !== record.version);
+
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div className={styles.statusCellStack}>
             {record.status === CoordinatorJobStatus.PENDING ? (
-              <Tag color="orange" data-testid={`job-status-${record.id}`}>
-                Chờ phân công
-              </Tag>
+              <span data-testid={`job-status-${record.id}`}>
+                <StatusBadge status={JobStatus.ASSIGNED} label="Chờ phân công" />
+              </span>
             ) : record.status === CoordinatorJobStatus.INCIDENT ? (
-              <Tag color="error" data-testid={`job-status-${record.id}`}>
-                Có sự cố
-              </Tag>
+              <span data-testid={`job-status-${record.id}`}>
+                <StatusBadge status="CONFLICT" label="Có sự cố" />
+              </span>
             ) : (
               <span data-testid={`job-status-${record.id}`}>
                 <StatusBadge status={record.status} />
               </span>
             )}
             {hasActiveIncident && record.status !== CoordinatorJobStatus.INCIDENT && (
-              <Tag color="volcano" icon={<AlertOutlined />}>
-                Cảnh báo sự cố
-              </Tag>
+              <StatusBadge status="CONFLICT" label="Cảnh báo sự cố" />
             )}
+            {hasConflict ? (
+              <StatusBadge status="CONFLICT" label="Xung đột OCC" />
+            ) : record.localSyncStatus &&
+              record.localSyncStatus !== SyncStatus.SYNCED ? (
+              <StatusBadge status={record.localSyncStatus} />
+            ) : null}
           </div>
         );
       },
@@ -326,14 +422,14 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
     {
       title: 'Thao tác nghiệp vụ',
       key: 'actions',
-      width: 250,
+      width: 260,
       render: (_: unknown, record: CoordinatorJobModel) => (
         <div className={styles.actionsCell}>
           {/* Action 1: Phân công nhân sự */}
           <Button
-            type="primary"
+            variant="primary"
             size="small"
-            icon={<UserSwitchOutlined />}
+            icon={<UserCheck size={14} aria-hidden="true" />}
             data-testid={`btn-assign-${record.id}`}
             onClick={() => handleOpenAssignModal(record)}
           >
@@ -343,10 +439,13 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
           {/* Action 2: Đổi trạng thái nhanh */}
           <Select
             size="small"
-            style={{ width: 110 }}
+            className={styles.statusQuickSelect}
+            aria-label={`Đổi trạng thái đơn ${record.id}`}
             value={record.status}
             data-testid={`select-status-${record.id}`}
-            onChange={(val) => handleJobStatusChange(record.id, val as CoordinatorJobStatus)}
+            onChange={(val) =>
+              handleJobStatusChange(record, val as CoordinatorJobStatus)
+            }
             options={[
               { value: CoordinatorJobStatus.PENDING, label: 'Chờ gán' },
               { value: CoordinatorJobStatus.ASSIGNED, label: 'Đã gán' },
@@ -360,8 +459,10 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
           {/* Action 3: Xem hồ sơ hoàn tất / chi tiết */}
           <Tooltip title="Xem hồ sơ & chi tiết">
             <Button
+              variant="secondary"
               size="small"
-              icon={<EyeOutlined />}
+              aria-label={`Xem hồ sơ đơn ${record.id}`}
+              icon={<Eye size={14} aria-hidden="true" />}
               data-testid={`btn-view-${record.id}`}
               onClick={() => handleViewJob(record)}
             />
@@ -406,7 +507,7 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
           </span>
         </div>
 
-        <Table
+        <Table<CoordinatorJobModel>
           rowKey="id"
           columns={columns}
           dataSource={jobs}
@@ -437,6 +538,32 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
           setDetailModalOpen(false);
           setSelectedJobForDetail(null);
         }}
+      />
+
+      {/* 6. Destructive / Critical Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        severity={pendingConfirm?.kind === 'ABANDON' ? 'danger' : 'warning'}
+        title={
+          pendingConfirm?.kind === 'ABANDON'
+            ? `Xác nhận hủy bỏ đơn #${pendingConfirm.job.id.slice(0, 8)}`
+            : `Xác nhận hủy phân công đơn #${pendingConfirm?.job.id.slice(0, 8) || ''}`
+        }
+        description={
+          pendingConfirm?.kind === 'ABANDON'
+            ? 'Thao tác này sẽ chuyển đơn hàng sang trạng thái Đã hủy và lưu vết vào lịch sử vận hành.'
+            : 'Nhân sự hiện tại sẽ được gỡ khỏi đơn này và đơn quay về hàng đợi Chờ phân công.'
+        }
+        requireReason={pendingConfirm?.kind === 'ABANDON'}
+        minReasonLength={5}
+        reasonLabel="Lý do hủy bỏ đơn hàng"
+        reasonPlaceholder="Nhập lý do hủy đơn (tối thiểu 5 ký tự)..."
+        confirmText={
+          pendingConfirm?.kind === 'ABANDON' ? 'Xác nhận hủy đơn' : 'Xác nhận gỡ phân công'
+        }
+        loading={isConfirmSubmitting}
+        onConfirm={handleConfirmPendingAction}
+        onCancel={() => setPendingConfirm(null)}
       />
     </div>
   );

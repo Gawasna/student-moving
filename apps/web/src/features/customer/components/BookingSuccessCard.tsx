@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { BookingModel } from '@student-moving/shared';
+import { BookingModel, BookingStatus } from '@student-moving/shared';
 import { Box, Stack, Inline, Text, Heading, Button, StatusBadge } from '@/design-system';
 import { CheckCircle2, Copy, Check, MapPin, Calendar, Box as BoxIcon, Phone, Clock } from 'lucide-react';
+import styles from '../CustomerBookingPage.module.css';
 
 export interface BookingSuccessCardProps {
   booking: BookingModel;
@@ -30,113 +31,77 @@ export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
   });
 
   return (
-    <Box surface="default" border radius="md" padding="var(--space-6, 24px)">
+    <Box surface="default" border radius="md" className={styles.successCard}>
       <Stack gap="lg" align="stretch">
-        <Stack gap="sm" align="center" style={{ textAlign: 'center' }}>
-          <div
-            style={{
-              width: '64px',
-              height: '64px',
-              borderRadius: '50%',
-              background: 'var(--color-success-subtle, #ecfdf5)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <CheckCircle2 size={36} color="var(--color-success, #10b981)" />
+        <Stack gap="sm" align="center" className={styles.successHeader}>
+          <div className={styles.successIconCircle}>
+            <CheckCircle2 size={36} className={styles.successIcon} aria-hidden="true" />
           </div>
 
-          <Heading level={2} style={{ color: 'var(--color-text, #0f172a)', margin: 0 }}>
+          <Heading level={2} className={styles.successTitle}>
             Đặt Dịch Vụ Chuyển Trọ Thành Công
           </Heading>
 
-          <Text variant="secondary" style={{ maxWidth: 480, fontSize: 'var(--font-size-sm, 14px)' }}>
+          <Text variant="secondary" className={styles.successLead}>
             Yêu cầu của bạn đã được ghi nhận vào hệ thống điều phối xe và nhân viên chuyển trọ sinh viên.
           </Text>
         </Stack>
 
         {/* Booking Code Card */}
-        <Box
-          surface="subtle"
-          border
-          radius="md"
-          padding="var(--space-4, 16px)"
-          style={{ background: 'var(--color-surface-subtle, #f8fafc)' }}
-        >
-          <Inline justify="space-between" align="center" style={{ flexWrap: 'wrap', gap: '8px' }}>
+        <Box surface="subtle" border radius="md" className={styles.codeBox}>
+          <Inline justify="space-between" align="center" className={styles.codeRow}>
             <div>
-              <Text variant="secondary" style={{ fontSize: 'var(--font-size-xs, 12px)' }}>
+              <Text variant="secondary" className={styles.captionText}>
                 MÃ ĐẶT LỊCH (BOOKING CODE)
               </Text>
-              <Text
-                weight="semibold"
-                style={{
-                  fontSize: 'var(--font-size-base, 16px)',
-                  fontFamily: 'monospace',
-                  color: 'var(--color-primary, #2563eb)',
-                }}
-              >
+              <Text weight="semibold" className={styles.bookingCodeValue}>
                 {booking.id}
               </Text>
             </div>
 
             <Inline gap="xs" align="center">
-              <StatusBadge status="ACTIVE" label="CREATED (Đã ghi nhận)" />
+              <StatusBadge status={booking.status || BookingStatus.CREATED} />
               <Button
-                variant="default"
+                variant="secondary"
                 size="small"
                 onClick={handleCopyCode}
-                style={{ minHeight: '36px' }}
+                className={styles.copyCodeBtn}
                 aria-label="Sao chép mã đặt lịch"
+                icon={copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
               >
-                {copied ? (
-                  <>
-                    <Check size={14} style={{ marginRight: '4px' }} /> Đã chép
-                  </>
-                ) : (
-                  <>
-                    <Copy size={14} style={{ marginRight: '4px' }} /> Sao chép
-                  </>
-                )}
+                {copied ? 'Đã chép' : 'Sao chép'}
               </Button>
             </Inline>
           </Inline>
         </Box>
 
         {/* Booking Details Breakdown */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: 'var(--space-4, 16px)',
-          }}
-        >
-          <Box surface="default" border radius="md" padding="var(--space-4, 16px)">
+        <div className={styles.successDetailsGrid}>
+          <Box surface="default" border radius="md" className={styles.detailSubCard}>
             <Stack gap="sm">
-              <Text weight="semibold" style={{ fontSize: 'var(--font-size-sm, 14px)' }}>
+              <Text weight="semibold" className={styles.smallText}>
                 Lộ trình chuyển trọ
               </Text>
 
               <Inline gap="xs" align="flex-start">
-                <MapPin size={16} color="var(--color-primary, #2563eb)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <MapPin size={16} className={styles.routePinIconPickup} aria-hidden="true" />
                 <div>
-                  <Text variant="secondary" style={{ fontSize: '11px' }}>
+                  <Text variant="secondary" className={styles.microText}>
                     Địa chỉ đón (Nơi ở cũ):
                   </Text>
-                  <Text weight="medium" style={{ fontSize: 'var(--font-size-xs, 13px)' }}>
+                  <Text weight="medium" className={styles.detailValueText}>
                     {booking.pickupAddress}
                   </Text>
                 </div>
               </Inline>
 
               <Inline gap="xs" align="flex-start">
-                <MapPin size={16} color="var(--color-success, #10b981)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <MapPin size={16} className={styles.routePinIconDropoff} aria-hidden="true" />
                 <div>
-                  <Text variant="secondary" style={{ fontSize: '11px' }}>
+                  <Text variant="secondary" className={styles.microText}>
                     Địa chỉ giao (Nơi ở mới):
                   </Text>
-                  <Text weight="medium" style={{ fontSize: 'var(--font-size-xs, 13px)' }}>
+                  <Text weight="medium" className={styles.detailValueText}>
                     {booking.dropoffAddress}
                   </Text>
                 </div>
@@ -144,39 +109,39 @@ export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
             </Stack>
           </Box>
 
-          <Box surface="default" border radius="md" padding="var(--space-4, 16px)">
+          <Box surface="default" border radius="md" className={styles.detailSubCard}>
             <Stack gap="sm">
-              <Text weight="semibold" style={{ fontSize: 'var(--font-size-sm, 14px)' }}>
-                Thông số vận chuyển & Liên hệ
+              <Text weight="semibold" className={styles.smallText}>
+                Thông số vận chuyển &amp; Liên hệ
               </Text>
 
               <Inline gap="xs" align="center">
-                <BoxIcon size={16} color="var(--color-text-secondary, #64748b)" />
-                <Text variant="secondary" style={{ fontSize: 'var(--font-size-xs, 13px)' }}>
+                <BoxIcon size={16} className={styles.detailMetaIcon} aria-hidden="true" />
+                <Text variant="secondary" className={styles.detailValueText}>
                   Khối lượng ước tính:
                 </Text>
-                <Text weight="semibold" style={{ fontSize: 'var(--font-size-xs, 13px)' }}>
+                <Text weight="semibold" className={styles.detailValueText}>
                   {booking.estimatedVolume} m³
                 </Text>
               </Inline>
 
               <Inline gap="xs" align="center">
-                <Calendar size={16} color="var(--color-text-secondary, #64748b)" />
-                <Text variant="secondary" style={{ fontSize: 'var(--font-size-xs, 13px)' }}>
+                <Calendar size={16} className={styles.detailMetaIcon} aria-hidden="true" />
+                <Text variant="secondary" className={styles.detailValueText}>
                   Lịch hẹn đón:
                 </Text>
-                <Text weight="semibold" style={{ fontSize: 'var(--font-size-xs, 13px)' }}>
+                <Text weight="semibold" className={styles.detailValueText}>
                   {formattedDate}
                 </Text>
               </Inline>
 
               {booking.customer && (
                 <Inline gap="xs" align="center">
-                  <Phone size={16} color="var(--color-text-secondary, #64748b)" />
-                  <Text variant="secondary" style={{ fontSize: 'var(--font-size-xs, 13px)' }}>
+                  <Phone size={16} className={styles.detailMetaIcon} aria-hidden="true" />
+                  <Text variant="secondary" className={styles.detailValueText}>
                     Điện thoại xác nhận:
                   </Text>
-                  <Text weight="semibold" style={{ fontSize: 'var(--font-size-xs, 13px)' }}>
+                  <Text weight="semibold" className={styles.detailValueText}>
                     {booking.customer.phone}
                   </Text>
                 </Inline>
@@ -186,32 +151,15 @@ export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
         </div>
 
         {/* Next Steps Guidance */}
-        <Box
-          surface="subtle"
-          border
-          radius="md"
-          padding="var(--space-4, 16px)"
-          style={{
-            background: 'var(--color-warning-subtle, #fffbeb)',
-            borderColor: 'var(--color-warning-border, #fef3c7)',
-          }}
-        >
+        <Box surface="subtle" border radius="md" className={styles.nextStepsBox}>
           <Stack gap="xs">
             <Inline gap="xs" align="center">
-              <Clock size={16} color="var(--color-warning, #d97706)" />
-              <Text weight="semibold" style={{ color: 'var(--color-warning-text, #92400e)', fontSize: 'var(--font-size-sm, 14px)' }}>
+              <Clock size={16} className={styles.nextStepsIcon} aria-hidden="true" />
+              <Text weight="semibold" className={styles.nextStepsTitle}>
                 Quy trình tiếp theo:
               </Text>
             </Inline>
-            <ol
-              style={{
-                margin: '4px 0 0 20px',
-                padding: 0,
-                fontSize: 'var(--font-size-xs, 13px)',
-                color: 'var(--color-text-secondary, #475569)',
-                lineHeight: 1.6,
-              }}
-            >
+            <ol className={styles.nextStepsList}>
               <li>Điều phối viên sẽ liên hệ qua điện thoại trước giờ hẹn để thẩm định địa hình tiếp cận và chốt phân công xe.</li>
               <li>Bạn vui lòng chuẩn bị đồ đạc và đóng gói sẵn trước thời điểm xe đón tối thiểu 15 phút.</li>
               <li>Khi nhân viên đến, bạn sẽ cùng nhân viên kiểm tra tình trạng đồ và ký xác nhận chuyển giao.</li>
@@ -219,20 +167,20 @@ export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
           </Stack>
         </Box>
 
-        <Inline justify="center" gap="md" style={{ paddingTop: 'var(--space-2)', flexWrap: 'wrap' }}>
+        <Inline justify="center" gap="md" className={styles.successActions}>
           {onNavigateBookings && (
             <Button
               variant="primary"
               onClick={onNavigateBookings}
-              style={{ minHeight: '44px', minWidth: '200px' }}
+              className={styles.successActionBtn}
             >
               Xem danh sách đơn của tôi
             </Button>
           )}
           <Button
-            variant={onNavigateBookings ? 'default' : 'primary'}
+            variant={onNavigateBookings ? 'secondary' : 'primary'}
             onClick={onReset}
-            style={{ minHeight: '44px', minWidth: '180px' }}
+            className={styles.successActionBtn}
           >
             Tạo Yêu Cầu Chuyển Trọ Khác
           </Button>

@@ -1,14 +1,14 @@
 import React from 'react';
-import { Button } from 'antd';
 import {
-  EnvironmentOutlined,
-  ClockCircleOutlined,
-  UserOutlined,
-  InboxOutlined,
-  ArrowRightOutlined,
-} from '@ant-design/icons';
+  ArrowRight,
+  Clock,
+  MapPin,
+  Package,
+  Phone,
+  User,
+} from 'lucide-react';
 import { JobModel, JobStatus, SyncStatus } from '@student-moving/shared';
-import { StatusBadge } from '@/design-system';
+import { Button, StatusBadge } from '@/design-system';
 import styles from './StaffWorkspace.module.css';
 
 export interface AssignedJobItemProps {
@@ -28,7 +28,6 @@ export const AssignedJobItem: React.FC<AssignedJobItemProps> = ({
   const customerPhone = job.booking?.customer?.phone || '0901234567';
   const itemCount = job.items?.length || 0;
 
-  // Format scheduled time
   const formatSchedule = (isoString?: string | null) => {
     if (!isoString) return 'Hôm nay';
     try {
@@ -45,7 +44,6 @@ export const AssignedJobItem: React.FC<AssignedJobItemProps> = ({
 
   return (
     <article className={styles.jobCard}>
-      {/* Header Row: Job ID & Status Badges */}
       <div className={styles.cardHeader}>
         <div className={styles.jobMetaLeft}>
           <span className={styles.jobCode}>#{job.id.slice(0, 8)}</span>
@@ -56,51 +54,60 @@ export const AssignedJobItem: React.FC<AssignedJobItemProps> = ({
         </div>
       </div>
 
-      {/* Route: Điểm đón → Điểm giao (Primary Scanning Focus) */}
       <div className={styles.routeSection}>
         <div className={`${styles.routePoint} ${styles.pickupPoint}`}>
-          <EnvironmentOutlined className={styles.routePointIcon} />
+          <MapPin size={16} className={styles.routePointIcon} aria-hidden="true" />
           <span className={styles.pointLabel}>Đón:</span>
           <span className={styles.pointAddress}>{pickupAddress}</span>
         </div>
         <div className={`${styles.routePoint} ${styles.dropoffPoint}`}>
-          <EnvironmentOutlined className={styles.routePointIcon} />
+          <MapPin size={16} className={styles.routePointIcon} aria-hidden="true" />
           <span className={styles.pointLabel}>Giao:</span>
           <span className={styles.pointAddress}>{dropoffAddress}</span>
         </div>
       </div>
 
-      {/* Metadata & Customer Block */}
       <div className={styles.detailsGrid}>
         <div className={styles.detailItem}>
-          <ClockCircleOutlined />
-          <span>Thời gian: <strong>{scheduleText}</strong></span>
-        </div>
-
-        <div className={styles.detailItem}>
-          <InboxOutlined />
-          <span>Kiểm kê: <strong>{itemCount > 0 ? `${itemCount} món đồ` : 'Chưa kiểm đếm'}</strong></span>
-        </div>
-
-        <div className={styles.detailItem}>
-          <UserOutlined />
+          <Clock size={15} className={styles.detailIcon} aria-hidden="true" />
           <span>
-            {customerName} ·{' '}
-            <a href={`tel:${customerPhone}`} className={styles.phoneLink}>
-              {customerPhone}
-            </a>
+            Thời gian: <strong>{scheduleText}</strong>
+          </span>
+        </div>
+
+        <div className={styles.detailItem}>
+          <Package size={15} className={styles.detailIcon} aria-hidden="true" />
+          <span>
+            Kiểm kê: <strong>{itemCount > 0 ? `${itemCount} món đồ` : 'Chưa kiểm đếm'}</strong>
+          </span>
+        </div>
+
+        <div className={styles.detailItem}>
+          <User size={15} className={styles.detailIcon} aria-hidden="true" />
+          <span>
+            <strong>{customerName}</strong> · {customerPhone}
           </span>
         </div>
       </div>
 
-      {/* Action Footer: Touch Target >= 44px */}
       <div className={styles.cardFooter}>
         <Button
-          type="primary"
-          size="large"
+          variant="secondary"
+          touchSize="field"
+          href={`tel:${customerPhone}`}
+          className={styles.callButton}
+          icon={<Phone size={17} aria-hidden="true" />}
+          aria-label={`Gọi khách hàng ${customerName} số ${customerPhone}`}
+        >
+          Gọi {customerPhone}
+        </Button>
+
+        <Button
+          variant="primary"
+          touchSize="field"
           className={styles.executeButton}
           onClick={() => onSelectJob(job.id)}
-          icon={<ArrowRightOutlined />}
+          icon={<ArrowRight size={17} aria-hidden="true" />}
         >
           {job.status === JobStatus.IN_PROGRESS ? 'Tiếp tục thực hiện' : 'Thực hiện công việc'}
         </Button>

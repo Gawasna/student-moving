@@ -1,0 +1,131 @@
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--ds-color-bg-canvas);
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--ds-z-header);
+  background-color: var(--ds-color-bg-surface);
+  border-bottom: 1px solid var(--ds-color-border);
+  padding-top: var(--ds-safe-top);
+}
+
+.headerInner {
+  max-width: 820px;
+  margin: 0 auto;
+  height: var(--ds-header-height-field);
+  padding: 0 var(--ds-space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+.leftGroup {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-width: 0;
+}
+
+.identityText {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-width: 0;
+}
+
+.staffName {
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rolePill {
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-primary-subtle);
+  border: 1px solid var(--ds-color-primary-border);
+  color: var(--ds-color-primary);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  white-space: nowrap;
+}
+
+.backButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: 44px;
+  padding: 0 var(--ds-space-2);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  color: var(--ds-color-text);
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-medium);
+  cursor: pointer;
+}
+
+.backButton:hover {
+  border-color: var(--ds-color-primary);
+  color: var(--ds-color-primary);
+  background-color: var(--ds-color-primary-subtle);
+}
+
+.backText {
+  white-space: nowrap;
+}
+
+.rightGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-shrink: 0;
+}
+
+.menuButton {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  color: var(--ds-color-text);
+  cursor: pointer;
+}
+
+.menuButton:hover {
+  border-color: var(--ds-color-primary);
+  color: var(--ds-color-primary);
+  background-color: var(--ds-color-bg-subtle);
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: max(var(--ds-space-4), var(--ds-safe-bottom));
+}
+
+@media (max-width: 420px) {
+  .rolePill {
+    display: none;
+  }
+}

@@ -1,12 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Alert, Button, Tabs } from 'antd';
-import {
-  WarningOutlined,
-  ArrowLeftOutlined,
-  AppstoreOutlined,
-  TeamOutlined,
-} from '@ant-design/icons';
+import { Tabs } from 'antd';
+import { LayoutGrid, Users } from 'lucide-react';
 import { JobModel } from '@student-moving/shared';
+import { AccessDeniedState, OfflineBanner } from '@/design-system';
 import { StaffSession } from '../../../services/auth.service';
 import { CoordinatorWorkspaceHeader } from './CoordinatorWorkspaceHeader';
 import { DispatchBoard } from './components/DispatchBoard';
@@ -15,7 +11,7 @@ import {
   CoordinatorMockService,
   coordinatorMockService,
 } from './coordinatorMockService';
-import { DispatchOverviewMetrics } from './types';
+import { CoordinatorJobModel, DispatchOverviewMetrics } from './types';
 import styles from './CoordinatorWorkspace.module.css';
 
 export interface CoordinatorWorkspaceProps {
@@ -27,8 +23,12 @@ export interface CoordinatorWorkspaceProps {
   onRefresh?: () => void;
   onChangeRole?: () => void;
   initialTab?: 'dispatch' | 'staff';
+  activeTab?: 'dispatch' | 'staff';
   service?: CoordinatorMockService;
   onTabChange?: (tab: 'dispatch' | 'staff') => void;
+  onMetricsChange?: (metrics: DispatchOverviewMetrics) => void;
+  hideHeader?: boolean;
+  embeddedInShell?: boolean;
 }
 
 const DEFAULT_METRICS: DispatchOverviewMetrics = {
@@ -54,153 +54,156 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
   onRefresh,
   onChangeRole,
   initialTab = 'dispatch',
+  activeTab: controlledActiveTab,
   service = coordinatorMockService,
   onTabChange,
+  onMetricsChange,
+  hideHeader = false,
+  embeddedInShell = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'dispatch' | 'staff'>(initialTab);
+  const [internalActiveTab, setInternalActiveTab] = useState<'dispatch' | 'staff'>(initialTab);
+  const activeTab = controlledActiveTab ?? internalActiveTab;
   const [metrics, setMetrics] = useState<DispatchOverviewMetrics>(DEFAULT_METRICS);
+
+  const isEmbeddedInShell = Boolean(embeddedInShell || hideHeader);
 
   // Load KPI overview metrics
   const loadMetrics = useCallback(async () => {
     try {
       const data = await service.getOverviewMetrics();
       setMetrics(data);
+      onMetricsChange?.(data);
     } catch (err) {
       console.error('Failed to load coordinator workspace metrics:', err);
     }
-  }, [service]);
+  }, [service, onMetricsChange]);
 
   useEffect(() => {
     loadMetrics();
   }, [loadMetrics, activeTab]);
 
   const handleTabChange = (key: 'dispatch' | 'staff') => {
-    setActiveTab(key);
+    setInternalActiveTab(key);
     onTabChange?.(key);
     loadMetrics();
   };
 
-  // Section 8: Authorization Boundary Check
+  // Authorization Boundary Check
   const isAuthorizedCoordinator = session?.staff?.role === 'COORDINATOR';
 
   if (!isAuthorizedCoordinator) {
     return (
-      <div className={styles.workspaceWrapper}>
-        <div className={styles.contentContainer} style={{ paddingTop: 48, maxWidth: 600 }}>
-          <Alert
-            type="error"
-            showIcon
-            icon={<WarningOutlined />}
-            message="Không có quyền truy cập"
-            description={
-              <div>
-                <p style={{ margin: '8px 0 16px 0', lineHeight: 1.5 }}>
-                  Tài khoản <strong>{session?.staff?.displayName || 'Người dùng'}</strong> hiện có vai trò{' '}
-                  <strong>{session?.staff?.role || 'Chưa xác định'}</strong>, không có quyền truy cập vào Cổng Điều phối vận hành.
-                </p>
-                <div style={{ display: 'flex', gap: 12 }}>
-                  {onChangeRole && (
-                    <Button type="primary" onClick={onChangeRole} icon={<ArrowLeftOutlined />}>
-                      Chọn vai trò khác
-                    </Button>
-                  )}
-                  <Button onClick={onLogout}>
-                    Đăng xuất tài khoản
-                  </Button>
-                </div>
-              </div>
-            }
+      <div className={styles.workspaceWrapper} data-density="compact">
+        <div className={styles.accessDeniedWrapper}>
+          <AccessDeniedState
+            userName={session?.staff?.displayName || 'Người dùng'}
+            currentRole={session?.staff?.role || 'Chưa xác định'}
+            targetArea="Cổng Điều phối vận hành"
+            onChangeRole={onChangeRole}
+            onLogout={onLogout}
           />
         </div>
       </div>
     );
   }
 
-  return (
-    <div className={styles.workspaceWrapper}>
-      {/* Shell Header */}
-      <CoordinatorWorkspaceHeader
-        session={session}
-        isOnline={!isOffline}
-        onLogout={onLogout}
-        activeTab={activeTab}
-        onTabChange={handleTabChange}
-        incidentCount={metrics.incidentCount}
-        pendingCount={metrics.pendingAssignment}
-      />
+  const handleWorkspaceRefresh = () => {
+    loadMetrics();
+    onRefresh?.();
+  };
 
-      <main className={styles.contentContainer}>
-        {/* Offline Banner with Stale Data Warning */}
-        {isOffline && (
-          <div className={styles.alertSection}>
-            <Alert
-              type="warning"
-              showIcon
-              message="Đang ngoại tuyến"
-              description="Dữ liệu vận hành đang được hiển thị từ bộ nhớ đệm thiết bị và có thể chưa phản ánh các cập nhật mới nhất từ nhân viên hiện trường."
-            />
-          </div>
-        )}
+  const dispatchView = (
+    <DispatchBoard
+      initialJobs={jobs as unknown as CoordinatorJobModel[] | undefined}
+      service={service}
+      onRefresh={handleWorkspaceRefresh}
+    />
+  );
 
-        {/* Title & Purpose */}
-        <section className={styles.workspaceTitleSection}>
-          <h1 className={styles.pageTitle}>
-            {activeTab === 'dispatch' ? 'ĐIỀU PHỐI VẬN HÀNH' : 'QUẢN LÝ ĐỘI NGŨ NHÂN SỰ & CA TRỰC'}
-          </h1>
-          <p className={styles.pageSubtitle}>
-            {activeTab === 'dispatch'
-              ? 'Theo dõi tiến độ di chuyển, gán nhân sự cho các đơn dọn phòng trọ và xử lý sự cố phát sinh theo thời gian thực.'
-              : 'Theo dõi tình trạng trực ca, năng lực chuyên môn, tỉ lệ tải công việc và điều chỉnh hồ sơ nhân sự thực địa.'}
-          </p>
-        </section>
+  const staffView = (
+    <StaffManagementView
+      service={service}
+      onRefresh={handleWorkspaceRefresh}
+    />
+  );
 
-        {/* Main Workspace Navigation Tabs */}
+  const workspaceBody = (
+    <>
+      {isOffline && (
+        <div className={styles.alertSection}>
+          <OfflineBanner
+            isOffline={isOffline}
+            message="Đang ngoại tuyến — Dữ liệu vận hành đang được hiển thị từ bộ nhớ đệm thiết bị và có thể chưa phản ánh các cập nhật mới nhất từ nhân viên hiện trường."
+          />
+        </div>
+      )}
+
+      {/* Title & Purpose */}
+      <section className={styles.workspaceTitleSection}>
+        <h1 className={styles.pageTitle}>
+          {activeTab === 'dispatch' ? 'ĐIỀU PHỐI VẬN HÀNH' : 'QUẢN LÝ ĐỘI NGŨ NHÂN SỰ & CA TRỰC'}
+        </h1>
+        <p className={styles.pageSubtitle}>
+          {activeTab === 'dispatch'
+            ? 'Theo dõi tiến độ di chuyển, gán nhân sự cho các đơn dọn phòng trọ và xử lý sự cố phát sinh theo thời gian thực.'
+            : 'Theo dõi tình trạng trực ca, năng lực chuyên môn, tỉ lệ tải công việc và điều chỉnh hồ sơ nhân sự thực địa.'}
+        </p>
+      </section>
+
+      {isEmbeddedInShell ? (
+        activeTab === 'dispatch' ? dispatchView : staffView
+      ) : (
         <Tabs
           activeKey={activeTab}
           onChange={(key) => handleTabChange(key as 'dispatch' | 'staff')}
           size="large"
-          style={{ marginBottom: 20 }}
+          className={styles.workspaceTabs}
           items={[
             {
               key: 'dispatch',
               label: (
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <AppstoreOutlined />
-                  Bàn điều phối (Dispatch Board)
+                <span className={styles.tabLabelInline}>
+                  <LayoutGrid size={16} aria-hidden="true" />
+                  <span>Bàn điều phối (Dispatch Board)</span>
                 </span>
               ),
-              children: (
-                <DispatchBoard
-                  initialJobs={jobs as any}
-                  service={service}
-                  onRefresh={() => {
-                    loadMetrics();
-                    onRefresh?.();
-                  }}
-                />
-              ),
+              children: dispatchView,
             },
             {
               key: 'staff',
               label: (
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <TeamOutlined />
-                  Đội ngũ nhân sự (Staff Directory)
+                <span className={styles.tabLabelInline}>
+                  <Users size={16} aria-hidden="true" />
+                  <span>Đội ngũ nhân sự (Staff Directory)</span>
                 </span>
               ),
-              children: (
-                <StaffManagementView
-                  service={service}
-                  onRefresh={() => {
-                    loadMetrics();
-                    onRefresh?.();
-                  }}
-                />
-              ),
+              children: staffView,
             },
           ]}
         />
-      </main>
+      )}
+    </>
+  );
+
+  return (
+    <div className={styles.workspaceWrapper} data-density="compact">
+      {!isEmbeddedInShell && (
+        <CoordinatorWorkspaceHeader
+          session={session}
+          isOnline={!isOffline}
+          onLogout={onLogout}
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          incidentCount={metrics.incidentCount}
+          pendingCount={metrics.pendingAssignment}
+        />
+      )}
+
+      {isEmbeddedInShell ? (
+        <section className={styles.contentContainerEmbedded}>{workspaceBody}</section>
+      ) : (
+        <main className={styles.contentContainer}>{workspaceBody}</main>
+      )}
     </div>
   );
 };

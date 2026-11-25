@@ -1,4 +1,4 @@
-/* Scoped Styles for Landing Home Page v0.3 (Service Orientation & Conversion) */
+/* Scoped Styles for Landing Home Page (Customer Web Journey) */
 
 .pageWrapper {
   display: flex;
@@ -9,78 +9,113 @@
 /* Section Containers & Background Rhythm */
 .section {
   width: 100%;
-  padding: var(--space-12) 0;
+  padding: var(--ds-space-12) 0;
+}
+
+.sectionScrollTarget {
+  scroll-margin-top: 80px;
 }
 
 .sectionInner {
   max-width: 1140px;
   margin: 0 auto;
-  padding: 0 var(--space-4);
+  padding: 0 var(--ds-space-4);
 }
 
 .sectionBase {
-  background-color: var(--color-bg);
+  background-color: var(--ds-color-bg-canvas);
 }
 
 .sectionWhite {
-  background-color: var(--color-surface);
-  border-top: 1px solid var(--color-divider);
-  border-bottom: 1px solid var(--color-divider);
+  background-color: var(--ds-color-bg-surface);
+  border-top: 1px solid var(--ds-color-divider);
+  border-bottom: 1px solid var(--ds-color-divider);
 }
 
 .sectionTinted {
-  background-color: #fafbfc;
-  border-top: 1px solid var(--color-divider);
-  border-bottom: 1px solid var(--color-divider);
+  background-color: var(--ds-color-bg-subtle);
+  border-top: 1px solid var(--ds-color-divider);
+  border-bottom: 1px solid var(--ds-color-divider);
 }
 
 @media (max-width: 768px) {
   .section {
-    padding: var(--space-8) 0;
+    padding: var(--ds-space-8) 0;
   }
 }
 
+.sectionLeadText {
+  max-width: 640px;
+}
+
 /* ==========================================================================
-   1. HERO SECTION (HIGH - Primary Visual Anchor & Contextual Working Shot)
+   1. HERO SECTION (Primary Visual Anchor & Contextual Working Shot)
    ========================================================================== */
 .heroGrid {
   display: grid;
   grid-template-columns: 1.25fr 0.95fr;
-  gap: var(--space-10);
+  gap: var(--ds-space-10);
   align-items: center;
 }
 
 @media (max-width: 900px) {
   .heroGrid {
     grid-template-columns: 1fr;
-    gap: var(--space-6);
+    gap: var(--ds-space-6);
   }
 }
 
 .heroEyebrow {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-  color: var(--color-primary);
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-primary);
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  margin-bottom: var(--space-1);
+  margin-bottom: var(--ds-space-2);
 }
 
 .heroEyebrowDot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  background-color: var(--color-primary);
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-primary);
+}
+
+.heroHeading {
+  font-size: var(--ds-font-size-display);
+  line-height: var(--ds-line-height-display);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+  margin: 0;
+}
+
+.heroDescription {
+  max-width: 540px;
+  font-size: var(--ds-font-size-body);
+}
+
+.heroActions {
+  padding-top: var(--ds-space-2);
+}
+
+.primaryCtaButton {
+  min-width: 160px;
+  min-height: 44px;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.secondaryCtaButton {
+  min-height: 44px;
 }
 
 .heroVisualFrame {
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-subtle);
+  border: var(--ds-border-default);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  box-shadow: var(--ds-shadow-subtle);
   overflow: hidden;
 }
 
@@ -88,59 +123,88 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: var(--space-3) var(--space-4);
-  background-color: var(--color-surface-subtle);
-  border-bottom: 1px solid var(--color-divider);
-  font-size: var(--font-size-caption);
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background-color: var(--ds-color-bg-subtle);
+  border-bottom: 1px solid var(--ds-color-divider);
+  font-size: var(--ds-font-size-caption);
+}
+
+.heroVisualTitle {
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.heroVisualCode {
+  color: var(--ds-color-primary);
+  font-family: var(--ds-font-mono);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .heroVisualBody {
-  padding: var(--space-4);
+  padding: var(--ds-space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--ds-space-3);
 }
 
 .heroMilestoneItem {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-sm);
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-divider);
+  border-radius: var(--ds-radius-sm);
 }
 
 .heroMilestoneNum {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-  color: var(--color-primary);
-  background-color: var(--color-info-bg);
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-primary);
+  background-color: var(--ds-color-info-bg);
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-sm);
   flex-shrink: 0;
 }
 
+.heroMilestoneTitle {
+  font-size: var(--ds-font-size-body-sm);
+  display: block;
+}
+
+.heroMilestoneDesc {
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-muted);
+}
+
 .heroVisualFooter {
-  padding: var(--space-2) var(--space-4);
-  background-color: var(--color-surface-subtle);
-  border-top: 1px solid var(--color-divider);
-  font-size: var(--font-size-caption);
-  color: var(--color-text-secondary);
+  padding: var(--ds-space-2) var(--ds-space-4);
+  background-color: var(--ds-color-bg-subtle);
+  border-top: 1px solid var(--ds-color-divider);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.monoMeta {
+  font-family: var(--ds-font-mono);
 }
 
 /* ==========================================================================
-   2. CUSTOMER SITUATION (MEDIUM-HIGH - Real Problem Context)
+   2. CUSTOMER SITUATION (Real Problem Context)
    ========================================================================== */
 .situationGrid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-4);
-  margin-top: var(--space-6);
+  gap: var(--ds-space-4);
+  margin-top: var(--ds-space-6);
 }
 
 @media (max-width: 768px) {
@@ -150,37 +214,51 @@
 }
 
 .situationCard {
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  padding: var(--space-5);
+  border: var(--ds-border-default);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  padding: var(--ds-space-5);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--ds-space-2);
 }
 
 .situationHeader {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--ds-space-2);
 }
 
 .situationDot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
-  background-color: var(--color-primary);
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-primary);
   flex-shrink: 0;
 }
 
+.cardTitle {
+  font-size: var(--ds-font-size-body);
+  color: var(--ds-color-text);
+}
+
+.cardDesc {
+  font-size: var(--ds-font-size-body-sm);
+}
+
+.situationDesc {
+  font-size: var(--ds-font-size-body-sm);
+  padding-left: var(--ds-space-4);
+}
+
 /* ==========================================================================
-   3. SERVICE SNAPSHOT (MEDIUM - 4-stage Compact Preview)
+   3. SERVICE SNAPSHOT (4-stage Compact Preview)
    ========================================================================== */
 .snapshotGrid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-4);
-  margin-top: var(--space-6);
+  gap: var(--ds-space-4);
+  margin-top: var(--ds-space-6);
 }
 
 @media (max-width: 960px) {
@@ -196,121 +274,166 @@
 }
 
 .snapshotCard {
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  padding: var(--space-5);
+  border: var(--ds-border-default);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  padding: var(--ds-space-5);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--ds-space-2);
 }
 
 .snapshotIndex {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-  color: var(--color-primary);
-  background-color: var(--color-info-bg);
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-primary);
+  background-color: var(--ds-color-info-bg);
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-sm);
   display: inline-block;
   align-self: flex-start;
 }
 
 .snapshotActionWrapper {
-  margin-top: var(--space-6);
+  margin-top: var(--ds-space-6);
   display: flex;
   justify-content: flex-start;
 }
 
 /* ==========================================================================
-   4. WORKING SHOT / OPERATIONAL VISUAL (HIGH - Real Contextual Scene)
+   4. WORKING SHOT / OPERATIONAL VISUAL (Real Contextual Scene)
    ========================================================================== */
 .workingShotContainer {
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-subtle);
+  border: var(--ds-border-default);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  box-shadow: var(--ds-shadow-subtle);
   overflow: hidden;
-  margin-top: var(--space-6);
+  margin-top: var(--ds-space-6);
 }
 
 .workingShotHeader {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: var(--space-3) var(--space-4);
-  background-color: var(--color-surface-subtle);
-  border-bottom: 1px solid var(--color-divider);
-  font-size: var(--font-size-caption);
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background-color: var(--ds-color-bg-subtle);
+  border-bottom: 1px solid var(--ds-color-divider);
+  font-size: var(--ds-font-size-caption);
+}
+
+.workingShotHeaderTitle {
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.workingShotHeaderBadge {
+  color: var(--ds-color-primary);
+  font-family: var(--ds-font-mono);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .workingShotContent {
-  padding: var(--space-6);
+  padding: var(--ds-space-6);
   display: grid;
   grid-template-columns: 1.1fr 0.9fr;
-  gap: var(--space-6);
+  gap: var(--ds-space-6);
   align-items: center;
 }
 
 @media (max-width: 860px) {
   .workingShotContent {
     grid-template-columns: 1fr;
-    gap: var(--space-4);
-    padding: var(--space-4);
+    gap: var(--ds-space-4);
+    padding: var(--ds-space-4);
   }
 }
 
 .workingShotSceneBox {
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface-subtle);
-  padding: var(--space-5);
+  border: 1px solid var(--ds-color-divider);
+  border-radius: var(--ds-radius-sm);
+  background-color: var(--ds-color-bg-subtle);
+  padding: var(--ds-space-5);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--ds-space-3);
+}
+
+.workingShotSceneTitle {
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text-secondary);
+  text-transform: uppercase;
 }
 
 .workingShotSceneItem {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-body-sm);
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-divider);
+  border-radius: var(--ds-radius-sm);
+  font-size: var(--ds-font-size-body-sm);
+}
+
+.workingShotItemLabel {
+  color: var(--ds-color-text);
+}
+
+.workingShotMetricPrimary {
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-primary);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.workingShotMetricMuted {
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-muted);
+}
+
+.workingShotMetricSuccess {
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-success);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .workingShotCaption {
-  font-size: var(--font-size-body-sm);
-  color: var(--color-text-secondary);
-  line-height: 22px;
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+  line-height: var(--ds-line-height-body);
 }
 
 .workingShotTags {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-3);
 }
 
 .workingShotTag {
-  font-family: var(--font-mono);
+  font-family: var(--ds-font-mono);
   font-size: 11px;
-  font-weight: 600;
-  color: var(--color-primary);
-  background-color: var(--color-info-bg);
-  padding: 3px 8px;
-  border-radius: var(--radius-sm);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-primary);
+  background-color: var(--ds-color-info-bg);
+  padding: 3px var(--ds-space-2);
+  border-radius: var(--ds-radius-sm);
 }
 
 /* ==========================================================================
-   5. PROCESS PREVIEW (MEDIUM - Connected Timeline Workflow Preview)
+   5. PROCESS PREVIEW (Connected Timeline Workflow Preview)
    ========================================================================== */
 .processTimeline {
   position: relative;
-  margin-top: var(--space-8);
+  margin-top: var(--ds-space-8);
 }
 
 .processLine {
@@ -319,14 +442,14 @@
   left: 36px;
   right: 36px;
   height: 2px;
-  background-color: var(--color-border);
+  background-color: var(--ds-color-border);
   z-index: 1;
 }
 
 .processTrack {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: var(--space-4);
+  gap: var(--ds-space-4);
   position: relative;
   z-index: 2;
 }
@@ -340,18 +463,23 @@
 .stepBadge {
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
-  border: 2px solid var(--color-primary);
-  color: var(--color-primary);
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 14px;
+  border-radius: var(--ds-radius-sm);
+  background-color: var(--ds-color-bg-surface);
+  border: 2px solid var(--ds-color-primary);
+  color: var(--ds-color-primary);
+  font-family: var(--ds-font-mono);
+  font-weight: var(--ds-font-weight-bold);
+  font-size: var(--ds-font-size-body);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: var(--space-3);
-  box-shadow: var(--shadow-subtle);
+  margin-bottom: var(--ds-space-3);
+  box-shadow: var(--ds-shadow-subtle);
+}
+
+.processStepDesc {
+  font-size: var(--ds-font-size-caption);
+  line-height: var(--ds-line-height-caption);
 }
 
 @media (max-width: 860px) {
@@ -366,8 +494,8 @@
 
   .processTrack {
     grid-template-columns: 1fr;
-    gap: var(--space-6);
-    padding-left: var(--space-10);
+    gap: var(--ds-space-6);
+    padding-left: var(--ds-space-10);
   }
 
   .processNode {
@@ -376,26 +504,26 @@
 
   .stepBadge {
     position: absolute;
-    left: calc(-1 * var(--space-10) + 0px);
+    left: calc(-1 * var(--ds-space-10));
     top: 0;
     margin-bottom: 0;
   }
 }
 
 .processActionWrapper {
-  margin-top: var(--space-6);
+  margin-top: var(--ds-space-6);
   display: flex;
   justify-content: flex-start;
 }
 
 /* ==========================================================================
-   6. TRUST THROUGH PROCESS (MEDIUM - 3 Concrete Signals, No Fake Proof)
+   6. TRUST THROUGH PROCESS (3 Concrete Signals)
    ========================================================================== */
 .trustSignalsGrid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-4);
-  margin-top: var(--space-6);
+  gap: var(--ds-space-4);
+  margin-top: var(--ds-space-6);
 }
 
 @media (max-width: 768px) {
@@ -405,57 +533,65 @@
 }
 
 .trustSignalCard {
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  padding: var(--space-5);
+  border: var(--ds-border-default);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  padding: var(--ds-space-5);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--ds-space-2);
 }
 
 .trustSignalTag {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-  color: var(--color-primary);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-primary);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
 /* ==========================================================================
-   7. BOOKING CTA (HIGH - Contained Panel, Clear Conclusion)
+   7. BOOKING CTA (Contained Panel, Clear Conclusion)
    ========================================================================== */
 .ctaPanel {
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  padding: var(--space-10) var(--space-6);
-  box-shadow: var(--shadow-subtle);
+  border: 1px solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-surface);
+  padding: var(--ds-space-10) var(--ds-space-6);
+  box-shadow: var(--ds-shadow-subtle);
   text-align: center;
 }
 
+.ctaDescription {
+  max-width: 540px;
+  font-size: var(--ds-font-size-body);
+}
+
+.ctaActions {
+  padding-top: var(--ds-space-2);
+}
+
+.ctaPrimaryButton {
+  min-width: 200px;
+  min-height: 44px;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.ctaSecondaryButton {
+  min-height: 44px;
+}
+
 .ctaSubtleNote {
-  font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
-  margin-top: var(--space-2);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-muted);
+  margin-top: var(--ds-space-2);
 }
 
-.routeHandoffLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--font-size-body-sm);
-  font-weight: 600;
-  color: var(--color-primary);
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  text-decoration: none;
-}
-
-.routeHandoffLink:hover {
-  text-decoration: underline;
-  color: var(--color-primary-hover);
+.routeHandoffBtn {
+  padding-inline: 0;
+  min-height: 44px;
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-primary);
 }

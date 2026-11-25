@@ -1,0 +1,47 @@
+.container {
+  margin: var(--ds-space-4) 0;
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-color-danger-border);
+  border-radius: var(--ds-radius-lg);
+  background-color: var(--ds-color-danger-bg);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-3);
+}
+
+.iconBox {
+  color: var(--ds-color-danger);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-danger);
+}
+
+.message {
+  margin: var(--ds-space-1) 0 0;
+  font-size: var(--ds-font-size-body-sm);
+  line-height: var(--ds-line-height-body-sm);
+  color: var(--ds-color-text);
+}
+
+.safeNote {
+  margin: var(--ds-space-1) 0 0;
+  font-size: var(--ds-font-size-caption);
+  line-height: var(--ds-line-height-caption);
+  color: var(--ds-color-text-secondary);
+}
+
+.actions {
+  margin-top: var(--ds-space-3);
+}

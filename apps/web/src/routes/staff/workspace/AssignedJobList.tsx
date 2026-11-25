@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
-import { Input, Select, Button, Spin } from 'antd';
-import { SearchOutlined, ReloadOutlined } from '@ant-design/icons';
+import { RefreshCw, Search } from 'lucide-react';
 import { JobModel, JobStatus } from '@student-moving/shared';
+import {
+  Button,
+  EmptyState,
+  Input,
+  LoadingState,
+  Select,
+} from '@/design-system';
 import { AssignedJobItem } from './AssignedJobItem';
-import { EmptyState } from '@/design-system';
 import styles from './StaffWorkspace.module.css';
 
 export interface AssignedJobListProps {
@@ -25,7 +30,7 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   const filteredJobs = jobs.filter((job) => {
-    const s = search.toLowerCase();
+    const s = search.trim().toLowerCase();
     const matchesSearch =
       !s ||
       job.id.toLowerCase().includes(s) ||
@@ -40,12 +45,12 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
 
   return (
     <div>
-      {/* Functional Toolbar: Search & Status Filters */}
       <div className={styles.toolbarCard}>
         <div className={styles.filterControls}>
           <Input
-            prefix={<SearchOutlined style={{ color: 'var(--color-text-tertiary)' }} />}
+            prefix={<Search size={16} className={styles.searchIcon} aria-hidden="true" />}
             placeholder="Tìm theo mã job, địa chỉ, khách hàng..."
+            aria-label="Tìm kiếm công việc"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             allowClear
@@ -55,27 +60,30 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
 
           <Select
             value={statusFilter}
-            onChange={(val) => setStatusFilter(val)}
+            onChange={(val) => setStatusFilter(String(val))}
             size="large"
+            aria-label="Lọc theo trạng thái công việc"
             className={styles.statusSelect}
             options={[
               { label: 'Tất cả trạng thái', value: 'ALL' },
-              { label: 'Đã giao (Assigned)', value: JobStatus.ASSIGNED },
+              { label: 'Đã giao', value: JobStatus.ASSIGNED },
               { label: 'Đang thực hiện', value: JobStatus.IN_PROGRESS },
               { label: 'Hoàn tất', value: JobStatus.COMPLETED },
             ]}
           />
 
-          {onRefresh && (
+          {onRefresh ? (
             <Button
-              icon={<ReloadOutlined />}
+              variant="secondary"
+              touchSize="field"
+              className={styles.refreshButton}
+              icon={<RefreshCw size={16} aria-hidden="true" />}
               onClick={onRefresh}
-              size="large"
               disabled={isLoading}
             >
               Làm mới
             </Button>
-          )}
+          ) : null}
         </div>
 
         <span className={styles.summaryCount}>
@@ -83,19 +91,18 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
         </span>
       </div>
 
-      {/* Loading State */}
-      {isLoading && (
-        <div style={{ textAlign: 'center', padding: '48px 0' }}>
-          <Spin size="large" />
-          <p style={{ marginTop: 16, color: 'var(--color-text-secondary)' }}>
-            Đang tải danh sách công việc...
-          </p>
+      {isLoading ? (
+        <div className={styles.loadingStateCard}>
+          <LoadingState
+            variant="skeleton"
+            rows={4}
+            tip="Đang tải danh sách công việc..."
+          />
         </div>
-      )}
+      ) : null}
 
-      {/* Empty State (Section 20: No Fake Statistics) */}
-      {!isLoading && filteredJobs.length === 0 && (
-        <div style={{ background: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 4, padding: 32 }}>
+      {!isLoading && filteredJobs.length === 0 ? (
+        <div className={styles.emptyStateCard}>
           <EmptyState
             title={
               search || statusFilter !== 'ALL'
@@ -108,8 +115,10 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
                 : 'Các công việc do điều phối viên phân công sẽ xuất hiện tại đây khi sẵn sàng.'
             }
             action={
-              (search || statusFilter !== 'ALL') ? (
+              search || statusFilter !== 'ALL' ? (
                 <Button
+                  variant="secondary"
+                  touchSize="field"
                   onClick={() => {
                     setSearch('');
                     setStatusFilter('ALL');
@@ -118,17 +127,21 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
                   Đặt lại bộ lọc
                 </Button>
               ) : onRefresh ? (
-                <Button icon={<ReloadOutlined />} onClick={onRefresh}>
+                <Button
+                  variant="secondary"
+                  touchSize="field"
+                  icon={<RefreshCw size={16} aria-hidden="true" />}
+                  onClick={onRefresh}
+                >
                   Kiểm tra lại
                 </Button>
               ) : undefined
             }
           />
         </div>
-      )}
+      ) : null}
 
-      {/* Ready State: Functional Stack of Job Items */}
-      {!isLoading && filteredJobs.length > 0 && (
+      {!isLoading && filteredJobs.length > 0 ? (
         <div className={styles.jobListStack}>
           {filteredJobs.map((job) => (
             <AssignedJobItem
@@ -139,7 +152,7 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
             />
           ))}
         </div>
-      )}
+      ) : null}
     </div>
   );
 };

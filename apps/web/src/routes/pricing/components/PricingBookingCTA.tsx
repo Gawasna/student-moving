@@ -1,10 +1,6 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-  Button,
-  Stack,
-} from '@/design-system';
+import { ArrowLeft } from 'lucide-react';
+import { Heading, Text, Button, Stack } from '@/design-system';
 import styles from '../PricingPage.module.css';
 
 export interface PricingBookingCTAProps {
@@ -20,27 +16,30 @@ export const PricingBookingCTA: React.FC<PricingBookingCTAProps> = ({
     <section aria-labelledby="pricing-cta-heading">
       <div className={styles.ctaPanel}>
         <Stack gap="md" align="center">
-          <Heading level={2} id="pricing-cta-heading" style={{ margin: 0 }}>
+          <Heading level={2} id="pricing-cta-heading" className={styles.sectionHeading}>
             Bạn Đã Tham Khảo Mức Chi Phí?
           </Heading>
-          <Text variant="secondary" style={{ maxWidth: 540, fontSize: 'var(--font-size-body)', lineHeight: 1.5 }}>
+          <Text variant="secondary" className={styles.ctaDescription}>
             Gửi thông tin yêu cầu để bắt đầu quá trình tiếp nhận. Nhân viên sẽ liên hệ xác nhận chi tiết lộ trình và báo mức cước tối ưu nhất.
           </Text>
           <div className={styles.ctaActions}>
             <Button
-              variant="primary"
+              variant="accent"
+              size="large"
               onClick={onNavigateBooking}
-              style={{ minWidth: 160, height: 42, fontWeight: 600 }}
+              className={styles.primaryCtaButton}
             >
               Đặt Dịch Vụ
             </Button>
             {onNavigateServices && (
               <Button
-                variant="default"
+                variant="secondary"
+                size="large"
                 onClick={onNavigateServices}
-                style={{ height: 42 }}
+                className={styles.secondaryCtaButton}
               >
-                ← Xem Chi Tiết Dịch Vụ
+                <ArrowLeft size={16} aria-hidden="true" />
+                <span>Xem Chi Tiết Dịch Vụ</span>
               </Button>
             )}
           </div>

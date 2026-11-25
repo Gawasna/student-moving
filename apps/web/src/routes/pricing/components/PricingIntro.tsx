@@ -1,7 +1,6 @@
 import React from 'react';
-import {
-  Button,
-} from '@/design-system';
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '@/design-system';
 import styles from '../PricingPage.module.css';
 
 export interface PricingIntroProps {
@@ -18,7 +17,7 @@ export const PricingIntro: React.FC<PricingIntroProps> = ({
       <div className={styles.introContainer}>
         {/* Eyebrow / Structural Label */}
         <div className={styles.introEyebrow}>
-          <span className={styles.introEyebrowDot} />
+          <span className={styles.introEyebrowDot} aria-hidden="true" />
           <span>Bảng Giá</span>
         </div>
 
@@ -29,26 +28,29 @@ export const PricingIntro: React.FC<PricingIntroProps> = ({
 
         {/* Editorial Lead Description */}
         <p className={styles.introDescription}>
-          Chi phí dịch vụ được xác định dựa trên thông tin thực tế của yêu cầu (khoảng cách di chuyển, khối lượng đồ đạc, điều kiện tiếp cận hiện trường) 
+          Chi phí dịch vụ được xác định dựa trên thông tin thực tế của yêu cầu (khoảng cách di chuyển, khối lượng đồ đạc, điều kiện tiếp cận hiện trường)
           và được xác nhận minh bạch trong quá trình tiếp nhận trước khi nhân viên xuất phát.
         </p>
 
         {/* Directional Action Triggers */}
         <div className={styles.introActions}>
           <Button
-            variant="primary"
+            variant="accent"
+            size="large"
             onClick={onNavigateBooking}
-            style={{ minWidth: 140, height: 42, fontWeight: 600 }}
+            className={styles.primaryCtaButton}
           >
             Đặt Dịch Vụ
           </Button>
           {onNavigateServices && (
             <Button
-              variant="default"
+              variant="secondary"
+              size="large"
               onClick={onNavigateServices}
-              style={{ height: 42 }}
+              className={styles.secondaryCtaButton}
             >
-              ← Xem Dịch Vụ
+              <ArrowLeft size={16} aria-hidden="true" />
+              <span>Xem Dịch Vụ</span>
             </Button>
           )}
         </div>

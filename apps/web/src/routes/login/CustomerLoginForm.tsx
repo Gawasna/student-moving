@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Form, Input, Button, Alert } from 'antd';
-import { PhoneOutlined, LockOutlined } from '@ant-design/icons';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert } from 'antd';
+import { Eye, EyeOff, Lock, Phone } from 'lucide-react';
+import { Button, ErrorSummary, ErrorSummaryItem, FormField, Input } from '@/design-system';
 import { authService, CustomerLoginPayload } from '../../services/auth.service';
 import styles from '../signup/SignupPage.module.css';
 
@@ -14,6 +15,10 @@ export interface CustomerLoginFormProps {
 }
 
 const VN_PHONE_REGEX = /^(0[3|5|7|8|9])[0-9]{8}$/;
+const FIELD_IDS = {
+  phone: 'login-phone',
+  password: 'login-password',
+} as const;
 
 export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   redirect,
@@ -23,31 +28,71 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   onNavigateSignup,
   onNavigateStaff,
 }) => {
-  const [form] = Form.useForm<CustomerLoginPayload>();
+  const [phone, setPhone] = useState(prefilledPhone ?? '');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<{ phone?: string; password?: string }>({});
+  const [validationErrors, setValidationErrors] = useState<ErrorSummaryItem[]>([]);
+  const summaryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (prefilledPhone) {
-      form.setFieldsValue({ phone: prefilledPhone });
+      setPhone(prefilledPhone);
     }
-  }, [prefilledPhone, form]);
+  }, [prefilledPhone]);
 
-  const handleSubmit = async (values: CustomerLoginPayload) => {
+  const validatePhoneField = (val: string): string | undefined => {
+    const trimmed = val.trim();
+    if (!trimmed) return 'Vui lòng nhập số điện thoại.';
+    if (!VN_PHONE_REGEX.test(trimmed)) {
+      return 'Số điện thoại phải gồm 10 chữ số hợp lệ tại Việt Nam (đầu số 03, 05, 07, 08, 09).';
+    }
+    return undefined;
+  };
+
+  const validatePasswordField = (val: string): string | undefined => {
+    if (!val) return 'Vui lòng nhập mật khẩu.';
+    return undefined;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+
+    const phoneErr = validatePhoneField(phone);
+    const passwordErr = validatePasswordField(password);
+    const nextFieldErrors = { phone: phoneErr, password: passwordErr };
+    setFieldErrors(nextFieldErrors);
+
+    const summaryItems: ErrorSummaryItem[] = [];
+    if (phoneErr) {
+      summaryItems.push({ field: 'Số điện thoại', fieldId: FIELD_IDS.phone, message: phoneErr });
+    }
+    if (passwordErr) {
+      summaryItems.push({ field: 'Mật khẩu', fieldId: FIELD_IDS.password, message: passwordErr });
+    }
+
+    if (summaryItems.length > 0) {
+      setValidationErrors(summaryItems);
+      requestAnimationFrame(() => summaryRef.current?.focus());
+      return;
+    }
+
     setValidationErrors([]);
+
     if (isOffline) {
       setLoginError('Bạn đang ngoại tuyến. Không thể xác thực tài khoản lúc này.');
       return;
     }
 
-    setLoginError(null);
     setIsSubmitting(true);
 
     try {
       const payload: CustomerLoginPayload = {
-        phone: values.phone.trim(),
-        password: values.password,
+        phone: phone.trim(),
+        password,
       };
 
       const result = await authService.login(payload);
@@ -55,7 +100,6 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
       if (result.success && result.data) {
         onSuccess(redirect);
       } else {
-        // Section 10 & 27: Neutral error message to prevent account enumeration
         setLoginError(result.error?.message || 'Số điện thoại hoặc mật khẩu không chính xác.');
       }
     } catch {
@@ -67,7 +111,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
 
   return (
     <div className={styles.formContainer}>
-      {/* Invalid Credentials or Network Error Alert (Section 10, 19, 27) */}
+      {/* Invalid Credentials or Network Error Alert */}
       {loginError && (
         <div className={styles.alertBox}>
           <Alert
@@ -80,98 +124,83 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
         </div>
       )}
 
-      {/* Validation Error Summary */}
-      {validationErrors.length > 0 && (
-        <div className={styles.alertBox} role="alert" aria-live="assertive">
-          <Alert
-            type="error"
-            showIcon
-            message="Vui lòng kiểm tra lại thông tin đăng nhập:"
-            description={
-              <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                {validationErrors.map((err, idx) => (
-                  <li key={idx}>{err}</li>
-                ))}
-              </ul>
-            }
-            closable
-            onClose={() => setValidationErrors([])}
-          />
-        </div>
-      )}
+      {/* Focusable Top Validation Error Summary */}
+      <ErrorSummary
+        title="Vui lòng kiểm tra lại thông tin đăng nhập:"
+        errors={validationErrors}
+        summaryRef={summaryRef}
+        className={styles.alertBox}
+      />
 
-      <Form<CustomerLoginPayload>
-        form={form}
-        layout="vertical"
-        validateTrigger="onBlur"
-        onFinish={handleSubmit}
-        onFinishFailed={({ errorFields }) => {
-          const msgs = errorFields
-            .flatMap((f) => f.errors)
-            .filter((m): m is string => Boolean(m));
-          setValidationErrors(msgs);
-        }}
-        requiredMark={false}
-        scrollToFirstError
-      >
-        {/* Field 1: Phone (Section 6) */}
-        <Form.Item
-          label={<span className={styles.fieldLabel}>Số điện thoại</span>}
-          name="phone"
-          validateFirst
-          rules={[
-            {
-              required: true,
-              message: 'Vui lòng nhập số điện thoại.',
-            },
-            {
-              validator: (_, value) => {
-                if (!value) return Promise.resolve();
-                const trimmed = String(value).trim();
-                if (!VN_PHONE_REGEX.test(trimmed)) {
-                  return Promise.reject(
-                    new Error('Số điện thoại phải gồm 10 chữ số hợp lệ tại Việt Nam (đầu số 03, 05, 07, 08, 09).')
-                  );
+      <form onSubmit={handleSubmit} noValidate>
+        <div className={styles.formFields}>
+          <FormField
+            id={FIELD_IDS.phone}
+            label="Số điện thoại"
+            required
+            error={fieldErrors.phone}
+          >
+            <Input
+              size="large"
+              inputMode="tel"
+              placeholder="Ví dụ: 0912345678"
+              prefix={<Phone size={16} className={styles.inputIcon} aria-hidden="true" />}
+              value={phone}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPhone(next);
+                if (fieldErrors.phone) {
+                  setFieldErrors((prev) => ({ ...prev, phone: validatePhoneField(next) }));
                 }
-                return Promise.resolve();
-              },
-            },
-          ]}
-        >
-          <Input
-            size="large"
-            inputMode="tel"
-            placeholder="Ví dụ: 0912345678"
-            prefix={<PhoneOutlined className={styles.inputIcon} />}
-            disabled={isSubmitting || isOffline}
-            autoComplete="tel"
-          />
-        </Form.Item>
+              }}
+              onBlur={() => setFieldErrors((prev) => ({ ...prev, phone: validatePhoneField(phone) }))}
+              disabled={isSubmitting || isOffline}
+              autoComplete="tel"
+            />
+          </FormField>
 
-        {/* Field 2: Password (Section 7) */}
-        <Form.Item
-          label={<span className={styles.fieldLabel}>Mật khẩu</span>}
-          name="password"
-          rules={[
-            {
-              required: true,
-              message: 'Vui lòng nhập mật khẩu.',
-            },
-          ]}
-        >
-          <Input.Password
-            size="large"
-            placeholder="Mật khẩu"
-            prefix={<LockOutlined className={styles.inputIcon} />}
-            disabled={isSubmitting || isOffline}
-            autoComplete="current-password"
-          />
-        </Form.Item>
+          <FormField
+            id={FIELD_IDS.password}
+            label="Mật khẩu"
+            required
+            error={fieldErrors.password}
+          >
+            <Input
+              size="large"
+              type={showPassword ? 'text' : 'password'}
+              placeholder="Mật khẩu"
+              prefix={<Lock size={16} className={styles.inputIcon} aria-hidden="true" />}
+              suffix={
+                <Button
+                  variant="ghost"
+                  size="small"
+                  className={styles.passwordToggleBtn}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  disabled={isSubmitting || isOffline}
+                >
+                  {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                </Button>
+              }
+              value={password}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPassword(next);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: validatePasswordField(next) }));
+                }
+              }}
+              onBlur={() => setFieldErrors((prev) => ({ ...prev, password: validatePasswordField(password) }))}
+              disabled={isSubmitting || isOffline}
+              autoComplete="current-password"
+            />
+          </FormField>
+        </div>
 
-        {/* Primary CTA (Section 8: AC-LG-03) */}
-        <Form.Item style={{ marginTop: 'var(--space-5)', marginBottom: 'var(--space-4)' }}>
+        {/* Primary CTA */}
+        <div className={styles.submitWrapper}>
           <Button
-            type="primary"
+            variant="primary"
             htmlType="submit"
             size="large"
             block
@@ -179,28 +208,32 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
             disabled={isOffline}
             className={styles.submitButton}
           >
-            Đăng nhập & Tiếp tục
+            Đăng nhập &amp; Tiếp tục
           </Button>
-        </Form.Item>
-      </Form>
+        </div>
+      </form>
 
-      {/* Signup Transition Toggle (Section 9: AC-LG-05) */}
+      {/* Signup Transition Toggle */}
       <div className={styles.switcherBox}>
-        <span>Chưa có tài khoản sinh viên? </span>
-        <button
-          type="button"
+        <span>Chưa có tài khoản sinh viên?</span>
+        <Button
+          variant="link"
           className={styles.linkButton}
           onClick={onNavigateSignup}
         >
           Tạo tài khoản mới
-        </button>
+        </Button>
       </div>
 
-      {/* Restrained Staff Link (Section 21: AC-LG-09) */}
+      {/* Restrained Staff Link */}
       <div className={styles.staffLinkBox}>
-        <button type="button" className={styles.staffLink} onClick={onNavigateStaff}>
+        <Button
+          variant="ghost"
+          className={styles.staffLink}
+          onClick={onNavigateStaff}
+        >
           Dành cho nhân viên
-        </button>
+        </Button>
       </div>
     </div>
   );

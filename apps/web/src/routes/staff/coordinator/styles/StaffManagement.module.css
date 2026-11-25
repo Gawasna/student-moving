@@ -1,115 +1,156 @@
-/* Staff Roster & Workload Management Styles - Coordinator Workspace */
+/* Staff Roster & Workload Management Styles — Unified --ds-* Token Baseline (Compact Ops) */
+
 .staffManagementContainer {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5, 20px);
+  gap: var(--ds-space-4);
   width: 100%;
 }
 
 /* Roster Summary KPI Bar */
 .rosterKpiWrapper {
-  background-color: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #d9dde3);
-  border-radius: var(--radius-base, 8px);
-  padding: var(--space-4, 16px);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
+  box-shadow: var(--ds-shadow-subtle);
 }
 
 .rosterKpiHeader {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: var(--space-3, 12px);
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+  margin-bottom: var(--ds-space-3);
 }
 
 .rosterKpiTitle {
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-bold);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--color-text-secondary, #59636e);
+  color: var(--ds-color-text-secondary);
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-2);
+}
+
+.rosterKpiTitleIcon {
+  color: var(--ds-color-primary);
+}
+
+.rosterHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
 }
 
 .rosterKpiGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--space-3, 12px);
+  gap: var(--ds-space-3);
 }
 
-.rosterKpiCard {
-  background: var(--color-surface-subtle, #fafafa);
-  border: 1px solid var(--color-border, #d9dde3);
-  border-radius: var(--radius-sm, 6px);
-  padding: 12px 14px;
+.rosterKpiCard:global(.ant-btn) {
+  height: auto;
+  width: 100%;
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-3) var(--ds-space-4);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--ds-space-1);
   text-align: left;
   cursor: pointer;
-  transition: all 0.15s ease-in-out;
-  outline: none;
+  transition: background-color var(--ds-duration-fast) var(--ds-ease),
+    border-color var(--ds-duration-fast) var(--ds-ease),
+    box-shadow var(--ds-duration-fast) var(--ds-ease),
+    transform var(--ds-duration-fast) var(--ds-ease);
   position: relative;
   overflow: hidden;
+  white-space: normal;
 }
 
-.rosterKpiCard:hover {
-  background-color: #ffffff;
-  border-color: var(--color-primary, #2457a6);
+.rosterKpiCard:global(.ant-btn:not(:disabled):hover) {
+  background-color: var(--ds-color-bg-surface);
+  border-color: var(--ds-color-primary);
   transform: translateY(-1px);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--ds-shadow-sm);
 }
 
-.rosterKpiCardActive {
-  background-color: #ffffff !important;
-  border-color: var(--color-primary, #2457a6) !important;
-  box-shadow: 0 0 0 2px rgba(36, 87, 166, 0.15) !important;
+.rosterKpiCard:global(.ant-btn:focus-visible) {
+  outline: 2px solid var(--ds-color-primary);
+  outline-offset: 2px;
 }
 
-.rosterKpiCardActive::before {
+.rosterKpiCardActive:global(.ant-btn) {
+  background-color: var(--ds-color-bg-surface);
+  border-color: var(--ds-color-primary);
+  box-shadow: 0 0 0 2px var(--ds-color-primary-border);
+}
+
+.rosterKpiCardActive:global(.ant-btn)::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   height: 3px;
-  background-color: var(--color-primary, #2457a6);
+  background-color: var(--ds-color-primary);
 }
 
 .rosterKpiLabel {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text-secondary, #59636e);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text-secondary);
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .rosterKpiValue {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--color-text, #1f2328);
+  font-size: var(--ds-font-size-h1);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
   line-height: 1.1;
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rosterKpiSuccess .rosterKpiLabel,
+.rosterKpiSuccess .rosterKpiValue {
+  color: var(--ds-color-success);
+}
+
+.rosterKpiInfo .rosterKpiLabel,
+.rosterKpiInfo .rosterKpiValue {
+  color: var(--ds-color-info);
+}
+
+.rosterKpiDanger .rosterKpiLabel,
+.rosterKpiDanger .rosterKpiValue {
+  color: var(--ds-color-danger);
 }
 
 .rosterKpiSubtext {
   font-size: 11px;
-  color: var(--color-text-muted, #656d76);
+  color: var(--ds-color-text-muted);
 }
 
 /* Filter Toolbar */
 .filterToolbarWrapper {
-  background-color: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #d9dde3);
-  border-radius: var(--radius-base, 8px);
-  padding: var(--space-4, 16px);
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3, 12px);
+  gap: var(--ds-space-3);
 }
 
 .filterRow {
@@ -117,21 +158,21 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--ds-space-3);
 }
 
 .filterControls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: var(--ds-space-3);
   flex: 1;
 }
 
 .filterActions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-2);
 }
 
 .searchInput {
@@ -146,10 +187,10 @@
 
 /* Staff Table Section */
 .staffTableSection {
-  background-color: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #d9dde3);
-  border-radius: var(--radius-base, 8px);
-  padding: var(--space-4, 16px);
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
   overflow-x: auto;
 }
 
@@ -157,46 +198,50 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: var(--space-3, 12px);
+  margin-bottom: var(--ds-space-3);
 }
 
 .staffTableTitle {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--color-text, #1f2328);
+  font-size: var(--ds-font-size-h3);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-2);
 }
 
 .staffCountBadge {
-  font-size: 12px;
-  font-weight: 600;
-  background-color: #f0f2f5;
-  color: #59636e;
-  padding: 2px 8px;
-  border-radius: 10px;
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  background-color: var(--ds-color-bg-subtle);
+  color: var(--ds-color-text-secondary);
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-pill);
 }
 
 /* Table Cell Styling */
 .staffProfileCell {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--ds-space-3);
+}
+
+.staffProfileClickable {
+  cursor: pointer;
 }
 
 .staffAvatar {
   width: 38px;
   height: 38px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #1677ff 0%, #722ed1 100%);
-  color: #ffffff;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-primary);
+  color: var(--ds-color-text-inverse);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 14px;
+  font-weight: var(--ds-font-weight-bold);
+  font-size: var(--ds-font-size-body);
   flex-shrink: 0;
 }
 
@@ -209,31 +254,58 @@
 .staffNameRow {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
 }
 
 .staffNameText {
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--color-text, #1f2328);
+  font-weight: var(--ds-font-weight-semibold);
+  font-size: var(--ds-font-size-body);
+  color: var(--ds-color-text);
+}
+
+.roleBadgeCoordinator {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: var(--ds-radius-sm);
+  background-color: var(--ds-color-primary-subtle);
+  border: 1px solid var(--ds-color-primary-border);
+  color: var(--ds-color-primary);
+  font-size: 11px;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.roleBadgeStaff {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: var(--ds-radius-sm);
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border);
+  color: var(--ds-color-text-secondary);
+  font-size: 11px;
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .staffIdSubtext {
   font-size: 11px;
-  color: #8c8c8c;
-  font-family: monospace;
+  color: var(--ds-color-text-muted);
+  font-family: var(--ds-font-mono);
 }
 
 .contactMetaCell {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--ds-font-size-body-sm);
 }
 
 .phoneLink {
-  color: var(--color-primary, #2457a6);
-  font-weight: 500;
+  color: var(--ds-color-primary);
+  font-weight: var(--ds-font-weight-medium);
   text-decoration: none;
 }
 
@@ -241,21 +313,27 @@
   text-decoration: underline;
 }
 
+.metaInfoRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+}
+
 .areaText {
-  font-size: 12px;
-  color: #59636e;
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
 }
 
 .vehicleText {
   font-size: 11px;
-  color: #8c8c8c;
+  color: var(--ds-color-text-muted);
 }
 
 /* Workload Progress Cell */
 .workloadCell {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--ds-space-1);
   min-width: 140px;
 }
 
@@ -263,92 +341,154 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--ds-font-size-caption);
 }
 
 .workloadRatioText {
-  font-weight: 600;
-  font-family: monospace;
+  font-weight: var(--ds-font-weight-semibold);
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .workloadPercentText {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--ds-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .workloadProgressBar {
   height: 8px;
-  background-color: #f0f0f0;
-  border-radius: 4px;
+  background-color: var(--ds-color-bg-subtle);
+  border-radius: var(--ds-radius-sm);
   overflow: hidden;
   position: relative;
 }
 
 .workloadProgressFill {
   height: 100%;
-  border-radius: 4px;
-  transition: width 0.3s ease;
+  border-radius: var(--ds-radius-sm);
+  transition: width var(--ds-duration-normal) var(--ds-ease);
 }
 
 .workloadLow {
-  background-color: #52c41a;
+  background-color: var(--ds-color-success);
 }
 
 .workloadMedium {
-  background-color: #1677ff;
+  background-color: var(--ds-color-info);
 }
 
 .workloadHigh {
-  background-color: #faad14;
+  background-color: var(--ds-color-warning);
 }
 
 .workloadOverload {
-  background-color: #f5222d;
+  background-color: var(--ds-color-danger);
 }
 
 .workloadStatsRow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-2);
   font-size: 11px;
-  color: #8c8c8c;
+  color: var(--ds-color-text-muted);
+}
+
+.incidentCountDanger {
+  color: var(--ds-color-danger);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 /* Skills Cell */
 .skillsGroup {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--ds-space-1);
   max-width: 220px;
+}
+
+.skillTag {
+  font-size: 11px;
+  margin: 0;
+}
+
+.skillMuted {
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-muted);
 }
 
 /* Action Buttons Cell */
 .actionsGroup {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.checkInButton:global(.ant-btn) {
+  color: var(--ds-color-success);
+  border-color: var(--ds-color-success-border);
+  background-color: var(--ds-color-success-bg);
+}
+
+.checkInButton:global(.ant-btn:not(:disabled):hover) {
+  color: var(--ds-color-success);
+  border-color: var(--ds-color-success);
+  background-color: var(--ds-color-success-bg);
 }
 
 /* Modal Form Styles */
 .modalFormWrapper {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-top: 8px;
+  gap: var(--ds-space-4);
+  padding-top: var(--ds-space-2);
+}
+
+.modalAlert {
+  margin-bottom: var(--ds-space-2);
 }
 
 .formGrid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
+  gap: var(--ds-space-4);
 }
 
 .formGridFull {
   grid-column: span 2;
 }
 
-.formHelpText {
-  font-size: 12px;
-  color: #8c8c8c;
-  margin-top: 4px;
+.fullWidthControl {
+  width: 100%;
+}
+
+.inlineModalRoot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+.inlineModalTitle {
+  margin: 0;
+  font-size: var(--ds-font-size-h3);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+}
+
+.inlineModalFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-3);
+}
+
+@media (max-width: 640px) {
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .formGridFull {
+    grid-column: span 1;
+  }
 }

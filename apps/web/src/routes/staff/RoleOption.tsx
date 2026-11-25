@@ -1,5 +1,6 @@
 import React from 'react';
-import { ArrowRightOutlined } from '@ant-design/icons';
+import { ArrowRight } from 'lucide-react';
+import { Button } from '@/design-system';
 import styles from './StaffEntryPage.module.css';
 
 export interface RoleOptionProps {
@@ -20,23 +21,30 @@ export const RoleOption: React.FC<RoleOptionProps> = ({
   disabled = false,
 }) => {
   return (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      touchSize="field"
       className={styles.roleCard}
       onClick={() => onSelect(role)}
       disabled={disabled}
       aria-label={`Đăng nhập với vai trò ${title}`}
     >
-      <div className={styles.roleCardContent}>
-        {icon && <div className={styles.roleIconWrapper}>{icon}</div>}
-        <div className={styles.roleTextGroup}>
-          <div className={styles.roleTitle}>{title}</div>
-          <div className={styles.roleDescription}>{description}</div>
-        </div>
-      </div>
-      <div className={styles.roleAffordance}>
-        <ArrowRightOutlined className={styles.arrowIcon} />
-      </div>
-    </button>
+      <span className={styles.roleCardInner}>
+        <span className={styles.roleCardContent}>
+          {icon ? (
+            <span className={styles.roleIconWrapper} aria-hidden="true">
+              {icon}
+            </span>
+          ) : null}
+          <span className={styles.roleTextGroup}>
+            <span className={styles.roleTitle}>{title}</span>
+            <span className={styles.roleDescription}>{description}</span>
+          </span>
+        </span>
+        <span className={styles.roleAffordance} aria-hidden="true">
+          <ArrowRight size={18} />
+        </span>
+      </span>
+    </Button>
   );
 };

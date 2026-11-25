@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   PageShell,
   PageHeader,
@@ -12,6 +12,8 @@ import {
   Heading,
   Box,
   OfflineBanner,
+  ErrorSummary,
+  ErrorSummaryItem,
 } from '@/design-system';
 import {
   BookingModel,
@@ -35,10 +37,37 @@ import {
   AlertCircle,
   Sparkles,
 } from 'lucide-react';
+import styles from './CustomerBookingPage.module.css';
 
 export interface CustomerBookingPageProps {
   isOffline: boolean;
   onNavigateBookings?: () => void;
+}
+
+const BOOKING_FIELD_IDS = {
+  volume: 'booking-volume',
+  pickupStreet: 'booking-pickup-street',
+  dropoffStreet: 'booking-dropoff-street',
+  phone: 'booking-phone',
+  preferredTime: 'booking-preferred-time',
+} as const;
+
+const FIELD_LABELS: Record<string, string> = {
+  volume: 'Thể tích xác nhận (m³)',
+  pickupStreet: 'Địa chỉ đón (Nơi ở cũ)',
+  dropoffStreet: 'Địa chỉ giao (Nơi ở mới)',
+  phone: 'Số điện thoại sinh viên',
+  preferredTime: 'Thời gian mong muốn đón đồ',
+};
+
+function buildSummaryItems(errorMap: Record<string, string>): ErrorSummaryItem[] {
+  return Object.entries(errorMap)
+    .filter(([key, msg]) => key !== 'form' && Boolean(msg))
+    .map(([key, message]) => ({
+      field: FIELD_LABELS[key] || key,
+      fieldId: BOOKING_FIELD_IDS[key as keyof typeof BOOKING_FIELD_IDS],
+      message,
+    }));
 }
 
 export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
@@ -89,7 +118,6 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
   // Preferred time (default: 3 hours in future)
   const getDefaultTime = () => {
     const d = new Date(Date.now() + 3 * 60 * 60 * 1000);
-    // Format YYYY-MM-DDTHH:mm for datetime-local input
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
@@ -99,8 +127,10 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
   // UI State
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [summaryErrors, setSummaryErrors] = useState<ErrorSummaryItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdBooking, setCreatedBooking] = useState<BookingModel | null>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
 
   const handleSelectPackage = (pkg: ServicePackage) => {
     setSelectedPackageId(pkg.id);
@@ -131,6 +161,11 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
       preferredTime,
     });
     setErrors(newErrors);
+    const items = buildSummaryItems(newErrors);
+    setSummaryErrors(items);
+    if (items.length > 0) {
+      requestAnimationFrame(() => summaryRef.current?.focus());
+    }
     return Object.keys(newErrors).length === 0;
   };
 
@@ -140,6 +175,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
     setIsSubmitting(true);
     setErrors({});
+    setSummaryErrors([]);
 
     // Standardize access parameters into address according to FR-01.3
     const finalPickup = formatAccessAddress(pickupStreet, pickupFloor, pickupElevator, pickupAlley);
@@ -168,6 +204,11 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
             if (d.field && d.message) detailMap[d.field] = d.message;
           });
           setErrors(detailMap);
+          const items = buildSummaryItems(detailMap);
+          setSummaryErrors(items);
+          if (items.length > 0) {
+            requestAnimationFrame(() => summaryRef.current?.focus());
+          }
         } else {
           setErrors({ form: result.error.message });
         }
@@ -190,6 +231,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
     setCustomerNote('');
     setPreferredTime(getDefaultTime());
     setErrors({});
+    setSummaryErrors([]);
   };
 
   return (
@@ -213,21 +255,25 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
       ) : (
         <form onSubmit={handleSubmit} noValidate>
           <Stack gap="lg">
+            {/* Focusable Validation Error Summary */}
+            <ErrorSummary
+              title="Vui lòng kiểm tra lại thông tin đặt dịch vụ"
+              errors={summaryErrors}
+              summaryRef={summaryRef}
+            />
+
             {/* Global Form Error Alert */}
             {errors.form && (
               <Box
                 surface="default"
                 border
                 radius="md"
-                padding="var(--space-3, 12px)"
-                style={{
-                  background: 'var(--color-error-subtle, #fef2f2)',
-                  borderColor: 'var(--color-error-border, #fecaca)',
-                }}
+                className={styles.formErrorAlert}
+                role="alert"
               >
                 <Inline gap="xs" align="center">
-                  <AlertCircle size={18} color="var(--color-error, #ef4444)" />
-                  <Text weight="medium" style={{ color: 'var(--color-error-text, #991b1b)', fontSize: 'var(--font-size-sm, 14px)' }}>
+                  <AlertCircle size={18} className={styles.formErrorIcon} aria-hidden="true" />
+                  <Text weight="medium" className={styles.formErrorText}>
                     {errors.form}
                   </Text>
                 </Inline>
@@ -235,7 +281,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
             )}
 
             {/* Step 1: Package Selection */}
-            <Box surface="default" border radius="md" padding="var(--space-4, 16px)">
+            <Box surface="default" border radius="md" className={styles.sectionCard}>
               <PackageSelector
                 selectedPackageId={selectedPackageId}
                 onSelectPackage={handleSelectPackage}
@@ -243,39 +289,42 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
             </Box>
 
             {/* Step 2: Volume & Interactive Estimator */}
-            <Box surface="default" border radius="md" padding="var(--space-4, 16px)">
+            <Box surface="default" border radius="md" className={styles.sectionCard}>
               <Stack gap="md">
-                <Inline justify="space-between" align="center" style={{ flexWrap: 'wrap', gap: '8px' }}>
+                <Inline justify="space-between" align="center" className={styles.estimatorToggleRow}>
                   <div>
-                    <Heading level={3} style={{ fontSize: 'var(--font-size-base, 16px)', margin: 0 }}>
+                    <Heading level={3} className={styles.sectionHeading}>
                       Khối lượng đồ đạc ước tính (m³) *
                     </Heading>
-                    <Text variant="secondary" style={{ fontSize: 'var(--font-size-xs, 12px)' }}>
+                    <Text variant="secondary" className={styles.captionText}>
                       Nhập trực tiếp hoặc sử dụng công cụ tính thể tích đồ trọ sinh viên
                     </Text>
                   </div>
 
                   <Button
-                    variant="default"
+                    variant="secondary"
                     size="small"
                     htmlType="button"
                     onClick={() => setShowEstimator((prev) => !prev)}
-                    style={{ minHeight: '44px' }}
+                    className={styles.estimatorToggleBtn}
+                    icon={<Sparkles size={16} className={styles.estimatorSparkleIcon} aria-hidden="true" />}
                   >
-                    <Sparkles size={16} color="var(--color-primary, #2563eb)" style={{ marginRight: '6px' }} />
-                    {showEstimator ? 'Thu gọn bộ tính' : 'Mở bộ tính đồ đạc'}
-                    {showEstimator ? <ChevronUp size={16} style={{ marginLeft: '4px' }} /> : <ChevronDown size={16} style={{ marginLeft: '4px' }} />}
+                    <span>{showEstimator ? 'Thu gọn bộ tính' : 'Mở bộ tính đồ đạc'}</span>
+                    {showEstimator ? (
+                      <ChevronUp size={16} aria-hidden="true" />
+                    ) : (
+                      <ChevronDown size={16} aria-hidden="true" />
+                    )}
                   </Button>
                 </Inline>
 
                 {showEstimator && (
-                  <VolumeEstimator
-                    onApplyVolume={handleApplyEstimatorVolume}
-                  />
+                  <VolumeEstimator onApplyVolume={handleApplyEstimatorVolume} />
                 )}
 
-                <div style={{ maxWidth: '280px' }}>
+                <div className={styles.volumeInputWrapper}>
                   <FormField
+                    id={BOOKING_FIELD_IDS.volume}
                     label="Thể tích xác nhận (m³)"
                     required
                     error={errors.volume}
@@ -290,7 +339,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                       onChange={(e) => setVolume(e.target.value)}
                       placeholder="Ví dụ: 3.5"
                       required
-                      style={{ minHeight: '44px', fontSize: '15px' }}
+                      className={styles.volumeInput}
                     />
                   </FormField>
                 </div>
@@ -298,52 +347,44 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
             </Box>
 
             {/* Step 3: Location & Accessibility Parameters */}
-            <Box surface="default" border radius="md" padding="var(--space-4, 16px)">
+            <Box surface="default" border radius="md" className={styles.sectionCard}>
               <Stack gap="md">
-                <Heading level={3} style={{ fontSize: 'var(--font-size-base, 16px)', margin: 0 }}>
-                  Thông tin địa điểm & Tiếp cận hiện trường *
+                <Heading level={3} className={styles.sectionHeading}>
+                  Thông tin địa điểm &amp; Tiếp cận hiện trường *
                 </Heading>
 
                 {/* Pickup Address Group */}
-                <div
-                  style={{
-                    background: 'var(--color-surface-subtle, #f8fafc)',
-                    border: '1px solid var(--color-border, #e2e8f0)',
-                    borderRadius: 'var(--radius-md, 8px)',
-                    padding: 'var(--space-3, 12px)',
-                  }}
-                >
+                <div className={styles.addressGroupCard}>
                   <Stack gap="sm">
                     <Inline gap="xs" align="center">
-                      <MapPin size={16} color="var(--color-primary, #2563eb)" />
-                      <Text weight="semibold" style={{ fontSize: 'var(--font-size-sm, 14px)' }}>
+                      <MapPin size={16} className={styles.pickupPinIcon} aria-hidden="true" />
+                      <Text weight="semibold" className={styles.smallText}>
                         Địa chỉ đón (Nơi ở cũ)
                       </Text>
                     </Inline>
 
-                    <FormField label="Địa chỉ cụ thể" required error={errors.pickupStreet}>
+                    <FormField
+                      id={BOOKING_FIELD_IDS.pickupStreet}
+                      label="Địa chỉ cụ thể"
+                      required
+                      error={errors.pickupStreet}
+                    >
                       <Input
                         value={pickupStreet}
                         onChange={(e) => setPickupStreet(e.target.value)}
                         placeholder="Số phòng/tầng, tên KTX, số nhà, đường, phường, quận..."
                         required
-                        style={{ minHeight: '44px' }}
+                        className={styles.touchControl}
                       />
                     </FormField>
 
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-                        gap: 'var(--space-3, 12px)',
-                      }}
-                    >
+                    <div className={styles.addressMetaGrid}>
                       <FormField label="Số tầng">
                         <Input
                           value={pickupFloor}
                           onChange={(e) => setPickupFloor(e.target.value)}
                           placeholder="Ví dụ: 3 (hoặc Trệt)"
-                          style={{ minHeight: '44px' }}
+                          className={styles.touchControl}
                         />
                       </FormField>
 
@@ -355,7 +396,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                             { value: 'no', label: 'Không có (Thang bộ)' },
                             { value: 'yes', label: 'Có thang máy' },
                           ]}
-                          style={{ minHeight: '44px', width: '100%' }}
+                          className={styles.fullWidthControl}
                         />
                       </FormField>
 
@@ -367,7 +408,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                             { value: 'truck', label: 'Xe tải vào tận nơi' },
                             { value: 'walk', label: 'Hẻm sâu đi bộ > 50m' },
                           ]}
-                          style={{ minHeight: '44px', width: '100%' }}
+                          className={styles.fullWidthControl}
                         />
                       </FormField>
                     </div>
@@ -375,45 +416,37 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                 </div>
 
                 {/* Dropoff Address Group */}
-                <div
-                  style={{
-                    background: 'var(--color-surface-subtle, #f8fafc)',
-                    border: '1px solid var(--color-border, #e2e8f0)',
-                    borderRadius: 'var(--radius-md, 8px)',
-                    padding: 'var(--space-3, 12px)',
-                  }}
-                >
+                <div className={styles.addressGroupCard}>
                   <Stack gap="sm">
                     <Inline gap="xs" align="center">
-                      <MapPin size={16} color="var(--color-success, #10b981)" />
-                      <Text weight="semibold" style={{ fontSize: 'var(--font-size-sm, 14px)' }}>
+                      <MapPin size={16} className={styles.dropoffPinIcon} aria-hidden="true" />
+                      <Text weight="semibold" className={styles.smallText}>
                         Địa chỉ giao (Nơi ở mới)
                       </Text>
                     </Inline>
 
-                    <FormField label="Địa chỉ cụ thể" required error={errors.dropoffStreet}>
+                    <FormField
+                      id={BOOKING_FIELD_IDS.dropoffStreet}
+                      label="Địa chỉ cụ thể"
+                      required
+                      error={errors.dropoffStreet}
+                    >
                       <Input
                         value={dropoffStreet}
                         onChange={(e) => setDropoffStreet(e.target.value)}
                         placeholder="Số phòng/tầng, số nhà, đường, phường, quận..."
                         required
-                        style={{ minHeight: '44px' }}
+                        className={styles.touchControl}
                       />
                     </FormField>
 
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-                        gap: 'var(--space-3, 12px)',
-                      }}
-                    >
+                    <div className={styles.addressMetaGrid}>
                       <FormField label="Số tầng">
                         <Input
                           value={dropoffFloor}
                           onChange={(e) => setDropoffFloor(e.target.value)}
                           placeholder="Ví dụ: 1 (hoặc Trệt)"
-                          style={{ minHeight: '44px' }}
+                          className={styles.touchControl}
                         />
                       </FormField>
 
@@ -425,7 +458,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                             { value: 'no', label: 'Không có (Thang bộ)' },
                             { value: 'yes', label: 'Có thang máy' },
                           ]}
-                          style={{ minHeight: '44px', width: '100%' }}
+                          className={styles.fullWidthControl}
                         />
                       </FormField>
 
@@ -437,7 +470,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                             { value: 'truck', label: 'Xe tải vào tận nơi' },
                             { value: 'walk', label: 'Hẻm sâu đi bộ > 50m' },
                           ]}
-                          style={{ minHeight: '44px', width: '100%' }}
+                          className={styles.fullWidthControl}
                         />
                       </FormField>
                     </div>
@@ -447,20 +480,15 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
             </Box>
 
             {/* Step 4: Schedule & Contact Info */}
-            <Box surface="default" border radius="md" padding="var(--space-4, 16px)">
+            <Box surface="default" border radius="md" className={styles.sectionCard}>
               <Stack gap="md">
-                <Heading level={3} style={{ fontSize: 'var(--font-size-base, 16px)', margin: 0 }}>
-                  Lịch trình & Liên hệ nhận việc *
+                <Heading level={3} className={styles.sectionHeading}>
+                  Lịch trình &amp; Liên hệ nhận việc *
                 </Heading>
 
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-                    gap: 'var(--space-4, 16px)',
-                  }}
-                >
+                <div className={styles.scheduleGrid}>
                   <FormField
+                    id={BOOKING_FIELD_IDS.phone}
                     label="Số điện thoại sinh viên"
                     required
                     error={errors.phone}
@@ -472,11 +500,12 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="Ví dụ: 0901234567"
                       required
-                      style={{ minHeight: '44px' }}
+                      className={styles.touchControl}
                     />
                   </FormField>
 
                   <FormField
+                    id={BOOKING_FIELD_IDS.preferredTime}
                     label="Thời gian mong muốn đón đồ"
                     required
                     error={errors.preferredTime}
@@ -487,7 +516,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                       value={preferredTime}
                       onChange={(e) => setPreferredTime(e.target.value)}
                       required
-                      style={{ minHeight: '44px' }}
+                      className={styles.touchControl}
                     />
                   </FormField>
                 </div>
@@ -500,7 +529,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                     value={customerNote}
                     onChange={(e) => setCustomerNote(e.target.value)}
                     placeholder="Nhập ghi chú hoặc yêu cầu đặc biệt..."
-                    style={{ minHeight: '44px' }}
+                    className={styles.touchControl}
                   />
                 </FormField>
               </Stack>
@@ -511,29 +540,28 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
               surface="default"
               border
               radius="md"
-              padding="var(--space-4, 16px)"
-              style={{ background: 'var(--color-surface, #ffffff)' }}
+              className={styles.submitBar}
             >
-              <Inline justify="space-between" align="center" style={{ flexWrap: 'wrap', gap: '12px' }}>
-                <Text variant="secondary" style={{ fontSize: 'var(--font-size-xs, 12px)' }}>
+              <Inline justify="space-between" align="center" className={styles.submitBarInner}>
+                <Text variant="secondary" className={styles.captionText}>
                   Bằng việc gửi yêu cầu, bạn đồng ý với chính sách phục vụ chuyển trọ sinh viên minh bạch giá.
                 </Text>
 
                 <Inline gap="sm">
                   <Button
-                    variant="default"
+                    variant="secondary"
                     htmlType="button"
                     onClick={handleReset}
-                    style={{ minHeight: '44px' }}
+                    className={styles.touchControl}
                   >
                     Làm mới
                   </Button>
                   <Button
-                    variant="primary"
+                    variant="accent"
                     htmlType="submit"
                     loading={isSubmitting}
                     disabled={isOffline || isSubmitting}
-                    style={{ minHeight: '44px', minWidth: '180px' }}
+                    className={styles.submitButton}
                   >
                     {isSubmitting ? 'Đang gửi...' : 'Xác Nhận Đặt Chuyển Trọ'}
                   </Button>

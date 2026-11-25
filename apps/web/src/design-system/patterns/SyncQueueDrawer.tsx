@@ -1,11 +1,14 @@
 import React from 'react';
-import { Drawer, List as AntdList } from 'antd';
-import { SyncQueueItem } from '@student-moving/shared';
+import { Drawer } from 'antd';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { MAX_SYNC_RETRIES, SyncQueueItem, SyncStatus } from '@student-moving/shared';
 import { Button } from '../components/Button';
 import { StatusBadge } from '../components/StatusBadge';
 import { Text } from '../primitives/Text';
 import { Stack } from '../primitives/Stack';
 import { EmptyState } from './EmptyState';
+import { OfflineBanner } from './OfflineBanner';
+import styles from './SyncQueueDrawer.module.css';
 
 export interface SyncQueueDrawerProps {
   open: boolean;
@@ -13,6 +16,29 @@ export interface SyncQueueDrawerProps {
   queue: SyncQueueItem[];
   onRetrySync: () => void;
   isSyncing?: boolean;
+  isOffline?: boolean;
+}
+
+function getReadableOperationName(type: string): string {
+  switch (type) {
+    case 'CHECK_IN':
+      return 'Check-in điểm lấy đồ';
+    case 'CREATE_ITEM':
+      return 'Thêm đồ đạc kiểm kê';
+    case 'INSPECT_ITEM':
+      return 'Ghi nhận kiểm định tình trạng';
+    case 'ATTACH_EVIDENCE':
+      return 'Lưu ảnh / bằng chứng hiện trường';
+    case 'COMPLETE_JOB':
+      return 'Xác nhận hoàn tất dịch vụ';
+    default:
+      return type;
+  }
+}
+
+function isConflictError(item: SyncQueueItem): boolean {
+  const msg = (item.errorMessage || '').toLowerCase();
+  return msg.includes('conflict') || msg.includes('version') || msg.includes('xung đột');
 }
 
 export const SyncQueueDrawer: React.FC<SyncQueueDrawerProps> = ({
@@ -21,23 +47,21 @@ export const SyncQueueDrawer: React.FC<SyncQueueDrawerProps> = ({
   queue,
   onRetrySync,
   isSyncing = false,
+  isOffline = false,
 }) => {
-  const getReadableOperationName = (type: string) => {
-    switch (type) {
-      case 'CHECK_IN':
-        return 'Check-in điểm lấy đồ';
-      case 'CREATE_ITEM':
-        return 'Thêm đồ đạc kiểm kê';
-      case 'INSPECT_ITEM':
-        return 'Ghi nhận kiểm định tình trạng';
-      case 'ATTACH_EVIDENCE':
-        return 'Lưu ảnh / bằng chứng hiện trường';
-      case 'COMPLETE_JOB':
-        return 'Xác nhận hoàn tất dịch vụ';
-      default:
-        return type;
-    }
-  };
+  const pendingCount = queue.filter(
+    (item) =>
+      item.status === SyncStatus.PENDING_SYNC ||
+      item.status === SyncStatus.PENDING_RETRY ||
+      item.status === SyncStatus.LOCAL
+  ).length;
+  const failedCount = queue.filter((item) => item.status === SyncStatus.FAILED).length;
+  const retryableCount = queue.filter(
+    (item) =>
+      item.status === SyncStatus.PENDING_SYNC ||
+      item.status === SyncStatus.PENDING_RETRY ||
+      item.status === SyncStatus.FAILED
+  ).length;
 
   return (
     <Drawer
@@ -52,16 +76,29 @@ export const SyncQueueDrawer: React.FC<SyncQueueDrawerProps> = ({
           size="small"
           onClick={onRetrySync}
           loading={isSyncing}
-          disabled={queue.length === 0}
+          disabled={isOffline || retryableCount === 0}
+          icon={<RefreshCw size={14} aria-hidden="true" />}
         >
           Đồng bộ ngay
         </Button>
       }
     >
       <Stack gap="md">
-        <Text variant="secondary" style={{ fontSize: 'var(--font-size-body-sm)' }}>
-          Các thao tác được thực hiện ngoại tuyến sẽ tự động được gửi lên máy chủ khi kết nối mạng ổn định.
+        <OfflineBanner
+          isOffline={isOffline}
+          message="Thiết bị đang ngoại tuyến. Dữ liệu vẫn được giữ an toàn trong hàng đợi và sẽ thử gửi lại khi có mạng."
+        />
+
+        <Text variant="secondary" className={styles.introText}>
+          Các thao tác thực hiện tại hiện trường được lưu cục bộ trước và gửi theo thứ tự lên máy chủ.
         </Text>
+
+        {queue.length > 0 ? (
+          <div className={styles.summaryBar}>
+            <span>Chờ gửi: <strong>{pendingCount}</strong></span>
+            <span>Lỗi / Cần xử lý: <strong>{failedCount}</strong></span>
+          </div>
+        ) : null}
 
         {queue.length === 0 ? (
           <EmptyState
@@ -69,34 +106,39 @@ export const SyncQueueDrawer: React.FC<SyncQueueDrawerProps> = ({
             description="Tất cả các dữ liệu thực địa đã được lưu và đối chiếu thành công với máy chủ."
           />
         ) : (
-          <AntdList
-            dataSource={queue}
-            renderItem={(item) => (
-              <div
-                key={item.operationId}
-                style={{
-                  padding: 'var(--space-3)',
-                  borderBottom: 'var(--border-default)',
-                  backgroundColor: 'var(--color-surface)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-1)' }}>
-                  <Text weight="medium">{getReadableOperationName(item.type)}</Text>
-                  <StatusBadge status={item.status} />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text variant="caption">
-                    Thời gian: {new Date(item.createdAt).toLocaleTimeString()}
-                  </Text>
-                  {item.retryCount > 0 && (
-                    <Text variant="caption" style={{ color: 'var(--color-warning)' }}>
-                      Đã thử lại {item.retryCount} lần
+          <ul className={styles.list} aria-label="Danh sách tác vụ chờ đồng bộ">
+            {queue.map((item) => {
+              const conflict = isConflictError(item);
+              const badgeStatus = conflict ? 'CONFLICT' : item.status;
+
+              return (
+                <li key={item.operationId} className={styles.item}>
+                  <div className={styles.itemHeader}>
+                    <Text weight="medium">{getReadableOperationName(item.type)}</Text>
+                    <StatusBadge status={badgeStatus} />
+                  </div>
+
+                  <div className={styles.itemMeta}>
+                    <Text variant="caption">
+                      Lúc {new Date(item.createdAt).toLocaleTimeString('vi-VN')}
                     </Text>
-                  )}
-                </div>
-              </div>
-            )}
-          />
+                    {item.retryCount > 0 ? (
+                      <Text variant="caption" className={styles.retryText}>
+                        Đã thử lại {item.retryCount}/{MAX_SYNC_RETRIES} lần
+                      </Text>
+                    ) : null}
+                  </div>
+
+                  {item.errorMessage ? (
+                    <div className={styles.errorBox} role="alert">
+                      <AlertTriangle size={14} className={styles.errorIcon} aria-hidden="true" />
+                      <span>{item.errorMessage}</span>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
         )}
       </Stack>
     </Drawer>
