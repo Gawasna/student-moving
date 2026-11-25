@@ -1,9 +1,6 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-  Stack,
-} from '@/design-system';
+import { ArrowRight } from 'lucide-react';
+import { Heading, Text, Stack, Button } from '@/design-system';
 import styles from '../HomePage.module.css';
 
 export interface ServiceSnapshotProps {
@@ -40,7 +37,7 @@ export const ServiceSnapshot: React.FC<ServiceSnapshotProps> = ({ onNavigateServ
         <Heading level={2} id="snapshot-heading">
           Tổng Quan Dịch Vụ
         </Heading>
-        <Text variant="secondary" style={{ maxWidth: 640 }}>
+        <Text variant="secondary" className={styles.sectionLeadText}>
           Dịch vụ tập trung vào 4 khâu trọng tâm, đảm bảo chuyển đồ đạc suôn sẻ và minh bạch.
         </Text>
       </Stack>
@@ -49,10 +46,10 @@ export const ServiceSnapshot: React.FC<ServiceSnapshotProps> = ({ onNavigateServ
         {snapshots.map((item) => (
           <div key={item.index} className={styles.snapshotCard}>
             <span className={styles.snapshotIndex}>{item.index}</span>
-            <Text weight="semibold" style={{ fontSize: 'var(--font-size-body)', color: 'var(--color-text)' }}>
+            <Text weight="semibold" className={styles.cardTitle}>
               {item.title}
             </Text>
-            <Text variant="secondary" style={{ fontSize: 'var(--font-size-body-sm)' }}>
+            <Text variant="secondary" className={styles.cardDesc}>
               {item.desc}
             </Text>
           </div>
@@ -60,13 +57,14 @@ export const ServiceSnapshot: React.FC<ServiceSnapshotProps> = ({ onNavigateServ
       </div>
 
       <div className={styles.snapshotActionWrapper}>
-        <button
-          type="button"
+        <Button
+          variant="link"
           onClick={onNavigateServices}
-          className={styles.routeHandoffLink}
+          className={styles.routeHandoffBtn}
         >
-          Xem chi tiết dịch vụ &rarr;
-        </button>
+          <span>Xem chi tiết dịch vụ</span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </Button>
       </div>
     </section>
   );

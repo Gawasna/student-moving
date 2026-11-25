@@ -1,5 +1,6 @@
-import React from 'react';
-import { Text } from '../primitives/Text';
+import React, { useId } from 'react';
+import { FormFieldContext } from './FormFieldContext';
+import styles from './FormField.module.css';
 
 export interface FormFieldProps {
   label: string;
@@ -8,6 +9,7 @@ export interface FormFieldProps {
   error?: string;
   children: React.ReactNode;
   id?: string;
+  className?: string;
 }
 
 export const FormField: React.FC<FormFieldProps> = ({
@@ -17,37 +19,44 @@ export const FormField: React.FC<FormFieldProps> = ({
   error,
   children,
   id,
+  className = '',
 }) => {
+  const generatedId = useId();
+  const fieldId = id ?? `ds-field-${generatedId.replace(/:/g, '')}`;
+  const helperId = helperText && !error ? `${fieldId}-help` : undefined;
+  const errorId = error ? `${fieldId}-err` : undefined;
+  const describedBy = [errorId, helperId].filter(Boolean).join(' ') || undefined;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', width: '100%' }}>
-      <label
-        htmlFor={id}
-        style={{
-          fontSize: 'var(--font-size-label)',
-          lineHeight: 'var(--line-height-label)',
-          fontWeight: 'var(--font-weight-medium)',
-          color: 'var(--color-text)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 'var(--space-1)',
-        }}
-      >
+    <div className={`${styles.field} ${className}`.trim()}>
+      <label htmlFor={fieldId} className={styles.label}>
         <span>{label}</span>
         {required && (
-          <span style={{ color: 'var(--color-danger)' }} aria-hidden="true">
+          <span className={styles.requiredMark} aria-hidden="true">
             *
           </span>
         )}
       </label>
 
-      <div>{children}</div>
+      <FormFieldContext.Provider
+        value={{
+          inputId: fieldId,
+          describedBy,
+          invalid: Boolean(error),
+          required,
+        }}
+      >
+        <div className={styles.controlWrapper}>{children}</div>
+      </FormFieldContext.Provider>
 
       {error ? (
-        <Text variant="danger" style={{ fontSize: 'var(--font-size-caption)' }} role="alert">
+        <p id={errorId} className={styles.errorText} role="alert">
           {error}
-        </Text>
+        </p>
       ) : helperText ? (
-        <Text variant="caption">{helperText}</Text>
+        <span id={helperId} className={styles.helperText}>
+          {helperText}
+        </span>
       ) : null}
     </div>
   );

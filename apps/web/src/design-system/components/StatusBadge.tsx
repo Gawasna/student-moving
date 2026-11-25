@@ -1,12 +1,29 @@
 import React from 'react';
-import { Tag } from 'antd';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  HardDrive,
+  HelpCircle,
+  type LucideIcon,
+  PackageCheck,
+  PlayCircle,
+  RefreshCw,
+  Truck,
+  UploadCloud,
+  UserCheck,
+  UserX,
+  XCircle,
+} from 'lucide-react';
 import {
   BookingStatus,
-  JobStatus,
-  SyncStatus,
   ItemCondition,
+  JobStatus,
   StaffStatus,
+  SyncStatus,
 } from '@student-moving/shared';
+import styles from './StatusBadge.module.css';
 
 export type DomainStatus =
   | JobStatus
@@ -14,95 +31,113 @@ export type DomainStatus =
   | SyncStatus
   | ItemCondition
   | StaffStatus
+  | 'CONFLICT'
   | string;
 
 export interface StatusBadgeProps {
   status: DomainStatus;
   label?: string;
+  showCode?: boolean;
+  className?: string;
   style?: React.CSSProperties;
 }
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label, style }) => {
-  const getBadgeConfig = () => {
-    switch (status) {
-      // Job Statuses
-      case JobStatus.ASSIGNED:
-        return { color: 'default', text: label || 'Đã giao (Assigned)' };
-      case JobStatus.IN_PROGRESS:
-        return { color: 'processing', text: label || 'Đang thực hiện (In Progress)' };
-      case JobStatus.PICKUP_COMPLETED:
-        return { color: 'blue', text: label || 'Đã lấy đồ (Pickup Done)' };
-      case JobStatus.IN_TRANSIT:
-        return { color: 'cyan', text: label || 'Đang chuyển (In Transit)' };
-      case JobStatus.DELIVERY_INSPECTION:
-        return { color: 'warning', text: label || 'Đang bàn giao (Delivery)' };
-      case JobStatus.COMPLETED:
-        return { color: 'success', text: label || 'Hoàn tất (Completed)' };
-      case JobStatus.ABANDONED:
-        return { color: 'error', text: label || 'Đã hủy (Abandoned)' };
+type BadgeTone = 'neutral' | 'info' | 'warning' | 'success' | 'danger' | 'offline';
 
-      // Booking Statuses
-      case BookingStatus.CREATED:
-        return { color: 'default', text: label || 'Mới tạo (Created)' };
-      case BookingStatus.CONFIRMED:
-        return { color: 'processing', text: label || 'Đã xác nhận (Confirmed)' };
-      case BookingStatus.CANCELLED:
-        return { color: 'error', text: label || 'Đã hủy (Cancelled)' };
-      case BookingStatus.CONVERTED:
-        return { color: 'success', text: label || 'Đã tạo Job (Converted)' };
+interface BadgeSpec {
+  tone: BadgeTone;
+  text: string;
+  code: string;
+  Icon: LucideIcon;
+  spin?: boolean;
+}
 
-      // Sync Statuses
-      case SyncStatus.LOCAL:
-        return { color: 'default', text: label || 'Lưu cục bộ (Local)' };
-      case SyncStatus.PENDING_SYNC:
-        return { color: 'warning', text: label || 'Chờ đồng bộ (Pending Sync)' };
-      case SyncStatus.SYNCING:
-        return { color: 'processing', text: label || 'Đang đồng bộ (Syncing)' };
-      case SyncStatus.SYNCED:
-        return { color: 'success', text: label || 'Đã đồng bộ (Synced)' };
-      case SyncStatus.FAILED:
-        return { color: 'error', text: label || 'Đồng bộ lỗi (Failed)' };
-      case SyncStatus.PENDING_RETRY:
-        return { color: 'warning', text: label || 'Chờ thử lại (Retrying)' };
-      case SyncStatus.CONFLICT:
-        return { color: 'magenta', text: label || 'Xung đột dữ liệu (Conflict)' };
+function resolveBadgeSpec(status: DomainStatus, customLabel?: string): BadgeSpec {
+  switch (status) {
+    // Job Statuses
+    case JobStatus.ASSIGNED:
+      return { tone: 'neutral', text: customLabel || 'Đã giao', code: 'Assigned', Icon: Clock };
+    case JobStatus.IN_PROGRESS:
+      return { tone: 'info', text: customLabel || 'Đang thực hiện', code: 'In Progress', Icon: PlayCircle };
+    case JobStatus.PICKUP_COMPLETED:
+      return { tone: 'info', text: customLabel || 'Đã lấy đồ', code: 'Pickup Done', Icon: PackageCheck };
+    case JobStatus.IN_TRANSIT:
+      return { tone: 'info', text: customLabel || 'Đang chuyển', code: 'In Transit', Icon: Truck };
+    case JobStatus.DELIVERY_INSPECTION:
+      return { tone: 'warning', text: customLabel || 'Đang bàn giao', code: 'Delivery', Icon: ClipboardCheck };
+    case JobStatus.COMPLETED:
+      return { tone: 'success', text: customLabel || 'Hoàn tất', code: 'Completed', Icon: CheckCircle2 };
+    case JobStatus.ABANDONED:
+      return { tone: 'danger', text: customLabel || 'Đã hủy', code: 'Abandoned', Icon: XCircle };
 
-      // Item Condition
-      case ItemCondition.GOOD:
-        return { color: 'success', text: label || 'Tốt (Good)' };
-      case ItemCondition.MINOR_DAMAGE:
-        return { color: 'warning', text: label || 'Trầy xước (Minor Damage)' };
-      case ItemCondition.DAMAGED:
-        return { color: 'error', text: label || 'Hư hại (Damaged)' };
-      case ItemCondition.UNKNOWN:
-        return { color: 'default', text: label || 'Chưa rõ (Unknown)' };
+    // Booking Statuses
+    case BookingStatus.CREATED:
+      return { tone: 'neutral', text: customLabel || 'Mới tạo', code: 'Created', Icon: Clock };
+    case BookingStatus.CONFIRMED:
+      return { tone: 'info', text: customLabel || 'Đã xác nhận', code: 'Confirmed', Icon: CheckCircle2 };
+    case BookingStatus.CANCELLED:
+      return { tone: 'danger', text: customLabel || 'Đã hủy', code: 'Cancelled', Icon: XCircle };
+    case BookingStatus.CONVERTED:
+      return { tone: 'success', text: customLabel || 'Đã tạo Job', code: 'Converted', Icon: PackageCheck };
 
-      // Staff Status
-      case StaffStatus.ACTIVE:
-        return { color: 'success', text: label || 'Hoạt động (Active)' };
-      case StaffStatus.INACTIVE:
-        return { color: 'default', text: label || 'Nghỉ (Inactive)' };
+    // Sync Statuses
+    case SyncStatus.LOCAL:
+      return { tone: 'offline', text: customLabel || 'Lưu cục bộ', code: 'Local', Icon: HardDrive };
+    case SyncStatus.PENDING_SYNC:
+      return { tone: 'warning', text: customLabel || 'Chờ đồng bộ', code: 'Pending Sync', Icon: UploadCloud };
+    case SyncStatus.SYNCING:
+      return { tone: 'info', text: customLabel || 'Đang đồng bộ', code: 'Syncing', Icon: RefreshCw, spin: true };
+    case SyncStatus.SYNCED:
+      return { tone: 'success', text: customLabel || 'Đã đồng bộ', code: 'Synced', Icon: CheckCircle2 };
+    case SyncStatus.FAILED:
+      return { tone: 'danger', text: customLabel || 'Đồng bộ lỗi', code: 'Failed', Icon: XCircle };
+    case SyncStatus.PENDING_RETRY:
+      return { tone: 'warning', text: customLabel || 'Chờ thử lại', code: 'Retrying', Icon: RefreshCw };
+    case SyncStatus.CONFLICT:
+      return { tone: 'danger', text: customLabel || 'Xung đột dữ liệu', code: 'Conflict', Icon: AlertTriangle };
 
-      default:
-        return { color: 'default', text: label || String(status) };
-    }
-  };
+    // Item Condition
+    case ItemCondition.GOOD:
+      return { tone: 'success', text: customLabel || 'Tốt', code: 'Good', Icon: CheckCircle2 };
+    case ItemCondition.MINOR_DAMAGE:
+      return { tone: 'warning', text: customLabel || 'Trầy xước', code: 'Minor Damage', Icon: AlertTriangle };
+    case ItemCondition.DAMAGED:
+      return { tone: 'danger', text: customLabel || 'Hư hại', code: 'Damaged', Icon: XCircle };
+    case ItemCondition.UNKNOWN:
+      return { tone: 'neutral', text: customLabel || 'Chưa rõ', code: 'Unknown', Icon: HelpCircle };
 
-  const { color, text } = getBadgeConfig();
+    // Staff Status
+    case StaffStatus.ACTIVE:
+      return { tone: 'success', text: customLabel || 'Hoạt động', code: 'Active', Icon: UserCheck };
+    case StaffStatus.INACTIVE:
+      return { tone: 'neutral', text: customLabel || 'Nghỉ', code: 'Inactive', Icon: UserX };
+
+    default:
+      return { tone: 'neutral', text: customLabel || String(status), code: String(status), Icon: HelpCircle };
+  }
+}
+
+export const StatusBadge: React.FC<StatusBadgeProps> = ({
+  status,
+  label,
+  showCode = false,
+  className = '',
+  style,
+}) => {
+  const { tone, text, code, Icon, spin } = resolveBadgeSpec(status, label);
+  const displayLabel = showCode && !label ? `${text} (${code})` : text;
 
   return (
-    <Tag
-      color={color}
-      style={{
-        borderRadius: 'var(--radius-sm)',
-        fontSize: 'var(--font-size-caption)',
-        fontWeight: 'var(--font-weight-medium)',
-        padding: '0 6px',
-        margin: 0,
-        ...style,
-      }}
+    <span
+      className={`${styles.badge} ${styles[tone]} ${className}`.trim()}
+      style={style}
     >
-      {text}
-    </Tag>
+      <Icon
+        size={13}
+        className={`${styles.icon} ${spin ? styles.spin : ''}`.trim()}
+        aria-hidden={true}
+      />
+      <span>{displayLabel}</span>
+    </span>
   );
 };

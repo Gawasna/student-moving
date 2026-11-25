@@ -1,6 +1,7 @@
 import React from 'react';
-import { AlertOutlined } from '@ant-design/icons';
+import { AlertTriangle } from 'lucide-react';
 import { JobModel, JobStatus } from '@student-moving/shared';
+import { Button } from '@/design-system';
 import styles from './CoordinatorWorkspace.module.css';
 
 export interface CoordinatorAttentionAreaProps {
@@ -27,17 +28,17 @@ export const CoordinatorAttentionArea: React.FC<CoordinatorAttentionAreaProps> =
   return (
     <section className={styles.attentionSection}>
       <div className={styles.attentionTitle}>
-        <AlertOutlined />
+        <AlertTriangle size={14} aria-hidden="true" />
         <span>Trọng tâm vận hành (Bấm để lọc danh sách)</span>
       </div>
 
       <div className={styles.attentionGrid}>
-        {/* Condition 1: Chờ triển khai / Phân công */}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          aria-pressed={activeStatusFilter === JobStatus.ASSIGNED}
           className={`${styles.attentionCard} ${styles.attentionCardWarning} ${
             activeStatusFilter === JobStatus.ASSIGNED ? styles.attentionCardActive : ''
-          }`}
+          }`.trim()}
           onClick={() =>
             onSelectFilter(activeStatusFilter === JobStatus.ASSIGNED ? 'ALL' : JobStatus.ASSIGNED)
           }
@@ -47,14 +48,14 @@ export const CoordinatorAttentionArea: React.FC<CoordinatorAttentionAreaProps> =
             <span className={styles.attentionSub}>Công việc đã lên lịch phân công</span>
           </div>
           <span className={styles.attentionCount}>{assignedCount}</span>
-        </button>
+        </Button>
 
-        {/* Condition 2: Đang thực hiện hiện trường */}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          aria-pressed={activeStatusFilter === JobStatus.IN_PROGRESS}
           className={`${styles.attentionCard} ${
             activeStatusFilter === JobStatus.IN_PROGRESS ? styles.attentionCardActive : ''
-          }`}
+          }`.trim()}
           onClick={() =>
             onSelectFilter(activeStatusFilter === JobStatus.IN_PROGRESS ? 'ALL' : JobStatus.IN_PROGRESS)
           }
@@ -64,14 +65,14 @@ export const CoordinatorAttentionArea: React.FC<CoordinatorAttentionAreaProps> =
             <span className={styles.attentionSub}>Nhân sự đang kiểm kê hoặc vận chuyển</span>
           </div>
           <span className={styles.attentionCount}>{inProgressCount}</span>
-        </button>
+        </Button>
 
-        {/* Condition 3: Đã hoàn tất / Nghiệm thu */}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          aria-pressed={activeStatusFilter === JobStatus.COMPLETED}
           className={`${styles.attentionCard} ${styles.attentionCardSuccess} ${
             activeStatusFilter === JobStatus.COMPLETED ? styles.attentionCardActive : ''
-          }`}
+          }`.trim()}
           onClick={() =>
             onSelectFilter(activeStatusFilter === JobStatus.COMPLETED ? 'ALL' : JobStatus.COMPLETED)
           }
@@ -81,7 +82,7 @@ export const CoordinatorAttentionArea: React.FC<CoordinatorAttentionAreaProps> =
             <span className={styles.attentionSub}>Hồ sơ biên bản & chữ ký số sẵn sàng</span>
           </div>
           <span className={styles.attentionCount}>{completedCount}</span>
-        </button>
+        </Button>
       </div>
     </section>
   );

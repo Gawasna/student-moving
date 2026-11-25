@@ -1,6 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Skeleton } from 'antd';
-import { ArrowLeft, ArrowRight, Camera, CheckCircle2, MapPin, WifiOff } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  CheckCircle2,
+  MapPin,
+  Navigation,
+  Phone,
+  ShieldAlert,
+} from 'lucide-react';
 import {
   EvidenceType,
   InspectionCheckpoint,
@@ -13,12 +23,13 @@ import {
 import {
   Box,
   Button,
+  ConfirmDialog,
   EmptyState,
   FieldShell,
-  Inline,
+  LocalSaveBadge,
+  OfflineBanner,
   Stack,
   StatusBadge,
-  Text,
 } from '@/design-system';
 import { useDexieLiveQuery } from '@/hooks/useDexieLiveQuery';
 import { fieldExecutionService } from '@/services/field-execution.service';
@@ -28,6 +39,7 @@ import { DeleteItemModal } from './components/DeleteItemModal';
 import { HandoverSummaryStep } from './components/HandoverSummaryStep';
 import { InspectionCard } from './components/InspectionCard';
 import { InventoryQuickAddForm } from './components/InventoryQuickAddForm';
+import styles from './FieldExecutionPage.module.css';
 
 export interface FieldExecutionPageProps {
   job: JobModel;
@@ -38,21 +50,27 @@ export interface FieldExecutionPageProps {
   isOffline: boolean;
 }
 
-function getInitialStep(status: JobStatus): number {
-  switch (status) {
-    case JobStatus.ASSIGNED:
-      return 1;
-    case JobStatus.IN_PROGRESS:
-    case JobStatus.PICKUP_COMPLETED:
-      return 2;
-    case JobStatus.IN_TRANSIT:
-    case JobStatus.DELIVERY_INSPECTION:
-      return 3;
-    case JobStatus.COMPLETED:
-      return 5;
-    default:
-      return 2;
+const TOTAL_STEPS = 4;
+
+function clampStep(step: number): number {
+  return Math.min(TOTAL_STEPS, Math.max(1, step));
+}
+
+function getInitialStep(job: JobModel): number {
+  if (job.status === JobStatus.COMPLETED || job.status === JobStatus.ABANDONED) {
+    return 4;
   }
+  if (job.status === JobStatus.DELIVERY_INSPECTION || job.status === JobStatus.IN_TRANSIT) {
+    return 3;
+  }
+  if (
+    job.pickupCheckinAt ||
+    job.status === JobStatus.IN_PROGRESS ||
+    job.status === JobStatus.PICKUP_COMPLETED
+  ) {
+    return 2;
+  }
+  return 1;
 }
 
 export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
@@ -63,10 +81,12 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   onTriggerSync,
   isOffline,
 }) => {
-  const [step, setStep] = useState<number>(() => getInitialStep(propJob.status));
+  const [step, setStep] = useState<number>(() => getInitialStep(propJob));
   const [actionError, setActionError] = useState<string | null>(null);
   const [deletingItem, setDeletingItem] = useState<ItemModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isAbandonDialogOpen, setIsAbandonDialogOpen] = useState(false);
+  const [localSave, setLocalSave] = useState<{ label: string; savedAt: string } | null>(null);
 
   const [capturePreview, setCapturePreview] = useState<{
     itemId: string | null;
@@ -95,6 +115,16 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   const items = bundle.items;
   const inspections = bundle.inspections;
   const evidences = bundle.evidences;
+
+  const isTerminal =
+    activeJob.status === JobStatus.COMPLETED || activeJob.status === JobStatus.ABANDONED;
+  const localSyncStatus = bundle.job?.localSyncStatus ?? SyncStatus.LOCAL;
+  const customerName = activeJob.booking?.customer?.displayName || 'Sinh viên';
+  const customerPhone = activeJob.booking?.customer?.phone || '0901234567';
+
+  const markLocalSaved = (label: string) => {
+    setLocalSave({ label, savedAt: new Date().toISOString() });
+  };
 
   // Load object URLs for local blobs or authenticated remote evidence thumbnails
   useEffect(() => {
@@ -131,9 +161,6 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     };
   }, [evidences, authToken, isOffline]);
 
-  const localSyncStatus = bundle.job?.localSyncStatus ?? SyncStatus.LOCAL;
-  const isReadOnly = activeJob.status === JobStatus.ABANDONED;
-
   const inspectionLookup = useMemo(() => {
     const map = new Map<string, { pickup?: typeof inspections[number]; delivery?: typeof inspections[number] }>();
     for (const insp of inspections) {
@@ -146,9 +173,11 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   }, [inspections]);
 
   const handleCheckIn = async () => {
+    if (isTerminal) return;
     try {
       setActionError(null);
       await fieldExecutionService.checkInJobOffline(activeJob.id);
+      markLocalSaved('Đã lưu check-in trên thiết bị');
       setStep(2);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Check-in thất bại');
@@ -158,6 +187,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   const handleAddItem = async (name: string, quantity: number) => {
     setActionError(null);
     await fieldExecutionService.createItemOffline(activeJob.id, name, quantity);
+    markLocalSaved('Đã lưu món đồ mới trên thiết bị');
   };
 
   const handleConfirmDeleteItem = async () => {
@@ -167,6 +197,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
       setActionError(null);
       await fieldExecutionService.deleteItemOffline(activeJob.id, deletingItem.id);
       setDeletingItem(null);
+      markLocalSaved('Đã cập nhật danh mục trên thiết bị');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể xóa đồ đạc');
     } finally {
@@ -180,15 +211,18 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     condition: ItemCondition,
     note?: string
   ) => {
+    if (isTerminal) return;
     try {
       setActionError(null);
       await fieldExecutionService.inspectItemOffline(activeJob.id, itemId, checkpoint, condition, note);
+      markLocalSaved('Đã lưu kiểm định trên thiết bị');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể lưu kiểm định');
     }
   };
 
   const handleCapturePhoto = async (itemId: string | null, suggestedType: EvidenceType) => {
+    if (isTerminal) return;
     try {
       setActionError(null);
       const photo = await mediaStorageService.capturePhoto({
@@ -229,6 +263,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
       longitude: capturePreview.coordinates?.longitude ?? null,
     });
     setCapturePreview(null);
+    markLocalSaved('Đã lưu ảnh bằng chứng vào bộ nhớ máy');
   };
 
   const handleProceedToDelivery = async () => {
@@ -244,6 +279,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
       } else if (activeJob.status === JobStatus.IN_TRANSIT) {
         await fieldExecutionService.advanceJobStatusOffline(activeJob.id, JobStatus.DELIVERY_INSPECTION);
       }
+      markLocalSaved('Đã chuyển sang giai đoạn đối chiếu bàn giao');
       setStep(3);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể chuyển sang bước bàn giao');
@@ -258,248 +294,350 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   }) => {
     setActionError(null);
     await fieldExecutionService.completeJobOffline(activeJob.id, payload);
-    setStep(5);
+    markLocalSaved('Đã lưu biên bản hoàn tất & chữ ký trên thiết bị');
+    setStep(4);
     if (!isOffline) {
       onTriggerSync?.();
     }
   };
 
+  const handleConfirmAbandon = async (reason?: string) => {
+    const trimmedReason = (reason || '').trim();
+    if (trimmedReason.length < 5) return;
+    try {
+      setActionError(null);
+      await fieldExecutionService.abandonJobOffline(activeJob.id, trimmedReason);
+      setIsAbandonDialogOpen(false);
+      markLocalSaved('Đã lưu trạng thái bỏ dở công việc trên thiết bị');
+      setStep(4);
+      if (!isOffline) {
+        onTriggerSync?.();
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể bỏ dở công việc');
+    }
+  };
+
   const jobContext = (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-      <div>
-        <Inline gap="xs">
-          <Text variant="caption" weight="medium">Mã Job:</Text>
-          <Text variant="code">{activeJob.id.slice(0, 8)}</Text>
-        </Inline>
-        <div style={{ fontSize: 'var(--font-size-body-sm)', marginTop: 2 }}>
-          <strong>Khách:</strong> {activeJob.booking?.customer?.displayName || 'Sinh viên'} (
-          {activeJob.booking?.customer?.phone || 'N/A'})
+    <div className={styles.jobContextRow}>
+      <div className={styles.jobContextMeta}>
+        <div className={styles.jobIdLine}>
+          <span className={styles.jobCode}>#{activeJob.id.slice(0, 8)}</span>
+          <StatusBadge status={activeJob.status} />
+          <StatusBadge status={localSyncStatus} />
+        </div>
+        <div className={styles.customerLine}>
+          <strong>Khách:</strong> {customerName} · {customerPhone}
         </div>
       </div>
-      <Inline gap="xs">
-        <StatusBadge status={activeJob.status} />
-        <StatusBadge status={localSyncStatus} />
-      </Inline>
+
+      <div className={styles.stepNavRow} aria-label="Tiến độ thực hiện">
+        {[1, 2, 3, 4].map((num) => {
+          const isActive = step === num;
+          const isDone = num < step || activeJob.status === JobStatus.COMPLETED;
+          const chipClass = [
+            styles.stepChip,
+            isActive ? styles.stepChipActive : isDone ? styles.stepChipDone : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          return (
+            <span key={num} className={chipClass}>
+              B{num}
+            </span>
+          );
+        })}
+      </div>
     </div>
   );
 
-  return (
-    <FieldShell
-      jobContext={jobContext}
-      stepNumber={step}
-      totalSteps={4}
-      stepTitle={
-        step === 1
-          ? 'Check-in điểm lấy đồ'
-          : step === 2
-            ? 'Kiểm kê & Kiểm định (Pickup)'
-            : step === 3
-              ? 'Đối chiếu bàn giao (Delivery)'
-              : step === 4
-                ? 'Ký nhận & Hoàn tất dịch vụ'
-                : 'Đã hoàn tất công việc'
-      }
-      stepDescription={
-        step === 1
-          ? 'Xác nhận đã có mặt tại địa chỉ lấy đồ.'
-          : step === 2
-            ? 'Tạo danh mục đồ đạc, đánh giá tình trạng và chụp ảnh hiện trường.'
-            : step === 3
-              ? 'Đối chiếu tình trạng lúc giao hàng so với lúc nhận đồ.'
-              : step === 4
-                ? 'Thu thập chữ ký điện tử của sinh viên và hoàn tất biên bản.'
-                : 'Biên bản bàn giao đã được lưu an toàn.'
-      }
-      primaryAction={
+  const stepTitle =
+    step === 1
+      ? 'Check-in điểm lấy đồ'
+      : step === 2
+        ? 'Kiểm kê & Kiểm định (Pickup)'
+        : step === 3
+          ? 'Đối chiếu bàn giao (Delivery)'
+          : activeJob.status === JobStatus.COMPLETED
+            ? 'Đã hoàn tất công việc'
+            : 'Ký nhận & Hoàn tất dịch vụ';
+
+  const stepDescription =
+    step === 1
+      ? 'Xác nhận đã có mặt tại địa chỉ sinh viên yêu cầu chuyển đồ.'
+      : step === 2
+        ? 'Ghi nhận danh sách đồ đạc, đánh giá tình trạng và chụp ảnh hiện trường.'
+        : step === 3
+          ? 'Đối chiếu tình trạng lúc giao hàng so với lúc nhận đồ.'
+          : 'Thu thập chữ ký điện tử của sinh viên và hoàn tất biên bản.';
+
+  const secondaryActions = (
+    <div className={styles.dockActionGroup}>
+      {isTerminal || step === 1 ? (
         <Button
-          variant="default"
+          variant="secondary"
+          touchSize="field"
           onClick={onBack}
-          icon={<ArrowLeft size={16} aria-hidden="true" />}
-          style={{ minHeight: 44 }}
+          icon={<ArrowLeft size={17} aria-hidden="true" />}
         >
-          Quay lại danh sách Job
+          Danh sách
         </Button>
-      }
+      ) : (
+        <Button
+          variant="secondary"
+          touchSize="field"
+          onClick={() => setStep(clampStep(step - 1))}
+          icon={<ArrowLeft size={17} aria-hidden="true" />}
+        >
+          Bước trước
+        </Button>
+      )}
+    </div>
+  );
+
+  const primaryAction = isTerminal ? (
+    <Button
+      variant="primary"
+      touchSize="field"
+      disabled
+      icon={<CheckCircle2 size={18} aria-hidden="true" />}
     >
-      <Stack gap="md">
-        {isOffline && (
-          <Alert
-            type="warning"
-            showIcon
-            icon={<WifiOff size={16} aria-hidden="true" />}
-            message="Chế độ Ngoại tuyến (Offline-First)"
-            description="Mọi thay đổi, ảnh hiện trường và chữ ký đang được lưu an toàn trên thiết bị và sẽ tự động đồng bộ khi có mạng."
-          />
-        )}
+      {activeJob.status === JobStatus.COMPLETED ? 'Đã hoàn tất dịch vụ' : 'Công việc đã hủy'}
+    </Button>
+  ) : step === 1 ? (
+    <Button
+      variant="primary"
+      touchSize="field"
+      onClick={handleCheckIn}
+      icon={<ArrowRight size={18} aria-hidden="true" />}
+    >
+      Xác nhận Check-in
+    </Button>
+  ) : step === 2 ? (
+    <Button
+      variant="primary"
+      touchSize="field"
+      onClick={handleProceedToDelivery}
+      icon={<ArrowRight size={18} aria-hidden="true" />}
+    >
+      Hoàn tất lấy đồ &amp; Bàn giao
+    </Button>
+  ) : step === 3 ? (
+    <Button
+      variant="primary"
+      touchSize="field"
+      onClick={() => setStep(4)}
+      icon={<ArrowRight size={18} aria-hidden="true" />}
+    >
+      Đến bước ký nhận
+    </Button>
+  ) : undefined;
 
-        {localSyncStatus === SyncStatus.CONFLICT && (
-          <Alert
-            type="error"
-            showIcon
-            message="Phát hiện xung đột đồng bộ (Version Conflict)"
-            description="Dữ liệu công việc trên máy chủ đã thay đổi. Vui lòng kiểm tra hàng đợi đồng bộ hoặc làm mới dữ liệu."
-          />
-        )}
+  return (
+    <div className={styles.fieldExecutionRoot}>
+      <FieldShell
+        jobContext={jobContext}
+        stepNumber={clampStep(step)}
+        totalSteps={TOTAL_STEPS}
+        stepTitle={stepTitle}
+        stepDescription={stepDescription}
+        secondaryActions={secondaryActions}
+        primaryAction={primaryAction}
+      >
+        <Stack gap="md">
+          <OfflineBanner isOffline={isOffline} />
 
-        {(actionError || loadError) && (
-          <Alert
-            type="error"
-            showIcon
-            message={actionError || loadError?.message || 'Đã xảy ra lỗi'}
-          />
-        )}
+          {localSave ? (
+            <LocalSaveBadge label={localSave.label} savedAt={localSave.savedAt} />
+          ) : null}
 
-        {isReadOnly && (
-          <Alert
-            type="info"
-            showIcon
-            message="Công việc đã bị hủy (Abandoned)"
-            description="Chế độ chỉ đọc: không thể thêm hoặc chỉnh sửa dữ liệu."
-          />
-        )}
+          {localSyncStatus === SyncStatus.CONFLICT && (
+            <Alert
+              type="error"
+              showIcon
+              message="Phát hiện xung đột đồng bộ (Version Conflict)"
+              description="Dữ liệu công việc trên máy chủ đã thay đổi. Vui lòng kiểm tra hàng đợi đồng bộ hoặc làm mới dữ liệu."
+            />
+          )}
 
-        {isLoading ? (
-          <Box padding="md">
-            <Skeleton active paragraph={{ rows: 4 }} />
-          </Box>
-        ) : (
-          <>
-            {step === 1 && (
-              <Box padding="lg">
+          {(actionError || loadError) && (
+            <Alert
+              type="error"
+              showIcon
+              message={actionError || loadError?.message || 'Đã xảy ra lỗi'}
+            />
+          )}
+
+          {activeJob.status === JobStatus.COMPLETED ? (
+            <div className={styles.completedBanner} role="status">
+              <div className={styles.completedHeader}>
+                <h3 className={styles.completedTitle}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>Công việc chuyển trọ đã hoàn tất</span>
+                </h3>
+                <StatusBadge status={JobStatus.COMPLETED} />
+              </div>
+              <p className={styles.completedMeta}>
+                Nhân viên bàn giao: <strong>{bundle.receipt?.confirmedByName || staffDisplayName || 'Nhân viên'}</strong>
+                {bundle.signature ? (
+                  <>
+                    {' '}· Người ký nhận: <strong>{bundle.signature.signerName}</strong>
+                  </>
+                ) : null}
+                {activeJob.deliveryAt
+                  ? ` · Lúc ${new Date(activeJob.deliveryAt).toLocaleTimeString('vi-VN')}`
+                  : ''}
+              </p>
+              <LocalSaveBadge label="Đã lưu biên bản nghiệm thu trên thiết bị" />
+            </div>
+          ) : null}
+
+          {activeJob.status === JobStatus.ABANDONED ? (
+            <div className={styles.abandonedBanner} role="alert">
+              <div className={styles.completedHeader}>
+                <h3 className={styles.abandonedTitle}>
+                  <AlertTriangle size={18} aria-hidden="true" />
+                  <span>Công việc đã được đánh dấu bỏ dở</span>
+                </h3>
+                <StatusBadge status={JobStatus.ABANDONED} />
+              </div>
+              {activeJob.abandonedReason ? (
+                <p className={styles.completedMeta}>
+                  Lý do: <strong>{activeJob.abandonedReason}</strong>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {isLoading ? (
+            <Box padding="md">
+              <Skeleton active paragraph={{ rows: 4 }} />
+            </Box>
+          ) : (
+            <>
+              {step === 1 && (
+                <section className={styles.sectionCard}>
+                  <h3 className={styles.sectionTitle}>Thông tin điểm lấy &amp; giao</h3>
+
+                  <div className={styles.addressBlock}>
+                    <div className={styles.addressRow}>
+                      <MapPin size={18} className={styles.addressIcon} aria-hidden="true" />
+                      <div>
+                        <span className={styles.addressLabel}>Điểm lấy đồ</span>
+                        <span className={styles.addressValue}>
+                          {activeJob.booking?.pickupAddress || 'Chưa cập nhật điểm lấy'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className={styles.addressRow}>
+                      <MapPin size={18} className={styles.addressIcon} aria-hidden="true" />
+                      <div>
+                        <span className={styles.addressLabel}>Điểm giao đồ</span>
+                        <span className={styles.addressValue}>
+                          {activeJob.booking?.dropoffAddress || 'Chưa cập nhật điểm giao'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={styles.checkinCallRow}>
+                    <Button
+                      variant="secondary"
+                      touchSize="field"
+                      href={`tel:${customerPhone}`}
+                      icon={<Phone size={18} aria-hidden="true" />}
+                      aria-label={`Gọi khách hàng ${customerName}`}
+                    >
+                      Gọi khách: {customerPhone}
+                    </Button>
+                  </div>
+
+                  <p className={styles.gpsHint}>
+                    <Navigation size={15} aria-hidden="true" />
+                    <span>
+                      Thời điểm check-in và tọa độ hiện trường được ghi nhận cục bộ ngay cả khi ngoại tuyến.
+                    </span>
+                  </p>
+                </section>
+              )}
+
+              {step === 2 && (
                 <Stack gap="md">
-                  <Text as="h4" weight="semibold">Điểm lấy đồ: {activeJob.booking?.pickupAddress || 'Chưa cập nhật'}</Text>
-                  <Text variant="body-sm">
-                    Điểm giao đồ: {activeJob.booking?.dropoffAddress || 'Chưa cập nhật'}
-                  </Text>
-                  <Button
-                    variant="primary"
-                    onClick={handleCheckIn}
-                    disabled={isReadOnly}
-                    icon={<MapPin size={18} aria-hidden="true" />}
-                    style={{ minHeight: 48 }}
-                  >
-                    Xác nhận Check-in điểm lấy đồ
-                  </Button>
+                  {!isTerminal && <InventoryQuickAddForm onAdd={handleAddItem} />}
+
+                  {items.length === 0 ? (
+                    <EmptyState
+                      title="Chưa có món đồ nào trong danh mục"
+                      description="Hãy nhập tên và số lượng đồ đạc ở biểu mẫu phía trên để bắt đầu kiểm kê."
+                    />
+                  ) : (
+                    items.map((item) => {
+                      const pair = inspectionLookup.get(item.id);
+                      const itemEvidences = evidences.filter((e) => e.itemId === item.id);
+                      return (
+                        <InspectionCard
+                          key={item.id}
+                          item={item}
+                          mode={InspectionCheckpoint.PICKUP}
+                          pickupInspection={pair?.pickup}
+                          deliveryInspection={pair?.delivery}
+                          evidences={itemEvidences}
+                          evidenceUrls={evidenceUrls}
+                          onSelectCondition={handleSelectCondition}
+                          onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
+                          onRequestDelete={(it) => setDeletingItem(it)}
+                          disabled={isTerminal}
+                        />
+                      );
+                    })
+                  )}
+
+                  {!isTerminal && (
+                    <Button
+                      htmlType="button"
+                      variant="secondary"
+                      touchSize="field"
+                      onClick={() => handleCapturePhoto(null, EvidenceType.OTHER)}
+                      icon={<Camera size={18} aria-hidden="true" />}
+                    >
+                      Chụp ảnh tổng quan hiện trường
+                    </Button>
+                  )}
                 </Stack>
-              </Box>
-            )}
+              )}
 
-            {step === 2 && (
-              <Stack gap="md">
-                {!isReadOnly && <InventoryQuickAddForm onAdd={handleAddItem} />}
+              {step === 3 && (
+                <Stack gap="md">
+                  {items.length === 0 ? (
+                    <EmptyState
+                      title="Chưa có đồ đạc để đối chiếu"
+                      description="Bạn có thể quay lại bước kiểm kê hoặc tiếp tục sang bước ký nhận hoàn tất."
+                    />
+                  ) : (
+                    items.map((item) => {
+                      const pair = inspectionLookup.get(item.id);
+                      const itemEvidences = evidences.filter((e) => e.itemId === item.id);
+                      return (
+                        <InspectionCard
+                          key={item.id}
+                          item={item}
+                          mode={InspectionCheckpoint.DELIVERY}
+                          pickupInspection={pair?.pickup}
+                          deliveryInspection={pair?.delivery}
+                          evidences={itemEvidences}
+                          evidenceUrls={evidenceUrls}
+                          onSelectCondition={handleSelectCondition}
+                          onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
+                          disabled={isTerminal}
+                        />
+                      );
+                    })
+                  )}
+                </Stack>
+              )}
 
-                {items.length === 0 ? (
-                  <EmptyState
-                    title="Chưa có món đồ nào trong danh mục"
-                    description="Hãy nhập tên và số lượng đồ đạc ở biểu mẫu phía trên để bắt đầu kiểm kê."
-                  />
-                ) : (
-                  items.map((item) => {
-                    const pair = inspectionLookup.get(item.id);
-                    const itemEvidences = evidences.filter((e) => e.itemId === item.id);
-                    return (
-                      <InspectionCard
-                        key={item.id}
-                        item={item}
-                        mode={InspectionCheckpoint.PICKUP}
-                        pickupInspection={pair?.pickup}
-                        deliveryInspection={pair?.delivery}
-                        evidences={itemEvidences}
-                        evidenceUrls={evidenceUrls}
-                        onSelectCondition={handleSelectCondition}
-                        onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
-                        onRequestDelete={(it) => setDeletingItem(it)}
-                        disabled={isReadOnly}
-                      />
-                    );
-                  })
-                )}
-
-                <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                  <Button
-                    htmlType="button"
-                    variant="default"
-                    onClick={() => handleCapturePhoto(null, EvidenceType.OTHER)}
-                    disabled={isReadOnly}
-                    icon={<Camera size={18} aria-hidden="true" />}
-                    style={{ minHeight: 48, flex: '1 1 160px' }}
-                  >
-                    Chụp ảnh tổng quan
-                  </Button>
-                  <Button
-                    htmlType="button"
-                    variant="primary"
-                    onClick={handleProceedToDelivery}
-                    disabled={isReadOnly}
-                    icon={<ArrowRight size={18} aria-hidden="true" />}
-                    style={{ minHeight: 48, flex: '1 1 200px' }}
-                  >
-                    Chuyển sang đối chiếu bàn giao
-                  </Button>
-                </div>
-              </Stack>
-            )}
-
-            {step === 3 && (
-              <Stack gap="md">
-                {items.length === 0 ? (
-                  <EmptyState
-                    title="Chưa có đồ đạc để đối chiếu"
-                    description="Bạn có thể quay lại bước kiểm kê hoặc tiếp tục sang bước ký nhận hoàn tất."
-                  />
-                ) : (
-                  items.map((item) => {
-                    const pair = inspectionLookup.get(item.id);
-                    const itemEvidences = evidences.filter((e) => e.itemId === item.id);
-                    return (
-                      <InspectionCard
-                        key={item.id}
-                        item={item}
-                        mode={InspectionCheckpoint.DELIVERY}
-                        pickupInspection={pair?.pickup}
-                        deliveryInspection={pair?.delivery}
-                        evidences={itemEvidences}
-                        evidenceUrls={evidenceUrls}
-                        onSelectCondition={handleSelectCondition}
-                        onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
-                        disabled={isReadOnly}
-                      />
-                    );
-                  })
-                )}
-
-                <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                  <Button
-                    htmlType="button"
-                    variant="default"
-                    onClick={() => setStep(2)}
-                    style={{ minHeight: 48 }}
-                  >
-                    Quay lại kiểm kê Pickup
-                  </Button>
-                  <Button
-                    htmlType="button"
-                    variant="primary"
-                    onClick={() => setStep(4)}
-                    icon={<ArrowRight size={18} aria-hidden="true" />}
-                    style={{ minHeight: 48, flex: 1 }}
-                  >
-                    Tiếp tục ký nhận bàn giao
-                  </Button>
-                </div>
-              </Stack>
-            )}
-
-            {step === 4 && (
-              <Stack gap="md">
-                <Button
-                  htmlType="button"
-                  variant="default"
-                  onClick={() => setStep(3)}
-                  style={{ minHeight: 44, alignSelf: 'flex-start' }}
-                >
-                  Quay lại đối chiếu Delivery
-                </Button>
+              {step === 4 && !isTerminal && (
                 <HandoverSummaryStep
                   items={items}
                   inspections={inspections}
@@ -509,28 +647,36 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                   }
                   defaultSignerName={activeJob.booking?.customer?.displayName || ''}
                   onComplete={handleCompleteJob}
-                  disabled={isReadOnly}
+                  disabled={isTerminal}
                 />
-              </Stack>
-            )}
+              )}
 
-            {step === 5 && (
-              <Box padding="lg">
-                <Stack gap="md" align="center">
-                  <CheckCircle2 size={48} color="var(--color-success)" aria-hidden="true" />
-                  <Text as="h3" weight="semibold">Hoàn tất bàn giao thành công</Text>
-                  <Text variant="body-sm">
-                    Biên bản bàn giao và chữ ký điện tử đã được lưu cục bộ ({localSyncStatus}).
-                  </Text>
-                  <Button variant="primary" onClick={onBack} style={{ minHeight: 48 }}>
-                    Về danh sách công việc
+              {!isTerminal ? (
+                <section
+                  className={styles.incidentCard}
+                  aria-label="Xử lý sự cố ngoài hiện trường"
+                >
+                  <div className={styles.incidentTextGroup}>
+                    <span className={styles.incidentTitle}>Không thể tiếp tục công việc?</span>
+                    <span className={styles.incidentDescription}>
+                      Chỉ sử dụng khi khách hủy tại chỗ hoặc phát sinh sự cố bất khả kháng.
+                    </span>
+                  </div>
+
+                  <Button
+                    variant="danger"
+                    touchSize="field"
+                    icon={<ShieldAlert size={18} aria-hidden="true" />}
+                    onClick={() => setIsAbandonDialogOpen(true)}
+                  >
+                    Bỏ dở công việc
                   </Button>
-                </Stack>
-              </Box>
-            )}
-          </>
-        )}
-      </Stack>
+                </section>
+              ) : null}
+            </>
+          )}
+        </Stack>
+      </FieldShell>
 
       <DeleteItemModal
         open={Boolean(deletingItem)}
@@ -555,6 +701,21 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
         onSave={handleSaveCapturedPhoto}
         onCancel={() => setCapturePreview(null)}
       />
-    </FieldShell>
+
+      <ConfirmDialog
+        open={isAbandonDialogOpen}
+        severity="danger"
+        title="Xác nhận bỏ dở công việc"
+        description="Thao tác này sẽ đánh dấu công việc là Đã hủy và đồng bộ về điều phối viên. Vui lòng ghi rõ lý do hiện trường."
+        requireReason
+        minReasonLength={5}
+        reasonLabel="Lý do bỏ dở công việc"
+        reasonPlaceholder="VD: Khách vắng mặt quá 30 phút và không liên lạc được..."
+        confirmText="Xác nhận bỏ dở"
+        cancelText="Quay lại"
+        onConfirm={handleConfirmAbandon}
+        onCancel={() => setIsAbandonDialogOpen(false)}
+      />
+    </div>
   );
 };

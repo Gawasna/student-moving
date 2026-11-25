@@ -1,0 +1,26 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-info-bg);
+  border: 1px solid var(--ds-color-info-border);
+  color: var(--ds-color-info);
+  font-size: var(--ds-font-size-caption);
+  line-height: var(--ds-line-height-caption);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.label {
+  color: var(--ds-color-text);
+}
+
+.time {
+  color: var(--ds-color-text-muted);
+  font-family: var(--ds-font-mono);
+}

@@ -1,9 +1,5 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-  Stack,
-} from '@/design-system';
+import { Heading, Text, Stack } from '@/design-system';
 import styles from '../HomePage.module.css';
 
 export const CustomerSituation: React.FC = () => {
@@ -26,9 +22,9 @@ export const CustomerSituation: React.FC = () => {
     <section aria-labelledby="situation-heading">
       <Stack gap="xs">
         <Heading level={2} id="situation-heading">
-          Bối Cảnh & Thách Thức Khi Chuyển Trọ
+          Bối Cảnh &amp; Thách Thức Khi Chuyển Trọ
         </Heading>
-        <Text variant="secondary" style={{ maxWidth: 640 }}>
+        <Text variant="secondary" className={styles.sectionLeadText}>
           Chuyển trọ thường không chỉ là đưa đồ từ nơi này sang nơi khác. Bạn còn phải kiểm kê, sắp xếp, vận chuyển và đối chiếu khi đến nơi mới.
         </Text>
       </Stack>
@@ -37,12 +33,12 @@ export const CustomerSituation: React.FC = () => {
         {situations.map((item, idx) => (
           <div key={idx} className={styles.situationCard}>
             <div className={styles.situationHeader}>
-              <span className={styles.situationDot} />
-              <Text weight="semibold" style={{ fontSize: 'var(--font-size-body)', color: 'var(--color-text)' }}>
+              <span className={styles.situationDot} aria-hidden="true" />
+              <Text weight="semibold" className={styles.cardTitle}>
                 {item.title}
               </Text>
             </div>
-            <Text variant="secondary" style={{ fontSize: 'var(--font-size-body-sm)', paddingLeft: 16 }}>
+            <Text variant="secondary" className={styles.situationDesc}>
               {item.description}
             </Text>
           </div>

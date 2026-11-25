@@ -1,12 +1,14 @@
 import React from 'react';
-import { Alert } from 'antd';
+import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '../components/Button';
+import styles from './ErrorState.module.css';
 
 export interface ErrorStateProps {
   title?: string;
   message: string;
   isDataSafe?: boolean;
   onRetry?: () => void;
+  className?: string;
 }
 
 export const ErrorState: React.FC<ErrorStateProps> = ({
@@ -14,31 +16,34 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
   message,
   isDataSafe = true,
   onRetry,
+  className = '',
 }) => {
   return (
-    <div style={{ margin: 'var(--space-4) 0' }}>
-      <Alert
-        message={title}
-        description={
-          <div>
-            <p style={{ margin: 'var(--space-1) 0' }}>{message}</p>
-            {isDataSafe && (
-              <p style={{ fontSize: 'var(--font-size-caption)', color: 'var(--color-text-secondary)', margin: 'var(--space-1) 0' }}>
-                Dữ liệu trên thiết bị của bạn vẫn được lưu an toàn.
-              </p>
-            )}
-            {onRetry && (
-              <div style={{ marginTop: 'var(--space-2)' }}>
-                <Button size="small" variant="default" onClick={onRetry}>
-                  Thử lại
-                </Button>
-              </div>
-            )}
+    <div role="alert" className={`${styles.container} ${className}`.trim()}>
+      <div className={styles.iconBox} aria-hidden="true">
+        <AlertCircle size={20} />
+      </div>
+      <div className={styles.content}>
+        <h3 className={styles.title}>{title}</h3>
+        <p className={styles.message}>{message}</p>
+        {isDataSafe ? (
+          <p className={styles.safeNote}>
+            Dữ liệu trên thiết bị của bạn vẫn được lưu an toàn.
+          </p>
+        ) : null}
+        {onRetry ? (
+          <div className={styles.actions}>
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={onRetry}
+              icon={<RefreshCw size={14} aria-hidden="true" />}
+            >
+              Thử lại
+            </Button>
           </div>
-        }
-        type="error"
-        showIcon
-      />
+        ) : null}
+      </div>
     </div>
   );
 };

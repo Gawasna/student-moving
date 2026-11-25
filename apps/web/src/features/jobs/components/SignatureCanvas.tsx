@@ -76,7 +76,8 @@ export const SignatureCanvas = React.forwardRef<SignatureCanvasHandle, Signature
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.lineWidth = 2.5;
-        ctx.strokeStyle = '#0f172a';
+        const computedText = window.getComputedStyle(canvas).color;
+        ctx.strokeStyle = computedText || 'rgb(15, 23, 42)';
       }
     }, []);
 

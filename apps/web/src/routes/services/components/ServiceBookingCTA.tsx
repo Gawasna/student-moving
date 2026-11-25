@@ -1,10 +1,6 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-  Button,
-  Stack,
-} from '@/design-system';
+import { ArrowRight } from 'lucide-react';
+import { Heading, Text, Button, Stack } from '@/design-system';
 import styles from '../ServicePage.module.css';
 
 export interface ServiceBookingCTAProps {
@@ -20,27 +16,30 @@ export const ServiceBookingCTA: React.FC<ServiceBookingCTAProps> = ({
     <section aria-labelledby="service-cta-heading">
       <div className={styles.ctaPanel}>
         <Stack gap="md" align="center">
-          <Heading level={2} id="service-cta-heading" style={{ margin: 0 }}>
+          <Heading level={2} id="service-cta-heading" className={styles.sectionHeading}>
             Sẵn Sàng Chuyển Trọ?
           </Heading>
-          <Text variant="secondary" style={{ maxWidth: 540, fontSize: 'var(--font-size-body)', lineHeight: 1.5 }}>
+          <Text variant="secondary" className={styles.ctaDescription}>
             Gửi thông tin để bắt đầu yêu cầu dịch vụ. Nhân viên sẽ liên hệ xác nhận chi tiết lộ trình và chuẩn bị phương tiện phù hợp nhất.
           </Text>
           <div className={styles.ctaActions}>
             <Button
-              variant="primary"
+              variant="accent"
+              size="large"
               onClick={onNavigateBooking}
-              style={{ minWidth: 160, height: 42, fontWeight: 600 }}
+              className={styles.primaryCtaButton}
             >
               Đặt Dịch Vụ
             </Button>
             {onNavigatePricing && (
               <Button
-                variant="default"
+                variant="secondary"
+                size="large"
                 onClick={onNavigatePricing}
-                style={{ height: 42 }}
+                className={styles.secondaryCtaButton}
               >
-                Xem Bảng Giá Tham Khảo →
+                <span>Xem Bảng Giá Tham Khảo</span>
+                <ArrowRight size={16} aria-hidden="true" />
               </Button>
             )}
           </div>

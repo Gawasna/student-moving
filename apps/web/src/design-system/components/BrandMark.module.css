@@ -1,0 +1,16 @@
+.brandMark {
+  display: block;
+  flex-shrink: 0;
+}
+
+.badgeBg {
+  fill: var(--ds-color-primary);
+}
+
+.boxOutline {
+  stroke: var(--ds-color-text-inverse);
+}
+
+.accentTape {
+  stroke: var(--ds-color-accent-decorative);
+}

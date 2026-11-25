@@ -1,9 +1,5 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-  Stack,
-} from '@/design-system';
+import { Heading, Text, Stack } from '@/design-system';
 import styles from '../HomePage.module.css';
 
 export const WorkingShotSection: React.FC = () => {
@@ -13,17 +9,17 @@ export const WorkingShotSection: React.FC = () => {
         <Heading level={2} id="workingshot-heading">
           Hình Ảnh Hoạt Động Thực Địa
         </Heading>
-        <Text variant="secondary" style={{ maxWidth: 640 }}>
+        <Text variant="secondary" className={styles.sectionLeadText}>
           Nhân viên kiểm kê danh mục và ghi nhận tình trạng đồ đạc trực tiếp tại phòng trọ trước khi vận chuyển.
         </Text>
       </Stack>
 
       <div className={styles.workingShotContainer}>
         <div className={styles.workingShotHeader}>
-          <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+          <span className={styles.workingShotHeaderTitle}>
             HỒ SƠ HIỆN TRƯỜNG • ĐỐI CHIẾU TRỰC TIẾP
           </span>
-          <span style={{ color: 'var(--color-primary)', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+          <span className={styles.workingShotHeaderBadge}>
             THỰC HIỆN TẠI CHỖ
           </span>
         </div>
@@ -31,36 +27,28 @@ export const WorkingShotSection: React.FC = () => {
         <div className={styles.workingShotContent}>
           {/* Visual Operational Scene Representation */}
           <div className={styles.workingShotSceneBox}>
-            <div style={{ fontSize: 'var(--font-size-caption)', fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
-              Quy Trình Kiểm Tra & Lưu Giữ Minh Chứng
+            <div className={styles.workingShotSceneTitle}>
+              Quy Trình Kiểm Tra &amp; Lưu Giữ Minh Chứng
             </div>
 
             <div className={styles.workingShotSceneItem}>
-              <span style={{ color: 'var(--color-text)' }}>1. Lập danh mục kiện đồ</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-caption)', color: 'var(--color-primary)', fontWeight: 600 }}>
-                12 Kiện Đã Đếm
-              </span>
+              <span className={styles.workingShotItemLabel}>1. Lập danh mục kiện đồ</span>
+              <span className={styles.workingShotMetricPrimary}>12 Kiện Đã Đếm</span>
             </div>
 
             <div className={styles.workingShotSceneItem}>
-              <span style={{ color: 'var(--color-text)' }}>2. Chụp ảnh vết xước có sẵn</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-caption)', color: 'var(--color-primary)', fontWeight: 600 }}>
-                02 Ảnh Đã Lưu
-              </span>
+              <span className={styles.workingShotItemLabel}>2. Chụp ảnh vết xước có sẵn</span>
+              <span className={styles.workingShotMetricPrimary}>02 Ảnh Đã Lưu</span>
             </div>
 
             <div className={styles.workingShotSceneItem}>
-              <span style={{ color: 'var(--color-text)' }}>3. Bốc xếp & di chuyển an toàn</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-caption)', color: 'var(--color-text-muted)' }}>
-                Xe Chuyên Dụng
-              </span>
+              <span className={styles.workingShotItemLabel}>3. Bốc xếp &amp; di chuyển an toàn</span>
+              <span className={styles.workingShotMetricMuted}>Xe Chuyên Dụng</span>
             </div>
 
             <div className={styles.workingShotSceneItem}>
-              <span style={{ color: 'var(--color-text)' }}>4. Bàn giao tận tay phòng mới</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-caption)', color: 'var(--color-success)', fontWeight: 600 }}>
-                Ký Nhận Số
-              </span>
+              <span className={styles.workingShotItemLabel}>4. Bàn giao tận tay phòng mới</span>
+              <span className={styles.workingShotMetricSuccess}>Ký Nhận Số</span>
             </div>
           </div>
 
@@ -68,7 +56,7 @@ export const WorkingShotSection: React.FC = () => {
           <div>
             <Stack gap="sm">
               <div className={styles.workingShotCaption}>
-                Một công việc được ghi nhận danh mục và chụp ảnh đối chiếu trực tiếp cùng sinh viên trước khi đồ được đưa lên xe. 
+                Một công việc được ghi nhận danh mục và chụp ảnh đối chiếu trực tiếp cùng sinh viên trước khi đồ được đưa lên xe.
                 Mọi dữ liệu kiểm kê được lưu trữ trên ứng dụng của nhân viên theo cơ chế ngoại tuyến (Offline-First) và tự động đồng bộ khi có kết nối mạng.
               </div>
 

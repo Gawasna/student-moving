@@ -1,20 +1,20 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-  Stack,
-} from '@/design-system';
+import { Heading, Text, Stack } from '@/design-system';
 import { referencePrices } from '../data/pricing.mock';
 import styles from '../PricingPage.module.css';
 
 export const PricingTable: React.FC = () => {
   return (
-    <section id="reference-pricing" aria-labelledby="reference-pricing-heading" style={{ scrollMarginTop: 80 }}>
+    <section
+      id="reference-pricing"
+      aria-labelledby="reference-pricing-heading"
+      className={styles.sectionScrollTarget}
+    >
       <Stack gap="xs">
-        <Heading level={2} id="reference-pricing-heading" style={{ margin: 0 }}>
+        <Heading level={2} id="reference-pricing-heading" className={styles.sectionHeading}>
           Bảng Giá Tham Khảo Theo Quy Mô
         </Heading>
-        <Text variant="secondary" style={{ maxWidth: 640 }}>
+        <Text variant="secondary" className={styles.sectionLeadText}>
           Khung giá minh họa giúp sinh viên dự toán ngân sách trước khi gửi yêu cầu tiếp nhận.
         </Text>
       </Stack>
@@ -23,9 +23,9 @@ export const PricingTable: React.FC = () => {
         <table className={styles.pricingTable} aria-label="Bảng giá tham khảo dịch vụ chuyển trọ">
           <thead className={styles.pricingTableHeader}>
             <tr>
-              <th scope="col" style={{ width: '28%' }}>Quy Mô Yêu Cầu</th>
-              <th scope="col" style={{ width: '44%' }}>Hồ Sơ Đồ Đạc Tiêu Biểu</th>
-              <th scope="col" style={{ width: '28%', textAlign: 'right' }}>Mức Giá Tham Khảo</th>
+              <th scope="col" className={styles.colScale}>Quy Mô Yêu Cầu</th>
+              <th scope="col" className={styles.colItems}>Hồ Sơ Đồ Đạc Tiêu Biểu</th>
+              <th scope="col" className={styles.colPrice}>Mức Giá Tham Khảo</th>
             </tr>
           </thead>
           <tbody>
@@ -41,7 +41,7 @@ export const PricingTable: React.FC = () => {
                 <td className={styles.pricingTableCell}>
                   <ul className={styles.typicalItemsList}>
                     {item.typicalItems.map((typ, idx) => (
-                      <li key={idx}>• {typ}</li>
+                      <li key={idx}>{typ}</li>
                     ))}
                   </ul>
                 </td>

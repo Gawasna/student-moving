@@ -1,27 +1,38 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Button, Tag } from 'antd';
+import { Modal } from 'antd';
 import {
-  EnvironmentOutlined,
-  UserOutlined,
-  ClockCircleOutlined,
-  CheckCircleOutlined,
-} from '@ant-design/icons';
-import { JobModel, JobStatus } from '@student-moving/shared';
-import { StatusBadge } from '@/design-system';
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  RefreshCw,
+  ShieldAlert,
+  User,
+} from 'lucide-react';
+import {
+  JobModel,
+  JobStatus,
+  SyncStatus,
+} from '@student-moving/shared';
+import { Button, StatusBadge } from '@/design-system';
 import { authService } from '@/services/auth.service';
 import { mediaStorageService } from '@/services/media-storage.service';
+import { CoordinatorJobModel, CoordinatorJobStatus } from './types';
 import styles from './CoordinatorWorkspace.module.css';
 
 export interface CoordinatorJobDetailModalProps {
-  job: JobModel | null;
+  job: (JobModel | CoordinatorJobModel) | null;
   open: boolean;
   onClose: () => void;
+  onResolveConflict?: (jobId: string, action: 'KEEP_SERVER' | 'RETRY_SYNC') => void;
 }
 
 export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps> = ({
   job,
   open,
   onClose,
+  onResolveConflict,
 }) => {
   const [evidenceUrls, setEvidenceUrls] = useState<Record<string, string>>({});
 
@@ -55,6 +66,7 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
 
   if (!job) return null;
 
+  const coordJob = job as CoordinatorJobModel;
   const pickupAddress = job.booking?.pickupAddress || 'Chưa cập nhật';
   const dropoffAddress = job.booking?.dropoffAddress || 'Chưa cập nhật';
   const customerName = job.booking?.customer?.displayName || 'Khách hàng';
@@ -63,6 +75,14 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   const staffPhone = job.assignedStaff?.phone || '';
   const items = job.items || [];
   const evidences = job.evidences || [];
+  const incidents = coordJob.incidents || [];
+
+  const hasVersionMismatch =
+    typeof coordJob.serverVersion === 'number' && coordJob.serverVersion !== job.version;
+  const hasConflict = Boolean(coordJob.hasSyncConflict || hasVersionMismatch);
+  const syncStatusBadge = hasConflict
+    ? 'CONFLICT'
+    : coordJob.localSyncStatus || SyncStatus.SYNCED;
 
   const formatSchedule = (isoString?: string | null) => {
     if (!isoString) return 'Chưa xác định';
@@ -74,18 +94,29 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
     }
   };
 
+  const renderJobStatusBadge = () => {
+    if (coordJob.status === CoordinatorJobStatus.PENDING) {
+      return <StatusBadge status={JobStatus.ASSIGNED} label="Chờ phân công" />;
+    }
+    if (coordJob.status === CoordinatorJobStatus.INCIDENT) {
+      return <StatusBadge status="CONFLICT" label="Có sự cố" />;
+    }
+    return <StatusBadge status={job.status} />;
+  };
+
   return (
     <Modal
       title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className={styles.modalHeaderRow}>
           <span>Hồ Sơ Công Việc #{job.id.slice(0, 8)}</span>
-          <StatusBadge status={job.status} />
+          {renderJobStatusBadge()}
+          <StatusBadge status={syncStatusBadge} />
         </div>
       }
       open={open}
       onCancel={onClose}
       footer={[
-        <Button key="close" type="primary" onClick={onClose}>
+        <Button key="close" variant="primary" onClick={onClose}>
           Đóng hồ sơ
         </Button>,
       ]}
@@ -98,24 +129,24 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
           <div>
             <div className={styles.modalFieldLabel}>Điểm đón đồ</div>
             <div className={styles.modalFieldValue}>
-              <EnvironmentOutlined style={{ color: '#1890ff', marginRight: 6 }} />
-              {pickupAddress}
+              <MapPin size={15} className={styles.iconPrimary} aria-hidden="true" />
+              <span>{pickupAddress}</span>
             </div>
           </div>
 
           <div>
             <div className={styles.modalFieldLabel}>Điểm giao đồ</div>
             <div className={styles.modalFieldValue}>
-              <EnvironmentOutlined style={{ color: '#52c41a', marginRight: 6 }} />
-              {dropoffAddress}
+              <MapPin size={15} className={styles.iconSuccess} aria-hidden="true" />
+              <span>{dropoffAddress}</span>
             </div>
           </div>
 
           <div>
             <div className={styles.modalFieldLabel}>Thời gian hẹn</div>
             <div className={styles.modalFieldValue}>
-              <ClockCircleOutlined style={{ marginRight: 6 }} />
-              {formatSchedule(job.scheduledAt || job.booking?.preferredTime)}
+              <Clock size={15} className={styles.iconMuted} aria-hidden="true" />
+              <span>{formatSchedule(job.scheduledAt || job.booking?.preferredTime)}</span>
             </div>
           </div>
 
@@ -135,9 +166,9 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
           <div>
             <div className={styles.modalFieldLabel}>Khách hàng sinh viên</div>
             <div className={styles.modalFieldValue}>
-              <UserOutlined style={{ marginRight: 6 }} />
-              {customerName} ·{' '}
-              <a href={`tel:${customerPhone}`} style={{ color: '#1890ff' }}>
+              <User size={15} className={styles.iconMuted} aria-hidden="true" />
+              <span>{customerName}</span>
+              <a href={`tel:${customerPhone}`} className={styles.modalLink}>
                 {customerPhone}
               </a>
             </div>
@@ -148,65 +179,145 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
             <div className={styles.modalFieldValue}>
               {job.assignedStaffId ? (
                 <>
-                  <Tag color="blue">{staffName}</Tag>
+                  <span className={styles.staffBadgePill}>{staffName}</span>
                   {staffPhone && (
-                    <a href={`tel:${staffPhone}`} style={{ fontSize: 12, color: '#1890ff' }}>
+                    <a href={`tel:${staffPhone}`} className={styles.modalLink}>
                       {staffPhone}
                     </a>
                   )}
                 </>
               ) : (
-                <Tag color="warning">Chưa phân công</Tag>
+                <span className={styles.staffUnassignedPill}>Chưa phân công</span>
               )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* 3. Kiểm kê đồ đạc */}
+      {/* 3. Trạng thái đồng bộ & Phiên bản OCC */}
+      <div className={styles.modalSection}>
+        <div className={styles.modalSectionTitle}>Đồng bộ & Kiểm soát phiên bản (OCC)</div>
+        <div className={styles.modalGrid}>
+          <div>
+            <div className={styles.modalFieldLabel}>Phiên bản bản ghi (OCC Version)</div>
+            <div className={styles.modalFieldValue}>
+              <span className={styles.versionCodePill}>v{job.version}</span>
+              {typeof coordJob.serverVersion === 'number' && (
+                <span className={styles.modalMutedText}>
+                  (Máy chủ: v{coordJob.serverVersion})
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <div className={styles.modalFieldLabel}>Trạng thái đồng bộ dữ liệu</div>
+            <div className={styles.modalFieldValue}>
+              <StatusBadge status={syncStatusBadge} />
+              <span className={styles.modalMutedText}>
+                Cập nhật: {formatSchedule(job.updatedAt)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {hasConflict && (
+          <div className={styles.conflictPanel} role="alert">
+            <div className={styles.conflictHeader}>
+              <ShieldAlert size={16} aria-hidden="true" />
+              <span>Phát hiện xung đột phiên bản (OCC Conflict)</span>
+            </div>
+            <p className={styles.conflictBody}>
+              {coordJob.syncErrorMessage ||
+                `Bản ghi cục bộ (v${job.version}) không khớp với phiên bản máy chủ${
+                  typeof coordJob.serverVersion === 'number' ? ` (v${coordJob.serverVersion})` : ''
+                }. Vui lòng đối chiếu trước khi ghi đè thay đổi điều phối.`}
+            </p>
+            {onResolveConflict && (
+              <div className={styles.conflictActions}>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  onClick={() => onResolveConflict(job.id, 'KEEP_SERVER')}
+                >
+                  Giữ bản máy chủ
+                </Button>
+                <Button
+                  variant="primary"
+                  size="small"
+                  icon={<RefreshCw size={13} aria-hidden="true" />}
+                  onClick={() => onResolveConflict(job.id, 'RETRY_SYNC')}
+                >
+                  Thử đồng bộ lại
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {job.abandonedReason && (
+          <div className={styles.abandonedPanel}>
+            <strong>Lý do hủy / bỏ dở đơn:</strong> {job.abandonedReason}
+          </div>
+        )}
+      </div>
+
+      {/* 4. Sự cố vận hành (nếu có) */}
+      {incidents.length > 0 && (
+        <div className={styles.modalSection}>
+          <div className={styles.modalSectionTitle}>
+            Sự cố vận hành liên quan ({incidents.length})
+          </div>
+          <div className={styles.modalListStack}>
+            {incidents.map((inc) => (
+              <div key={inc.id} className={styles.modalItemRow}>
+                <div>
+                  <div className={styles.modalFieldValue}>
+                    <AlertTriangle size={14} className={styles.iconMuted} aria-hidden="true" />
+                    <span>{inc.description}</span>
+                  </div>
+                  {inc.resolution && (
+                    <div className={styles.modalMutedText}>Hướng xử lý: {inc.resolution}</div>
+                  )}
+                </div>
+                <StatusBadge
+                  status={inc.status === 'RESOLVED' ? JobStatus.COMPLETED : 'CONFLICT'}
+                  label={inc.status === 'RESOLVED' ? 'Đã xử lý' : 'Đang mở'}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 5. Kiểm kê đồ đạc */}
       <div className={styles.modalSection}>
         <div className={styles.modalSectionTitle}>
           Danh mục kiểm kê hiện trường ({items.length} món)
         </div>
         {items.length === 0 ? (
-          <p style={{ color: 'var(--color-text-secondary)', fontSize: 13, margin: 0 }}>
+          <p className={styles.modalMutedText}>
             Nhân viên chưa thực hiện kiểm kê hoặc chưa có món đồ nào được ghi nhận.
           </p>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className={styles.modalListStack}>
             {items.map((it) => (
-              <div
-                key={it.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  padding: '6px 12px',
-                  background: 'var(--color-bg-subtle, #f0f2f5)',
-                  borderRadius: 4,
-                  fontSize: 13,
-                }}
-              >
+              <div key={it.id} className={styles.modalItemRow}>
                 <span>
                   <strong>{it.quantity}x</strong> {it.name}
                 </span>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>
-                  {it.inspections && it.inspections.length > 0 ? (
-                    <Tag color="success" style={{ margin: 0 }}>
-                      Đã kiểm tra
-                    </Tag>
-                  ) : (
-                    <Tag color="default" style={{ margin: 0 }}>
-                      Mới ghi nhận
-                    </Tag>
-                  )}
-                </span>
+                {it.inspections && it.inspections.length > 0 ? (
+                  <StatusBadge status={JobStatus.COMPLETED} label="Đã kiểm tra" />
+                ) : (
+                  <StatusBadge status={JobStatus.ASSIGNED} label="Mới ghi nhận" />
+                )}
               </div>
             ))}
           </div>
         )}
       </div>
 
-      {/* 4. Hồ sơ nghiệm thu & Bằng chứng ảnh */}
+      {/* 6. Hồ sơ nghiệm thu & Bằng chứng ảnh */}
       <div className={styles.modalSection}>
         <div className={styles.modalSectionTitle}>Hồ sơ nghiệm thu & Bằng chứng</div>
         <div className={styles.modalGrid}>
@@ -214,23 +325,32 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
             <div className={styles.modalFieldLabel}>Ảnh hiện trường lưu trữ</div>
             <div className={styles.modalFieldValue}>
               {evidences.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <Tag color="cyan">{evidences.length} ảnh đã đồng bộ</Tag>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ds-space-2)' }}>
+                  <span className={styles.evidenceCountPill}>
+                    <Camera size={13} aria-hidden="true" />
+                    <span>{evidences.length} ảnh đã đồng bộ</span>
+                  </span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--ds-space-2)' }}>
                     {evidences.map((ev) =>
                       evidenceUrls[ev.id] ? (
                         <img
                           key={ev.id}
                           src={evidenceUrls[ev.id]}
                           alt={`Bằng chứng ${ev.type}`}
-                          style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 4 }}
+                          style={{
+                            width: 64,
+                            height: 64,
+                            objectFit: 'cover',
+                            borderRadius: 'var(--ds-radius-sm)',
+                            border: '1px solid var(--ds-color-border)',
+                          }}
                         />
                       ) : null
                     )}
                   </div>
                 </div>
               ) : (
-                <span style={{ color: 'var(--color-text-secondary)' }}>Chưa có ảnh</span>
+                <span className={styles.modalMutedText}>Chưa có ảnh</span>
               )}
             </div>
           </div>
@@ -239,28 +359,28 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
             <div className={styles.modalFieldLabel}>Biên bản bàn giao điện tử</div>
             <div className={styles.modalFieldValue}>
               {job.status === JobStatus.COMPLETED && job.completionReceipt ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ color: '#52c41a', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <CheckCircleOutlined /> Đã ký nhận điện tử
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ds-space-1)' }}>
+                  <span className={styles.modalSuccessText}>
+                    <CheckCircle2 size={15} aria-hidden="true" />
+                    <span>Đã ký nhận điện tử</span>
                   </span>
-                  <span style={{ fontSize: 12 }}>
+                  <span className={styles.modalMutedText}>
                     Nhân viên bàn giao: <strong>{job.completionReceipt.confirmedByName}</strong>
                   </span>
                   {job.completionReceipt.signature && (
-                    <span style={{ fontSize: 12 }}>
+                    <span className={styles.modalMutedText}>
                       Người nhận ký: <strong>{job.completionReceipt.signature.signerName}</strong> (
                       {new Date(job.completionReceipt.signature.signedAt).toLocaleString('vi-VN')})
                     </span>
                   )}
                 </div>
               ) : job.status === JobStatus.COMPLETED ? (
-                <span style={{ color: '#52c41a', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <CheckCircleOutlined /> Đã ký nhận điện tử
+                <span className={styles.modalSuccessText}>
+                  <CheckCircle2 size={15} aria-hidden="true" />
+                  <span>Đã ký nhận điện tử</span>
                 </span>
               ) : (
-                <span style={{ color: 'var(--color-text-secondary)' }}>
-                  Đang trong tiến trình vận chuyển
-                </span>
+                <span className={styles.modalMutedText}>Đang trong tiến trình vận chuyển</span>
               )}
             </div>
           </div>

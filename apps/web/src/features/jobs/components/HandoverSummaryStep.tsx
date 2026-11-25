@@ -131,11 +131,11 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 'var(--space-2)',
+                  gap: 'var(--ds-space-2)',
                   padding: '8px 12px',
-                  borderRadius: 'var(--radius-sm)',
-                  backgroundColor: 'var(--color-bg-subtle, #f8fafc)',
-                  border: 'var(--border-default)',
+                  borderRadius: 'var(--ds-radius-sm)',
+                  backgroundColor: 'var(--ds-color-bg-subtle)',
+                  border: 'var(--ds-border-default)',
                   minHeight: 44,
                 }}
               >

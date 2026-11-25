@@ -2,8 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { ConfigProvider } from 'antd';
 import {
   antdTheme,
-  AppShell,
+  AuthEntryShell,
+  CoordinatorModuleTab,
+  CoordinatorShell,
+  CustomerShell,
   NavKey,
+  StaffFieldShell,
   SyncQueueDrawer,
 } from '@/design-system';
 import { HomePage } from './routes/home';
@@ -13,6 +17,7 @@ import { SignupPage } from './routes/signup';
 import { LoginPage } from './routes/login';
 import { MyBookingsPage, BookingDetailPage } from './routes/bookings';
 import { StaffEntryPage, StaffWorkspace, CoordinatorWorkspace } from './routes/staff';
+import type { DispatchOverviewMetrics } from './routes/staff/coordinator/types';
 import { CustomerBookingPage } from './features/customer/CustomerBookingPage';
 import { FieldExecutionPage } from './features/jobs/FieldExecutionPage';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
@@ -22,9 +27,10 @@ import { localDb } from './services/db';
 import { fieldExecutionService } from './services/field-execution.service';
 import { syncService } from './services/sync.service';
 import {
-  SyncQueueItem,
-  JobStatus,
   JobModel,
+  JobStatus,
+  SyncQueueItem,
+  SyncStatus,
   getPendingSyncItems,
 } from '@student-moving/shared';
 
@@ -49,7 +55,11 @@ const initialDemoJobs: JobModel[] = [
       dropoffAddress: '123 Vo Van Ngan, Linh Chieu, Thu Duc',
       estimatedVolume: 4.5,
       preferredTime: new Date().toISOString(),
-      status: 'CONVERTED' as unknown as any,
+      status: 'CONVERTED' as unknown as JobModel['booking'] extends infer B
+        ? B extends { status: infer S }
+          ? S
+          : never
+        : never,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       customer: {
@@ -109,7 +119,11 @@ const initialDemoJobs: JobModel[] = [
       dropoffAddress: '45/2 Duong so 8, Tang Nhon Phu B, Q9',
       estimatedVolume: 3.0,
       preferredTime: new Date(Date.now() + 86400000).toISOString(),
-      status: 'CONVERTED' as unknown as any,
+      status: 'CONVERTED' as unknown as JobModel['booking'] extends infer B
+        ? B extends { status: infer S }
+          ? S
+          : never
+        : never,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       customer: {
@@ -131,12 +145,14 @@ export const App: React.FC = () => {
     authService.getSession()
   );
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
     const match = window.location.pathname.match(/^\/bookings\/([^/]+)$/);
     return match ? decodeURIComponent(match[1]) : null;
   });
 
   // Initialize navigation and query params from browser URL
   const [activeNav, setActiveNav] = useState<NavKey>(() => {
+    if (typeof window === 'undefined') return 'home';
     const path = window.location.pathname;
     if (path === '/signup') return 'signup';
     if (path === '/login') return 'login';
@@ -150,6 +166,7 @@ export const App: React.FC = () => {
   });
 
   const [redirectUrl, setRedirectUrl] = useState<string>(() => {
+    if (typeof window === 'undefined') return '/booking';
     const path = window.location.pathname;
     const params = new URLSearchParams(window.location.search);
     if ((path === '/bookings' || /^\/bookings\/[^/]+$/.test(path)) && !authService.getSession()) {
@@ -160,6 +177,7 @@ export const App: React.FC = () => {
 
   const [staffSession, setStaffSession] = useState<StaffSession | null>(() => authService.getStaffSession());
   const [roleParam, setRoleParam] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
     return params.get('role');
   });
@@ -169,6 +187,20 @@ export const App: React.FC = () => {
   const [isLoadingJobs, setIsLoadingJobs] = useState(false);
   const [isSyncDrawerOpen, setIsSyncDrawerOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [coordinatorTab, setCoordinatorTab] = useState<CoordinatorModuleTab>('dispatch');
+  const [coordinatorMetrics, setCoordinatorMetrics] = useState<DispatchOverviewMetrics>({
+    totalJobs: 0,
+    pendingAssignment: 0,
+    assignedCount: 0,
+    inProgressCount: 0,
+    incidentCount: 0,
+    completedToday: 0,
+    totalStaff: 0,
+    availableStaffCount: 0,
+    onDutyStaffCount: 0,
+    offDutyStaffCount: 0,
+    activeStaffCount: 0,
+  });
 
   const { data: jobs } = useDexieLiveQuery<JobModel[]>(
     async () => {
@@ -248,7 +280,7 @@ export const App: React.FC = () => {
       setRedirectUrl(intendedTarget);
       setActiveNav('login');
       const loginPath = `/login?redirect=${encodeURIComponent(intendedTarget)}`;
-      if (window.location.pathname + window.location.search !== loginPath) {
+      if (typeof window !== 'undefined' && window.location.pathname + window.location.search !== loginPath) {
         window.history.pushState(null, '', loginPath);
       }
       return;
@@ -267,12 +299,13 @@ export const App: React.FC = () => {
         ? '/booking'
         : `/${nav}`);
 
-    if (window.location.pathname + window.location.search !== targetPath) {
+    if (typeof window !== 'undefined' && window.location.pathname + window.location.search !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
   };
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
     const handlePopState = () => {
       const path = window.location.pathname;
       const params = new URLSearchParams(window.location.search);
@@ -345,8 +378,22 @@ export const App: React.FC = () => {
   const handleUnauthorizedBooking = () => {
     authService.clearSession();
     setCustomerSession(null);
-    const currentPath = window.location.pathname;
+    const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/bookings';
     navigateTo('login', `/login?redirect=${encodeURIComponent(currentPath || '/bookings')}`);
+  };
+
+  const handleLogoutStaff = () => {
+    authService.clearStaffSession();
+    setStaffSession(null);
+    setRoleParam(null);
+    setSelectedJobId(null);
+    navigateTo('staff', '/staff');
+  };
+
+  const handleChangeStaffRole = () => {
+    setRoleParam(null);
+    setSelectedJobId(null);
+    navigateTo('staff', '/staff');
   };
 
   const handleTriggerSync = async () => {
@@ -370,6 +417,7 @@ export const App: React.FC = () => {
   }, [isOnline, staffSession?.token]);
 
   const handleNavigateSection = (sectionId: string) => {
+    if (typeof document === 'undefined') return;
     if (activeNav !== 'home') {
       navigateTo('home', '/');
       setTimeout(() => {
@@ -383,14 +431,174 @@ export const App: React.FC = () => {
   };
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId);
+  const hasSyncError = syncQueue.some((item) => item.status === SyncStatus.FAILED);
+  const hasSyncConflict = syncQueue.some(
+    (item) =>
+      item.status === SyncStatus.CONFLICT ||
+      (item.errorMessage || '').toLowerCase().includes('conflict')
+  );
 
-  return (
-    <ConfigProvider theme={antdTheme}>
-      <AppShell
+  const isAuthRoute =
+    activeNav === 'login' ||
+    activeNav === 'signup' ||
+    (activeNav === 'staff' && !staffSession);
+
+  const isCoordinatorRoute =
+    activeNav === 'staff' &&
+    Boolean(staffSession) &&
+    !selectedJob &&
+    (roleParam === 'coordinator' ||
+      (staffSession?.staff.role === 'COORDINATOR' && roleParam !== 'staff'));
+
+  const isStaffFieldRoute =
+    activeNav === 'staff' &&
+    Boolean(staffSession) &&
+    !isCoordinatorRoute &&
+    (Boolean(selectedJob) ||
+      staffSession?.staff.role === 'STAFF' ||
+      roleParam === 'staff');
+
+  const syncDrawer = (
+    <SyncQueueDrawer
+      open={isSyncDrawerOpen}
+      onClose={() => setIsSyncDrawerOpen(false)}
+      queue={syncQueue}
+      onRetrySync={handleTriggerSync}
+      isSyncing={isSyncing}
+      isOffline={!isOnline}
+    />
+  );
+
+  const renderContent = () => {
+    if (isAuthRoute) {
+      return (
+        <AuthEntryShell
+          isOffline={!isOnline}
+          onBackHome={() => navigateTo('home', '/')}
+          maxWidth={activeNav === 'staff' ? 680 : 480}
+        >
+          {activeNav === 'signup' && (
+            <SignupPage
+              redirect={redirectUrl}
+              isOffline={!isOnline}
+              onSuccess={handleAuthSuccess}
+              onNavigateLogin={(phone) => {
+                if (phone) setPrefilledPhone(phone);
+                navigateTo('login', `/login?redirect=${encodeURIComponent(redirectUrl)}`);
+              }}
+              onNavigateStaff={() => navigateTo('staff', '/staff')}
+            />
+          )}
+
+          {activeNav === 'login' && (
+            <LoginPage
+              redirect={redirectUrl}
+              prefilledPhone={prefilledPhone}
+              isOffline={!isOnline}
+              onSuccess={handleAuthSuccess}
+              onNavigateSignup={() => {
+                navigateTo('signup', `/signup?redirect=${encodeURIComponent(redirectUrl)}`);
+              }}
+              onNavigateStaff={() => navigateTo('staff', '/staff')}
+            />
+          )}
+
+          {activeNav === 'staff' && !staffSession && (
+            <StaffEntryPage
+              roleParam={roleParam}
+              isOffline={!isOnline}
+              onSelectRole={(role) => {
+                setRoleParam(role);
+                navigateTo('staff', role ? `/staff?role=${role}` : '/staff');
+              }}
+              onAuthSuccess={(session) => {
+                setStaffSession(session);
+                navigateTo('staff', '/staff');
+              }}
+              onExitToPublic={() => navigateTo('home', '/')}
+            />
+          )}
+        </AuthEntryShell>
+      );
+    }
+
+    if (isStaffFieldRoute && staffSession) {
+      return (
+        <StaffFieldShell
+          staffName={staffSession.staff.displayName}
+          roleLabel={staffSession.staff.role === 'COORDINATOR' ? 'Điều phối' : 'Nhân viên'}
+          isOnline={isOnline}
+          isSyncing={isSyncing}
+          pendingSyncCount={syncQueue.length}
+          hasSyncError={hasSyncError}
+          hasSyncConflict={hasSyncConflict}
+          onOpenSyncDrawer={() => setIsSyncDrawerOpen(true)}
+          onBack={selectedJob ? () => setSelectedJobId(null) : undefined}
+          onRefresh={selectedJob ? undefined : loadStaffJobs}
+          onChangeRole={handleChangeStaffRole}
+          onLogout={handleLogoutStaff}
+        >
+          {selectedJob ? (
+            <FieldExecutionPage
+              job={selectedJob}
+              staffDisplayName={staffSession.staff.displayName}
+              authToken={staffSession.token}
+              onBack={() => setSelectedJobId(null)}
+              onTriggerSync={handleTriggerSync}
+              isOffline={!isOnline}
+            />
+          ) : (
+            <StaffWorkspace
+              session={staffSession}
+              jobs={jobs}
+              isLoading={isLoadingJobs}
+              isOffline={!isOnline}
+              isSyncing={isSyncing}
+              pendingSyncCount={syncQueue.length}
+              onSelectJob={(id) => setSelectedJobId(id)}
+              onOpenSyncDrawer={() => setIsSyncDrawerOpen(true)}
+              onLogout={handleLogoutStaff}
+              onRefresh={loadStaffJobs}
+              onChangeRole={handleChangeStaffRole}
+              hideHeader
+            />
+          )}
+        </StaffFieldShell>
+      );
+    }
+
+    if (isCoordinatorRoute && staffSession) {
+      return (
+        <CoordinatorShell
+          coordinatorName={staffSession.staff.displayName}
+          isOnline={isOnline}
+          activeTab={coordinatorTab}
+          onTabChange={setCoordinatorTab}
+          pendingCount={coordinatorMetrics.pendingAssignment}
+          incidentCount={coordinatorMetrics.incidentCount}
+          onLogout={handleLogoutStaff}
+        >
+          <CoordinatorWorkspace
+            session={staffSession}
+            jobs={jobs}
+            isLoading={isLoadingJobs}
+            isOffline={!isOnline}
+            onLogout={handleLogoutStaff}
+            onRefresh={loadStaffJobs}
+            onChangeRole={handleChangeStaffRole}
+            activeTab={coordinatorTab}
+            onTabChange={setCoordinatorTab}
+            onMetricsChange={setCoordinatorMetrics}
+            hideHeader
+          />
+        </CoordinatorShell>
+      );
+    }
+
+    return (
+      <CustomerShell
         activeNav={activeNav}
-        onSelectNav={(nav) => {
-          navigateTo(nav);
-        }}
+        onSelectNav={(nav) => navigateTo(nav)}
         onNavigateSection={handleNavigateSection}
         isOnline={isOnline}
         isSyncing={isSyncing}
@@ -424,32 +632,6 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeNav === 'signup' && (
-          <SignupPage
-            redirect={redirectUrl}
-            isOffline={!isOnline}
-            onSuccess={handleAuthSuccess}
-            onNavigateLogin={(phone) => {
-              if (phone) setPrefilledPhone(phone);
-              navigateTo('login', `/login?redirect=${encodeURIComponent(redirectUrl)}`);
-            }}
-            onNavigateStaff={() => navigateTo('staff', '/staff')}
-          />
-        )}
-
-        {activeNav === 'login' && (
-          <LoginPage
-            redirect={redirectUrl}
-            prefilledPhone={prefilledPhone}
-            isOffline={!isOnline}
-            onSuccess={handleAuthSuccess}
-            onNavigateSignup={() => {
-              navigateTo('signup', `/signup?redirect=${encodeURIComponent(redirectUrl)}`);
-            }}
-            onNavigateStaff={() => navigateTo('staff', '/staff')}
-          />
-        )}
-
         {activeNav === 'customer' && (
           <CustomerBookingPage
             isOffline={!isOnline}
@@ -477,89 +659,14 @@ export const App: React.FC = () => {
             onUnauthorized={handleUnauthorizedBooking}
           />
         )}
+      </CustomerShell>
+    );
+  };
 
-        {/* Staff Entry Gateway (STAFF_ENTRY_PAGE_DESIGN.md) */}
-        {activeNav === 'staff' && !staffSession && (
-          <StaffEntryPage
-            roleParam={roleParam}
-            isOffline={!isOnline}
-            onSelectRole={(role) => {
-              setRoleParam(role);
-              navigateTo('staff', role ? `/staff?role=${role}` : '/staff');
-            }}
-            onAuthSuccess={(session) => {
-              setStaffSession(session);
-              navigateTo('staff', '/staff');
-            }}
-            onExitToPublic={() => navigateTo('home', '/')}
-          />
-        )}
-
-        {/* Staff Workspace (Field Staff - STAFF_ROUTE_DESIGN_CONTRACT.md) */}
-        {activeNav === 'staff' && staffSession && (staffSession.staff.role === 'STAFF' || roleParam === 'staff') && !selectedJob && (
-          <StaffWorkspace
-            session={staffSession}
-            jobs={jobs}
-            isLoading={isLoadingJobs}
-            isOffline={!isOnline}
-            isSyncing={isSyncing}
-            pendingSyncCount={syncQueue.length}
-            onSelectJob={(id) => setSelectedJobId(id)}
-            onOpenSyncDrawer={() => setIsSyncDrawerOpen(true)}
-            onLogout={() => {
-              authService.clearStaffSession();
-              setStaffSession(null);
-              setRoleParam(null);
-              navigateTo('staff', '/staff');
-            }}
-            onRefresh={loadStaffJobs}
-            onChangeRole={() => {
-              setRoleParam(null);
-              navigateTo('staff', '/staff');
-            }}
-          />
-        )}
-
-        {/* Coordinator Workspace (COORDINATOR_ROUTE_DESIGN_CONTRACT.md) */}
-        {activeNav === 'staff' && staffSession && (staffSession.staff.role === 'COORDINATOR' || roleParam === 'coordinator') && roleParam !== 'staff' && (
-          <CoordinatorWorkspace
-            session={staffSession}
-            jobs={jobs}
-            isLoading={isLoadingJobs}
-            isOffline={!isOnline}
-            onLogout={() => {
-              authService.clearStaffSession();
-              setStaffSession(null);
-              setRoleParam(null);
-              navigateTo('staff', '/staff');
-            }}
-            onRefresh={loadStaffJobs}
-            onChangeRole={() => {
-              setRoleParam(null);
-              navigateTo('staff', '/staff');
-            }}
-          />
-        )}
-
-        {activeNav === 'staff' && staffSession && selectedJob && (
-          <FieldExecutionPage
-            job={selectedJob}
-            staffDisplayName={staffSession.staff.displayName}
-            authToken={staffSession.token}
-            onBack={() => setSelectedJobId(null)}
-            onTriggerSync={handleTriggerSync}
-            isOffline={!isOnline}
-          />
-        )}
-
-        <SyncQueueDrawer
-          open={isSyncDrawerOpen}
-          onClose={() => setIsSyncDrawerOpen(false)}
-          queue={syncQueue}
-          onRetrySync={handleTriggerSync}
-          isSyncing={isSyncing}
-        />
-      </AppShell>
+  return (
+    <ConfigProvider theme={antdTheme}>
+      {renderContent()}
+      {syncDrawer}
     </ConfigProvider>
   );
 };

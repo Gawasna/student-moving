@@ -1,6 +1,14 @@
-import React, { useState } from 'react';
-import { Form, Input, Button, Alert } from 'antd';
-import { PhoneOutlined, LockOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import React, { useId, useRef, useState } from 'react';
+import { ArrowLeft, Eye, EyeOff, Lock, Phone } from 'lucide-react';
+import {
+  AccessDeniedState,
+  Button,
+  ErrorSummary,
+  ErrorSummaryItem,
+  FormField,
+  Input,
+  OfflineBanner,
+} from '@/design-system';
 import { authService, StaffSession } from '../../services/auth.service';
 import styles from './StaffEntryPage.module.css';
 
@@ -11,53 +19,93 @@ export interface StaffAuthFormProps {
   onAuthSuccess: (session: StaffSession) => void;
 }
 
-interface StaffAuthFields {
-  phone: string;
-  password?: string;
-}
-
 export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
   role,
   isOffline,
   onBackToRoleSelection,
   onAuthSuccess,
 }) => {
-  const [form] = Form.useForm<StaffAuthFields>();
+  const phoneFieldId = useId();
+  const passwordFieldId = useId();
+  const summaryRef = useRef<HTMLDivElement>(null);
+
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [roleMismatch, setRoleMismatch] = useState<boolean>(false);
+  const [phoneError, setPhoneError] = useState<string | undefined>(undefined);
+  const [summaryErrors, setSummaryErrors] = useState<ErrorSummaryItem[]>([]);
+  const [roleMismatchMessage, setRoleMismatchMessage] = useState<string | null>(null);
 
   const roleTitle = role === 'coordinator' ? 'Điều phối vận hành' : 'Nhân viên hiện trường';
   const ctaText = role === 'coordinator' ? 'Đăng nhập Điều phối' : 'Đăng nhập Nhân viên';
   const defaultPlaceholderPhone = role === 'coordinator' ? 'Ví dụ: 0988000999' : 'Ví dụ: 0988000111';
 
-  const handleSubmit = async (values: StaffAuthFields) => {
-    if (isOffline) {
-      setAuthError('Bạn đang ngoại tuyến. Không thể đăng nhập tài khoản nội bộ lúc này.');
+  const focusSummary = () => {
+    if (typeof window === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      summaryRef.current?.focus();
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRoleMismatchMessage(null);
+
+    const trimmedPhone = phone.trim();
+    if (!trimmedPhone) {
+      const msg = 'Vui lòng nhập số điện thoại.';
+      setPhoneError(msg);
+      setSummaryErrors([{ field: 'Số điện thoại nhân sự', fieldId: phoneFieldId, message: msg }]);
+      focusSummary();
       return;
     }
 
-    setAuthError(null);
-    setRoleMismatch(false);
+    if (isOffline) {
+      setSummaryErrors([
+        {
+          message: 'Bạn đang ngoại tuyến. Không thể đăng nhập tài khoản nội bộ lúc này.',
+        },
+      ]);
+      focusSummary();
+      return;
+    }
+
+    setPhoneError(undefined);
+    setSummaryErrors([]);
     setIsSubmitting(true);
 
     try {
       const result = await authService.staffLogin({
-        phone: values.phone.trim(),
-        password: values.password,
+        phone: trimmedPhone,
+        password: password || undefined,
         intendedRole: role,
       });
 
       if (result.success && result.data) {
         onAuthSuccess(result.data);
       } else if (result.roleMismatch) {
-        setRoleMismatch(true);
-        setAuthError(result.error?.message || `Tài khoản hiện tại không có quyền truy cập với vai trò ${roleTitle}.`);
+        setRoleMismatchMessage(
+          result.error?.message ||
+            `Tài khoản hiện tại không có quyền truy cập với vai trò ${roleTitle}.`
+        );
       } else {
-        setAuthError(result.error?.message || 'Đăng nhập không thành công. Vui lòng kiểm tra thông tin và thử lại.');
+        setSummaryErrors([
+          {
+            message:
+              result.error?.message ||
+              'Đăng nhập không thành công. Vui lòng kiểm tra thông tin và thử lại.',
+          },
+        ]);
+        focusSummary();
       }
     } catch {
-      setAuthError('Không thể kết nối máy chủ để đăng nhập. Kiểm tra kết nối mạng rồi thử lại.');
+      setSummaryErrors([
+        {
+          message: 'Không thể kết nối máy chủ để đăng nhập. Kiểm tra kết nối mạng rồi thử lại.',
+        },
+      ]);
+      focusSummary();
     } finally {
       setIsSubmitting(false);
     }
@@ -65,20 +113,19 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
 
   return (
     <div className={styles.authFormWrapper}>
-      {/* Back to Role Selection Button (Section 17) */}
       <div className={styles.backNavRow}>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          touchSize="field"
           className={styles.backButton}
           onClick={onBackToRoleSelection}
           disabled={isSubmitting}
+          icon={<ArrowLeft size={16} aria-hidden="true" />}
         >
-          <ArrowLeftOutlined />
-          <span>Chọn vai trò khác</span>
-        </button>
+          Chọn vai trò khác
+        </Button>
       </div>
 
-      {/* Form Context Header */}
       <div className={styles.formHeader}>
         <div className={styles.badgeRow}>
           <span className={styles.badge}>Cổng nội bộ</span>
@@ -87,91 +134,94 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
         <p className={styles.formSubtitle}>{roleTitle}</p>
       </div>
 
-      {/* Offline Warning Banner (Section 20) */}
-      {isOffline && (
+      <OfflineBanner
+        isOffline={isOffline}
+        message="Bạn đang ngoại tuyến. Không thể đăng nhập tài khoản nội bộ lúc này."
+      />
+
+      {roleMismatchMessage ? (
         <div className={styles.alertBox}>
-          <Alert
-            type="error"
-            showIcon
-            message="Bạn đang ngoại tuyến. Không thể đăng nhập tài khoản nội bộ lúc này."
+          <AccessDeniedState
+            title="Không đúng phân quyền vai trò"
+            message={roleMismatchMessage}
+            onChangeRole={onBackToRoleSelection}
           />
         </div>
-      )}
+      ) : null}
 
-      {/* Role Mismatch State (Section 14) */}
-      {roleMismatch && (
+      {summaryErrors.length > 0 ? (
         <div className={styles.alertBox}>
-          <Alert
-            type="warning"
-            showIcon
-            message="Không đúng phân quyền vai trò"
-            description={authError}
-            action={
-              <Button size="small" type="primary" onClick={onBackToRoleSelection}>
-                Đổi vai trò
-              </Button>
-            }
+          <ErrorSummary
+            summaryRef={summaryRef}
+            title="Không thể đăng nhập"
+            errors={summaryErrors}
           />
         </div>
-      )}
+      ) : null}
 
-      {/* General Authentication Error (Section 19) */}
-      {!roleMismatch && authError && (
-        <div className={styles.alertBox}>
-          <Alert
-            type="error"
-            showIcon
-            message={authError}
-            closable
-            onClose={() => setAuthError(null)}
-          />
-        </div>
-      )}
-
-      <Form<StaffAuthFields>
-        form={form}
-        layout="vertical"
-        onFinish={handleSubmit}
-        requiredMark={false}
-      >
-        <Form.Item
-          label={<span className={styles.fieldLabel}>Số điện thoại nhân sự</span>}
-          name="phone"
-          rules={[{ required: true, message: 'Vui lòng nhập số điện thoại.' }]}
+      <form onSubmit={handleSubmit} className={styles.formFields} noValidate>
+        <FormField
+          id={phoneFieldId}
+          label="Số điện thoại nhân sự"
+          required
+          error={phoneError}
         >
           <Input
             size="large"
             inputMode="tel"
             placeholder={defaultPlaceholderPhone}
-            prefix={<PhoneOutlined className={styles.inputIcon} />}
+            prefix={<Phone size={16} className={styles.inputIcon} aria-hidden="true" />}
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              if (phoneError && e.target.value.trim()) {
+                setPhoneError(undefined);
+              }
+            }}
             disabled={isSubmitting || isOffline}
             autoComplete="tel"
           />
-        </Form.Item>
+        </FormField>
 
-        <Form.Item
-          label={<span className={styles.fieldLabel}>Mật khẩu / Mã xác thực</span>}
-          name="password"
-          extra={
-            <span className={styles.helperText}>
-              Dành cho môi trường phát triển: có thể để trống hoặc dùng mã nhân sự.
-            </span>
-          }
+        <FormField
+          id={passwordFieldId}
+          label="Mật khẩu / Mã xác thực"
+          helperText="Dành cho môi trường phát triển: có thể để trống hoặc dùng mã nhân sự."
         >
-          <Input.Password
+          <Input
             size="large"
+            type={showPassword ? 'text' : 'password'}
             placeholder="Mật khẩu nội bộ"
-            prefix={<LockOutlined className={styles.inputIcon} />}
+            prefix={<Lock size={16} className={styles.inputIcon} aria-hidden="true" />}
+            suffix={
+              <Button
+                variant="text"
+                size="small"
+                className={styles.passwordToggle}
+                onClick={() => setShowPassword((prev) => !prev)}
+                disabled={isSubmitting || isOffline}
+                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                icon={
+                  showPassword ? (
+                    <EyeOff size={16} aria-hidden="true" />
+                  ) : (
+                    <Eye size={16} aria-hidden="true" />
+                  )
+                }
+              />
+            }
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
             disabled={isSubmitting || isOffline}
             autoComplete="current-password"
           />
-        </Form.Item>
+        </FormField>
 
-        <Form.Item style={{ marginTop: 'var(--space-5)', marginBottom: 0 }}>
+        <div className={styles.submitRow}>
           <Button
-            type="primary"
+            variant="primary"
+            touchSize="field"
             htmlType="submit"
-            size="large"
             block
             loading={isSubmitting}
             disabled={isOffline}
@@ -179,8 +229,8 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
           >
             {ctaText}
           </Button>
-        </Form.Item>
-      </Form>
+        </div>
+      </form>
     </div>
   );
 };

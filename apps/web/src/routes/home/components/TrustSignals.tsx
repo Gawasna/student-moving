@@ -1,9 +1,5 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-  Stack,
-} from '@/design-system';
+import { Heading, Text, Stack } from '@/design-system';
 import styles from '../HomePage.module.css';
 
 export const TrustSignals: React.FC = () => {
@@ -31,7 +27,7 @@ export const TrustSignals: React.FC = () => {
         <Heading level={2} id="trust-heading">
           Độ Tin Cậy Từ Quy Trình Thực Tế
         </Heading>
-        <Text variant="secondary" style={{ maxWidth: 640 }}>
+        <Text variant="secondary" className={styles.sectionLeadText}>
           Sự an tâm đến từ 3 chốt kiểm soát rõ ràng trong suốt chuyến đi, minh bạch và có bằng chứng đối chiếu cụ thể.
         </Text>
       </Stack>
@@ -40,10 +36,10 @@ export const TrustSignals: React.FC = () => {
         {signals.map((item, idx) => (
           <div key={idx} className={styles.trustSignalCard}>
             <span className={styles.trustSignalTag}>{item.tag}</span>
-            <Text weight="semibold" style={{ fontSize: 'var(--font-size-body)', color: 'var(--color-text)' }}>
+            <Text weight="semibold" className={styles.cardTitle}>
               {item.title}
             </Text>
-            <Text variant="secondary" style={{ fontSize: 'var(--font-size-body-sm)' }}>
+            <Text variant="secondary" className={styles.cardDesc}>
               {item.description}
             </Text>
           </div>

@@ -1,7 +1,6 @@
 import React from 'react';
-import {
-  Button,
-} from '@/design-system';
+import { ArrowRight } from 'lucide-react';
+import { Button } from '@/design-system';
 import styles from '../ServicePage.module.css';
 
 export interface ServiceIntroProps {
@@ -18,7 +17,7 @@ export const ServiceIntro: React.FC<ServiceIntroProps> = ({
       <div className={styles.introContainer}>
         {/* Eyebrow / Structural Label */}
         <div className={styles.introEyebrow}>
-          <span className={styles.introEyebrowDot} />
+          <span className={styles.introEyebrowDot} aria-hidden="true" />
           <span>Dịch Vụ</span>
         </div>
 
@@ -29,26 +28,29 @@ export const ServiceIntro: React.FC<ServiceIntroProps> = ({
 
         {/* Editorial Lead Description */}
         <p className={styles.introDescription}>
-          Chuyển đồ đạc từ nơi ở cũ đến nơi ở mới, với quy trình rõ ràng từ tiếp nhận đến bàn giao. 
+          Chuyển đồ đạc từ nơi ở cũ đến nơi ở mới, với quy trình rõ ràng từ tiếp nhận đến bàn giao.
           Toàn bộ quá trình được kiểm soát minh bạch qua biên bản kiểm kê danh mục, ảnh chụp hiện trường và chữ ký nghiệm thu thực tế.
         </p>
 
         {/* Directional Action Triggers */}
         <div className={styles.introActions}>
           <Button
-            variant="primary"
+            variant="accent"
+            size="large"
             onClick={onNavigateBooking}
-            style={{ minWidth: 140, height: 42, fontWeight: 600 }}
+            className={styles.primaryCtaButton}
           >
             Đặt Dịch Vụ
           </Button>
           {onNavigatePricing && (
             <Button
-              variant="default"
+              variant="secondary"
+              size="large"
               onClick={onNavigatePricing}
-              style={{ height: 42 }}
+              className={styles.secondaryCtaButton}
             >
-              Xem Bảng Giá →
+              <span>Xem Bảng Giá</span>
+              <ArrowRight size={16} aria-hidden="true" />
             </Button>
           )}
         </div>

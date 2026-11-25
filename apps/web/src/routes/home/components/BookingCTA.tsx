@@ -1,11 +1,5 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-  Button,
-  Stack,
-  Inline,
-} from '@/design-system';
+import { Heading, Text, Button, Stack, Inline } from '@/design-system';
 import styles from '../HomePage.module.css';
 
 export interface BookingCTAProps {
@@ -24,23 +18,25 @@ export const BookingCTA: React.FC<BookingCTAProps> = ({
           <Heading level={2} id="cta-heading">
             Bạn Đang Chuẩn Bị Chuyển Phòng Trọ?
           </Heading>
-          <Text variant="secondary" style={{ maxWidth: 540, fontSize: 'var(--font-size-body)' }}>
+          <Text variant="secondary" className={styles.ctaDescription}>
             Gửi thông tin để bắt đầu yêu cầu dịch vụ nhanh chóng và nhận sự hỗ trợ chu đáo từ đội ngũ.
           </Text>
-          <div style={{ paddingTop: 'var(--space-2)' }}>
+          <div className={styles.ctaActions}>
             <Inline gap="sm" wrap align="center">
               <Button
-                variant="primary"
+                variant="accent"
+                size="large"
                 onClick={onNavigateBooking}
-                style={{ minWidth: 200, height: 42, fontWeight: 600 }}
+                className={styles.ctaPrimaryButton}
               >
                 Đặt Dịch Vụ Chuyển Trọ
               </Button>
               {onNavigateServices && (
                 <Button
-                  variant="default"
+                  variant="secondary"
+                  size="large"
                   onClick={onNavigateServices}
-                  style={{ height: 42 }}
+                  className={styles.ctaSecondaryButton}
                 >
                   Xem Chi Tiết Dịch Vụ
                 </Button>

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Form, Input, Button, Alert } from 'antd';
-import { PhoneOutlined, UserOutlined, LockOutlined, ArrowRightOutlined } from '@ant-design/icons';
+import React, { useRef, useState } from 'react';
+import { Alert } from 'antd';
+import { ArrowRight, Eye, EyeOff, Lock, Phone, User } from 'lucide-react';
+import { Button, ErrorSummary, ErrorSummaryItem, FormField, Input } from '@/design-system';
 import { authService, CustomerSignupPayload } from '../../services/auth.service';
 import styles from './SignupPage.module.css';
 
@@ -13,6 +14,11 @@ export interface CustomerSignupFormProps {
 }
 
 const VN_PHONE_REGEX = /^(0[3|5|7|8|9])[0-9]{8}$/;
+const FIELD_IDS = {
+  phone: 'signup-phone',
+  displayName: 'signup-display-name',
+  password: 'signup-password',
+} as const;
 
 export const CustomerSignupForm: React.FC<CustomerSignupFormProps> = ({
   redirect,
@@ -21,28 +27,91 @@ export const CustomerSignupForm: React.FC<CustomerSignupFormProps> = ({
   onNavigateLogin,
   onNavigateStaff,
 }) => {
-  const [form] = Form.useForm<CustomerSignupPayload>();
+  const [phone, setPhone] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [phoneConflict, setPhoneConflict] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
-  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<{
+    phone?: string;
+    displayName?: string;
+    password?: string;
+  }>({});
+  const [validationErrors, setValidationErrors] = useState<ErrorSummaryItem[]>([]);
+  const summaryRef = useRef<HTMLDivElement>(null);
 
-  const handleSubmit = async (values: CustomerSignupPayload) => {
+  const validatePhoneField = (val: string): string | undefined => {
+    const trimmed = val.trim();
+    if (!trimmed) return 'Vui lòng nhập số điện thoại.';
+    if (!VN_PHONE_REGEX.test(trimmed)) {
+      return 'Số điện thoại phải gồm 10 chữ số hợp lệ tại Việt Nam (đầu số 03, 05, 07, 08, 09).';
+    }
+    return undefined;
+  };
+
+  const validateDisplayNameField = (val: string): string | undefined => {
+    const trimmed = val.trim();
+    if (!trimmed) return 'Vui lòng nhập họ và tên hoặc bí danh.';
+    if (trimmed.length < 2 || trimmed.length > 100) {
+      return 'Họ và tên hoặc bí danh phải từ 2 đến 100 ký tự.';
+    }
+    return undefined;
+  };
+
+  const validatePasswordField = (val: string): string | undefined => {
+    if (!val) return 'Vui lòng nhập mật khẩu.';
+    if (val.length < 6) return 'Mật khẩu phải có độ dài tối thiểu 6 ký tự.';
+    return undefined;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPhoneConflict(null);
+    setGeneralError(null);
+
+    const phoneErr = validatePhoneField(phone);
+    const displayNameErr = validateDisplayNameField(displayName);
+    const passwordErr = validatePasswordField(password);
+
+    setFieldErrors({
+      phone: phoneErr,
+      displayName: displayNameErr,
+      password: passwordErr,
+    });
+
+    const summaryItems: ErrorSummaryItem[] = [];
+    if (phoneErr) {
+      summaryItems.push({ field: 'Số điện thoại', fieldId: FIELD_IDS.phone, message: phoneErr });
+    }
+    if (displayNameErr) {
+      summaryItems.push({ field: 'Họ và tên / Bí danh', fieldId: FIELD_IDS.displayName, message: displayNameErr });
+    }
+    if (passwordErr) {
+      summaryItems.push({ field: 'Mật khẩu', fieldId: FIELD_IDS.password, message: passwordErr });
+    }
+
+    if (summaryItems.length > 0) {
+      setValidationErrors(summaryItems);
+      requestAnimationFrame(() => summaryRef.current?.focus());
+      return;
+    }
+
     setValidationErrors([]);
+
     if (isOffline) {
       setGeneralError('Bạn đang ngoại tuyến. Không thể tạo tài khoản lúc này.');
       return;
     }
 
-    setPhoneConflict(null);
-    setGeneralError(null);
     setIsSubmitting(true);
 
     try {
       const payload: CustomerSignupPayload = {
-        phone: values.phone.trim(),
-        displayName: values.displayName.trim(),
-        password: values.password,
+        phone: phone.trim(),
+        displayName: displayName.trim(),
+        password,
       };
 
       const result = await authService.signup(payload);
@@ -53,12 +122,23 @@ export const CustomerSignupForm: React.FC<CustomerSignupFormProps> = ({
         if (result.error.code === 'PHONE_ALREADY_EXISTS') {
           setPhoneConflict(payload.phone);
         } else if (result.error.code === 'VALIDATION_ERROR' && result.error.details) {
-          // Map server-side field errors if available
-          const fields = Object.entries(result.error.details).map(([name, message]) => ({
-            name: name as keyof CustomerSignupPayload,
-            errors: [message],
-          }));
-          form.setFields(fields);
+          const nextErrors: { phone?: string; displayName?: string; password?: string } = {};
+          const serverItems: ErrorSummaryItem[] = [];
+          for (const [name, message] of Object.entries(result.error.details)) {
+            if (name === 'phone' || name === 'displayName' || name === 'password') {
+              nextErrors[name] = message;
+              serverItems.push({
+                field: name === 'phone' ? 'Số điện thoại' : name === 'displayName' ? 'Họ và tên / Bí danh' : 'Mật khẩu',
+                fieldId: FIELD_IDS[name],
+                message,
+              });
+            }
+          }
+          setFieldErrors(nextErrors);
+          if (serverItems.length > 0) {
+            setValidationErrors(serverItems);
+            requestAnimationFrame(() => summaryRef.current?.focus());
+          }
         } else {
           setGeneralError(result.error.message);
         }
@@ -80,12 +160,12 @@ export const CustomerSignupForm: React.FC<CustomerSignupFormProps> = ({
             showIcon
             message="Số điện thoại này đã có tài khoản trên hệ thống."
             description={
-              <div style={{ marginTop: 'var(--space-2)' }}>
+              <div className={styles.conflictAction}>
                 <Button
                   size="small"
-                  type="primary"
+                  variant="primary"
                   onClick={() => onNavigateLogin(phoneConflict)}
-                  icon={<ArrowRightOutlined />}
+                  icon={<ArrowRight size={14} aria-hidden="true" />}
                 >
                   Chuyển sang Đăng nhập
                 </Button>
@@ -97,7 +177,7 @@ export const CustomerSignupForm: React.FC<CustomerSignupFormProps> = ({
         </div>
       )}
 
-      {/* General or Network Error (Section 19) */}
+      {/* General or Network Error */}
       {generalError && (
         <div className={styles.alertBox}>
           <Alert
@@ -110,134 +190,112 @@ export const CustomerSignupForm: React.FC<CustomerSignupFormProps> = ({
         </div>
       )}
 
-      {/* Validation Error Summary */}
-      {validationErrors.length > 0 && (
-        <div className={styles.alertBox} role="alert" aria-live="assertive">
-          <Alert
-            type="error"
-            showIcon
-            message="Vui lòng kiểm tra lại thông tin đăng ký:"
-            description={
-              <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                {validationErrors.map((err, idx) => (
-                  <li key={idx}>{err}</li>
-                ))}
-              </ul>
-            }
-            closable
-            onClose={() => setValidationErrors([])}
-          />
+      {/* Focusable Top Validation Error Summary */}
+      <ErrorSummary
+        title="Vui lòng kiểm tra lại thông tin đăng ký:"
+        errors={validationErrors}
+        summaryRef={summaryRef}
+        className={styles.alertBox}
+      />
+
+      <form onSubmit={handleSubmit} noValidate>
+        <div className={styles.formFields}>
+          <FormField
+            id={FIELD_IDS.phone}
+            label="Số điện thoại"
+            required
+            error={fieldErrors.phone}
+          >
+            <Input
+              size="large"
+              inputMode="tel"
+              placeholder="Ví dụ: 0912345678"
+              prefix={<Phone size={16} className={styles.inputIcon} aria-hidden="true" />}
+              value={phone}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPhone(next);
+                if (fieldErrors.phone) {
+                  setFieldErrors((prev) => ({ ...prev, phone: validatePhoneField(next) }));
+                }
+              }}
+              onBlur={() => setFieldErrors((prev) => ({ ...prev, phone: validatePhoneField(phone) }))}
+              disabled={isSubmitting || isOffline}
+              autoComplete="tel"
+            />
+          </FormField>
+
+          <FormField
+            id={FIELD_IDS.displayName}
+            label="Họ và tên / Bí danh"
+            required
+            error={fieldErrors.displayName}
+          >
+            <Input
+              size="large"
+              placeholder="Ví dụ: Nguyễn Văn A hoặc Hùng KTX"
+              prefix={<User size={16} className={styles.inputIcon} aria-hidden="true" />}
+              value={displayName}
+              onChange={(e) => {
+                const next = e.target.value;
+                setDisplayName(next);
+                if (fieldErrors.displayName) {
+                  setFieldErrors((prev) => ({ ...prev, displayName: validateDisplayNameField(next) }));
+                }
+              }}
+              onBlur={() =>
+                setFieldErrors((prev) => ({ ...prev, displayName: validateDisplayNameField(displayName) }))
+              }
+              disabled={isSubmitting || isOffline}
+              autoComplete="name"
+            />
+          </FormField>
+
+          <FormField
+            id={FIELD_IDS.password}
+            label="Mật khẩu"
+            required
+            helperText="Mật khẩu dùng để đăng nhập lại cho các lần chuyển trọ sau."
+            error={fieldErrors.password}
+          >
+            <Input
+              size="large"
+              type={showPassword ? 'text' : 'password'}
+              placeholder="Tối thiểu 6 ký tự"
+              prefix={<Lock size={16} className={styles.inputIcon} aria-hidden="true" />}
+              suffix={
+                <Button
+                  variant="ghost"
+                  size="small"
+                  className={styles.passwordToggleBtn}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  disabled={isSubmitting || isOffline}
+                >
+                  {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                </Button>
+              }
+              value={password}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPassword(next);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: validatePasswordField(next) }));
+                }
+              }}
+              onBlur={() =>
+                setFieldErrors((prev) => ({ ...prev, password: validatePasswordField(password) }))
+              }
+              disabled={isSubmitting || isOffline}
+              autoComplete="new-password"
+            />
+          </FormField>
         </div>
-      )}
 
-      <Form<CustomerSignupPayload>
-        form={form}
-        layout="vertical"
-        validateTrigger="onBlur"
-        onFinish={handleSubmit}
-        onFinishFailed={({ errorFields }) => {
-          const msgs = errorFields
-            .flatMap((f) => f.errors)
-            .filter((m): m is string => Boolean(m));
-          setValidationErrors(msgs);
-        }}
-        requiredMark={false}
-        scrollToFirstError
-      >
-        {/* Field 1: Phone (Section 6) */}
-        <Form.Item
-          label={<span className={styles.fieldLabel}>Số điện thoại</span>}
-          name="phone"
-          validateFirst
-          rules={[
-            {
-              required: true,
-              message: 'Vui lòng nhập số điện thoại.',
-            },
-            {
-              validator: (_, value) => {
-                if (!value) return Promise.resolve();
-                const trimmed = String(value).trim();
-                if (!VN_PHONE_REGEX.test(trimmed)) {
-                  return Promise.reject(
-                    new Error('Số điện thoại phải gồm 10 chữ số hợp lệ tại Việt Nam (đầu số 03, 05, 07, 08, 09).')
-                  );
-                }
-                return Promise.resolve();
-              },
-            },
-          ]}
-        >
-          <Input
-            size="large"
-            inputMode="tel"
-            placeholder="Ví dụ: 0912345678"
-            prefix={<PhoneOutlined className={styles.inputIcon} />}
-            disabled={isSubmitting || isOffline}
-            autoComplete="tel"
-          />
-        </Form.Item>
-
-        {/* Field 2: Display Name (Section 7) */}
-        <Form.Item
-          label={<span className={styles.fieldLabel}>Họ và tên / Bí danh</span>}
-          name="displayName"
-          validateFirst
-          rules={[
-            {
-              required: true,
-              message: 'Vui lòng nhập họ và tên hoặc bí danh.',
-            },
-            {
-              validator: (_, value) => {
-                if (!value) return Promise.resolve();
-                const trimmed = String(value).trim();
-                if (trimmed.length < 2 || trimmed.length > 100) {
-                  return Promise.reject(new Error('Họ và tên hoặc bí danh phải từ 2 đến 100 ký tự.'));
-                }
-                return Promise.resolve();
-              },
-            },
-          ]}
-        >
-          <Input
-            size="large"
-            placeholder="Ví dụ: Nguyễn Văn A hoặc Hùng KTX"
-            prefix={<UserOutlined className={styles.inputIcon} />}
-            disabled={isSubmitting || isOffline}
-            autoComplete="name"
-          />
-        </Form.Item>
-
-        {/* Field 3: Password (Section 8) */}
-        <Form.Item
-          label={<span className={styles.fieldLabel}>Mật khẩu</span>}
-          name="password"
-          extra={<span className={styles.helperText}>Mật khẩu dùng để đăng nhập lại cho các lần chuyển trọ sau.</span>}
-          rules={[
-            {
-              required: true,
-              message: 'Vui lòng nhập mật khẩu.',
-            },
-            {
-              min: 6,
-              message: 'Mật khẩu phải có độ dài tối thiểu 6 ký tự.',
-            },
-          ]}
-        >
-          <Input.Password
-            size="large"
-            placeholder="Tối thiểu 6 ký tự"
-            prefix={<LockOutlined className={styles.inputIcon} />}
-            disabled={isSubmitting || isOffline}
-            autoComplete="new-password"
-          />
-        </Form.Item>
-
-        {/* Primary CTA (Section 9: AC-SU-06) */}
-        <Form.Item style={{ marginTop: 'var(--space-5)', marginBottom: 'var(--space-4)' }}>
+        {/* Primary CTA */}
+        <div className={styles.submitWrapper}>
           <Button
-            type="primary"
+            variant="primary"
             htmlType="submit"
             size="large"
             block
@@ -245,28 +303,32 @@ export const CustomerSignupForm: React.FC<CustomerSignupFormProps> = ({
             disabled={isOffline}
             className={styles.submitButton}
           >
-            Tạo tài khoản & Tiếp tục đặt dịch vụ
+            Tạo tài khoản &amp; Tiếp tục đặt dịch vụ
           </Button>
-        </Form.Item>
-      </Form>
+        </div>
+      </form>
 
-      {/* Login Transition Toggle (Section 12: AC-SU-08) */}
+      {/* Login Transition Toggle */}
       <div className={styles.switcherBox}>
-        <span>Đã có tài khoản sinh viên? </span>
-        <button
-          type="button"
+        <span>Đã có tài khoản sinh viên?</span>
+        <Button
+          variant="link"
           className={styles.linkButton}
-          onClick={() => onNavigateLogin(form.getFieldValue('phone'))}
+          onClick={() => onNavigateLogin(phone.trim() || undefined)}
         >
           Đăng nhập ngay
-        </button>
+        </Button>
       </div>
 
-      {/* Restrained Staff Link (Section 22: AC-SU-13) */}
+      {/* Restrained Staff Link */}
       <div className={styles.staffLinkBox}>
-        <button type="button" className={styles.staffLink} onClick={onNavigateStaff}>
+        <Button
+          variant="ghost"
+          className={styles.staffLink}
+          onClick={onNavigateStaff}
+        >
           Dành cho nhân viên
-        </button>
+        </Button>
       </div>
     </div>
   );

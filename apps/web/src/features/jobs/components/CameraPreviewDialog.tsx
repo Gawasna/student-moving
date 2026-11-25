@@ -98,9 +98,9 @@ export const CameraPreviewDialog: React.FC<CameraPreviewDialogProps> = ({
               width: '100%',
               maxHeight: 280,
               objectFit: 'contain',
-              borderRadius: 'var(--radius-md)',
-              border: 'var(--border-default)',
-              backgroundColor: '#0f172a',
+              borderRadius: 'var(--ds-radius-md)',
+              border: 'var(--ds-border-default)',
+              backgroundColor: 'var(--ds-color-bg-subtle)',
             }}
           />
         )}

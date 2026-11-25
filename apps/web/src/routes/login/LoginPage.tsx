@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
-import { Alert } from 'antd';
-import { SafetyCertificateOutlined } from '@ant-design/icons';
+import { ShieldCheck } from 'lucide-react';
+import { OfflineBanner } from '@/design-system';
 import { authService } from '../../services/auth.service';
 import { CustomerLoginForm } from './CustomerLoginForm';
 import styles from '../signup/SignupPage.module.css';
@@ -34,7 +34,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   return (
     <div className={styles.pageWrapper}>
       <div className={styles.authCard}>
-        {/* Header Section (Section 4) */}
+        {/* Header Section */}
         <div className={styles.headerSection}>
           <div className={styles.badgeRow}>
             <span className={styles.badge}>Khách hàng</span>
@@ -45,23 +45,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           {/* No-OTP Policy Callout */}
           <div className={styles.policyCallout}>
-            <SafetyCertificateOutlined className={styles.policyIcon} />
+            <ShieldCheck size={16} className={styles.policyIcon} aria-hidden="true" />
             <span>Xác thực an toàn bằng mật khẩu. Không cần mã OTP.</span>
           </div>
         </div>
 
-        {/* Offline Warning Banner (Section 20: AC-LG-10) */}
-        {isOffline && (
-          <div className={styles.alertBox}>
-            <Alert
-              type="error"
-              showIcon
-              message="Bạn đang ngoại tuyến. Không thể xác thực tài khoản lúc này."
-            />
-          </div>
-        )}
+        {/* Offline Warning Banner (AC-LG-10) */}
+        <OfflineBanner
+          isOffline={isOffline}
+          message="Bạn đang ngoại tuyến. Không thể xác thực tài khoản lúc này."
+          className={styles.alertBox}
+        />
 
-        {/* Customer Login Form (Section 5, 26) */}
+        {/* Customer Login Form */}
         <CustomerLoginForm
           redirect={validatedRedirect}
           prefilledPhone={prefilledPhone}

@@ -1,0 +1,92 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-height: 36px;
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-surface);
+  color: var(--ds-color-text);
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-font-size-caption);
+  line-height: var(--ds-line-height-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color var(--ds-duration-fast) var(--ds-ease),
+    border-color var(--ds-duration-fast) var(--ds-ease);
+}
+
+.interactive {
+  cursor: pointer;
+}
+
+.interactive:hover {
+  filter: brightness(0.97);
+}
+
+@media (pointer: coarse) {
+  .button {
+    min-height: 44px;
+    padding: var(--ds-space-2) var(--ds-space-3);
+  }
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.text {
+  white-space: nowrap;
+}
+
+.spin {
+  animation: ds-sync-spin 1s linear infinite;
+}
+
+@keyframes ds-sync-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.offline {
+  background-color: var(--ds-color-offline-bg);
+  border-color: var(--ds-color-border);
+  color: var(--ds-color-offline);
+}
+
+.syncing {
+  background-color: var(--ds-color-syncing-bg);
+  border-color: var(--ds-color-info-border);
+  color: var(--ds-color-syncing);
+}
+
+.conflict,
+.error {
+  background-color: var(--ds-color-conflict-bg);
+  border-color: var(--ds-color-danger-border);
+  color: var(--ds-color-conflict);
+}
+
+.pending {
+  background-color: var(--ds-color-warning-bg);
+  border-color: var(--ds-color-warning-border);
+  color: var(--ds-color-warning);
+}
+
+.local {
+  background-color: var(--ds-color-info-bg);
+  border-color: var(--ds-color-info-border);
+  color: var(--ds-color-info);
+}
+
+.synced {
+  background-color: var(--ds-color-success-bg);
+  border-color: var(--ds-color-success-border);
+  color: var(--ds-color-success);
+}

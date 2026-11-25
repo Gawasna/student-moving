@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Input, Button, Tag, Alert } from 'antd';
+import { Alert, Modal } from 'antd';
 import {
-  UserOutlined,
-  CheckCircleOutlined,
-  WarningOutlined,
-  CarOutlined,
-  StarOutlined,
-  EnvironmentOutlined,
-} from '@ant-design/icons';
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  MapPin,
+  Star,
+  Truck,
+  User,
+} from 'lucide-react';
+import { JobStatus, StaffStatus } from '@student-moving/shared';
+import { Button, Input, StatusBadge, TextArea } from '@/design-system';
 import {
   CoordinatorJobModel,
   JobAssignmentRequest,
@@ -99,20 +102,20 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
     }
   };
 
-  const getDutyStatusTag = (status: StaffDutyStatus) => {
+  const getDutyStatusBadge = (status: StaffDutyStatus) => {
     switch (status) {
       case StaffDutyStatus.AVAILABLE:
-        return <Tag color="success">Sẵn sàng</Tag>;
+        return <StatusBadge status={StaffStatus.ACTIVE} label="Sẵn sàng" />;
       case StaffDutyStatus.ON_DUTY:
-        return <Tag color="processing">Đang trực ca</Tag>;
+        return <StatusBadge status={JobStatus.IN_PROGRESS} label="Đang trực ca" />;
       case StaffDutyStatus.BUSY:
-        return <Tag color="warning">Bận việc</Tag>;
+        return <StatusBadge status={JobStatus.DELIVERY_INSPECTION} label="Bận việc" />;
       case StaffDutyStatus.OFF_DUTY:
-        return <Tag color="default">Ngoài ca trực</Tag>;
+        return <StatusBadge status={StaffStatus.INACTIVE} label="Ngoài ca trực" />;
       case StaffDutyStatus.ON_LEAVE:
-        return <Tag color="error">Nghỉ phép</Tag>;
+        return <StatusBadge status={JobStatus.ABANDONED} label="Nghỉ phép" />;
       default:
-        return <Tag>{status}</Tag>;
+        return <StatusBadge status={status} />;
     }
   };
 
@@ -130,14 +133,16 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
         <div className={styles.summaryRow}>
           <span className={styles.summaryLabel}>Lộ trình:</span>
           <span className={styles.summaryValue}>
-            {job.booking?.pickupAddress} ➔ {job.booking?.dropoffAddress}
+            <span>{job.booking?.pickupAddress}</span>
+            <ArrowRight size={13} aria-hidden="true" />
+            <span>{job.booking?.dropoffAddress}</span>
           </span>
         </div>
         <div className={styles.summaryRow}>
           <span className={styles.summaryLabel}>Hiện tại phụ trách:</span>
           <span className={styles.summaryValue}>
             {job.assignedStaff?.displayName ? (
-              <Tag color="blue">{job.assignedStaff.displayName}</Tag>
+              <span className={styles.assignedStaffBadge}>{job.assignedStaff.displayName}</span>
             ) : (
               <span className={styles.staffUnassigned}>Chưa phân công</span>
             )}
@@ -149,15 +154,15 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
         <Alert
           type="error"
           showIcon
-          icon={<WarningOutlined />}
+          icon={<AlertTriangle size={16} aria-hidden="true" />}
           message={errorMsg}
-          style={{ marginBottom: 16 }}
+          className={styles.modalAlert}
         />
       )}
 
       {/* Staff selection list */}
       <div className={styles.staffSelectContainer}>
-        <div className={styles.modalFieldLabel} style={{ marginBottom: 8 }}>
+        <div className={`${styles.modalFieldLabel} ${styles.staffSelectHeading}`}>
           Danh sách nhân sự khả dụng ({staffList.length} nhân viên):
         </div>
 
@@ -175,24 +180,37 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
               <div
                 key={staff.id}
                 role="option"
+                tabIndex={isDisabled ? -1 : 0}
                 aria-selected={isSelected}
                 aria-disabled={isDisabled}
                 data-testid={`staff-option-${staff.id}`}
                 className={`${styles.staffItemCard} ${
                   isSelected ? styles.staffItemSelected : ''
-                } ${isDisabled ? styles.staffItemDisabled : ''}`}
+                } ${isDisabled ? styles.staffItemDisabled : ''}`.trim()}
                 onClick={() => handleSelectStaff(staff)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleSelectStaff(staff);
+                  }
+                }}
               >
                 <div className={styles.staffItemTop}>
                   <div className={styles.staffItemName}>
-                    {isSelected && <CheckCircleOutlined style={{ color: 'var(--color-primary)' }} />}
+                    {isSelected && (
+                      <CheckCircle2
+                        size={15}
+                        className={styles.staffSelectedIcon}
+                        aria-hidden="true"
+                      />
+                    )}
                     <span>{staff.displayName}</span>
-                    <span style={{ fontSize: 12, color: 'var(--color-text-muted)', fontWeight: 400 }}>
-                      ({staff.phone})
-                    </span>
-                    {isCurrentAssigned && <Tag color="geekblue">Đang gán đơn này</Tag>}
+                    <span className={styles.staffPhoneMuted}>({staff.phone})</span>
+                    {isCurrentAssigned && (
+                      <span className={styles.currentAssignedPill}>Đang gán đơn này</span>
+                    )}
                   </div>
-                  <div>{getDutyStatusTag(staff.dutyStatus)}</div>
+                  <div>{getDutyStatusBadge(staff.dutyStatus)}</div>
                 </div>
 
                 <div className={styles.staffItemDetails}>
@@ -202,20 +220,23 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
                   </span>
 
                   {staff.activeArea && (
-                    <span>
-                      <EnvironmentOutlined /> {staff.activeArea}
+                    <span className={styles.staffDetailMeta}>
+                      <MapPin size={12} aria-hidden="true" />
+                      <span>{staff.activeArea}</span>
                     </span>
                   )}
 
                   {staff.vehicleType && (
-                    <span>
-                      <CarOutlined /> {staff.vehicleType}
+                    <span className={styles.staffDetailMeta}>
+                      <Truck size={12} aria-hidden="true" />
+                      <span>{staff.vehicleType}</span>
                     </span>
                   )}
 
                   {staff.rating && (
-                    <span>
-                      <StarOutlined style={{ color: '#faad14' }} /> {staff.rating.toFixed(1)}
+                    <span className={styles.staffDetailMeta}>
+                      <Star size={12} className={styles.ratingStarIcon} aria-hidden="true" />
+                      <span>{staff.rating.toFixed(1)}</span>
                     </span>
                   )}
                 </div>
@@ -240,7 +261,7 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
         <label htmlFor="assign-note-input" className={styles.modalFieldLabel}>
           Ghi chú & Chỉ đạo điều phối cho nhân sự:
         </label>
-        <Input.TextArea
+        <TextArea
           id="assign-note-input"
           data-testid="assign-note-input"
           rows={3}
@@ -279,19 +300,19 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
       open={open}
       destroyOnHidden
       title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <UserOutlined style={{ color: 'var(--color-primary)' }} />
+        <div className={styles.modalTitleRow}>
+          <User size={16} className={styles.modalTitleIcon} aria-hidden="true" />
           <span>Điều phối Nhân sự Thực địa - #{job.id.slice(0, 8)}</span>
         </div>
       }
       onCancel={onClose}
       footer={[
-        <Button key="cancel" onClick={onClose} disabled={isSubmitting}>
+        <Button key="cancel" variant="secondary" onClick={onClose} disabled={isSubmitting}>
           Đóng
         </Button>,
         <Button
           key="submit"
-          type="primary"
+          variant="primary"
           loading={isSubmitting || isLoading}
           data-testid="assign-submit-button"
           onClick={handleConfirm}

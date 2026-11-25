@@ -1,32 +1,38 @@
-/* Design System - Typography Tokens */
+/* Design System - Legacy Typography Aliases mapped to Canonical --ds-* Tokens */
 :root {
-  --font-sans: Inter, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-mono: "JetBrains Mono", Consolas, Menlo, monospace;
+  --font-sans: var(--ds-font-sans);
+  --font-mono: var(--ds-font-mono);
+  --font-family-mono: var(--ds-font-mono);
 
   /* Font Sizes */
-  --font-size-display: 28px;
-  --font-size-h1: 24px;
-  --font-size-h2: 20px;
-  --font-size-h3: 16px;
-  --font-size-body: 14px;
-  --font-size-body-sm: 13px;
-  --font-size-label: 13px;
-  --font-size-caption: 12px;
-  --font-size-table: 13px;
+  --font-size-display: var(--ds-font-size-display);
+  --font-size-h1: var(--ds-font-size-h1);
+  --font-size-h2: var(--ds-font-size-h2);
+  --font-size-h3: var(--ds-font-size-h3);
+  --font-size-base: var(--ds-font-size-body-lg);
+  --font-size-body-lg: var(--ds-font-size-body-lg);
+  --font-size-body: var(--ds-font-size-body);
+  --font-size-body-sm: var(--ds-font-size-body-sm);
+  --font-size-sm: var(--ds-font-size-body);
+  --font-size-xs: var(--ds-font-size-caption);
+  --font-size-label: var(--ds-font-size-label);
+  --font-size-caption: var(--ds-font-size-caption);
+  --font-size-table: var(--ds-font-size-table);
 
   /* Line Heights */
-  --line-height-display: 36px;
-  --line-height-h1: 32px;
-  --line-height-h2: 28px;
-  --line-height-h3: 24px;
-  --line-height-body: 22px;
-  --line-height-body-sm: 20px;
-  --line-height-label: 20px;
-  --line-height-caption: 18px;
-  --line-height-table: 20px;
+  --line-height-display: var(--ds-line-height-display);
+  --line-height-h1: var(--ds-line-height-h1);
+  --line-height-h2: var(--ds-line-height-h2);
+  --line-height-h3: var(--ds-line-height-h3);
+  --line-height-body: var(--ds-line-height-body);
+  --line-height-body-sm: var(--ds-line-height-body-sm);
+  --line-height-label: var(--ds-line-height-label);
+  --line-height-caption: var(--ds-line-height-caption);
+  --line-height-table: var(--ds-line-height-table);
 
   /* Weights */
-  --font-weight-regular: 400;
-  --font-weight-medium: 500;
-  --font-weight-semibold: 600;
+  --font-weight-regular: var(--ds-font-weight-regular);
+  --font-weight-medium: var(--ds-font-weight-medium);
+  --font-weight-semibold: var(--ds-font-weight-semibold);
+  --font-weight-bold: var(--ds-font-weight-bold);
 }

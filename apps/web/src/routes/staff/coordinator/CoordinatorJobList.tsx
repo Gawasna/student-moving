@@ -1,8 +1,14 @@
 import React from 'react';
-import { Table, Input, Select, Button, Tag } from 'antd';
-import { SearchOutlined, ReloadOutlined, EyeOutlined } from '@ant-design/icons';
+import { Eye, RefreshCw, Search } from 'lucide-react';
 import { JobModel, JobStatus } from '@student-moving/shared';
-import { StatusBadge, EmptyState } from '@/design-system';
+import {
+  Button,
+  EmptyState,
+  Input,
+  Select,
+  StatusBadge,
+  Table,
+} from '@/design-system';
 import styles from './CoordinatorWorkspace.module.css';
 
 export interface CoordinatorJobListProps {
@@ -93,7 +99,7 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
       key: 'schedule',
       width: 130,
       render: (_: unknown, record: JobModel) => (
-        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+        <span className={styles.scheduleText}>
           {formatSchedule(record.scheduledAt || record.booking?.preferredTime)}
         </span>
       ),
@@ -105,9 +111,9 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
       render: (_: unknown, record: JobModel) => (
         <div className={styles.staffCell}>
           {record.assignedStaff ? (
-            <Tag color="blue">{record.assignedStaff.displayName}</Tag>
+            <span className={styles.staffBadgePill}>{record.assignedStaff.displayName}</span>
           ) : (
-            <Tag color="warning">Chưa phân công</Tag>
+            <span className={styles.staffUnassignedPill}>Chưa phân công</span>
           )}
         </div>
       ),
@@ -125,9 +131,10 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
       width: 100,
       render: (_: unknown, record: JobModel) => (
         <Button
+          variant="secondary"
           size="small"
           onClick={() => onViewJob(record)}
-          icon={<EyeOutlined />}
+          icon={<Eye size={14} aria-hidden="true" />}
         >
           Hồ sơ
         </Button>
@@ -141,7 +148,7 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
       <div className={styles.toolbarCard}>
         <div className={styles.filterControls}>
           <Input
-            prefix={<SearchOutlined style={{ color: 'var(--color-text-tertiary)' }} />}
+            prefix={<Search size={15} className={styles.searchIconMuted} aria-hidden="true" />}
             placeholder="Tìm theo mã job, khách hàng, nhân viên, địa chỉ..."
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
@@ -152,7 +159,7 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
 
           <Select
             value={statusFilter}
-            onChange={(val) => onStatusFilterChange(val)}
+            onChange={(val) => onStatusFilterChange(String(val))}
             size="large"
             className={styles.statusSelect}
             options={[
@@ -166,7 +173,8 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
 
           {onRefresh && (
             <Button
-              icon={<ReloadOutlined />}
+              variant="secondary"
+              icon={<RefreshCw size={15} aria-hidden="true" />}
               onClick={onRefresh}
               size="large"
               loading={isLoading}
@@ -183,13 +191,14 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
 
       {/* Empty State */}
       {!isLoading && filteredJobs.length === 0 && (
-        <div style={{ background: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 4, padding: 32 }}>
+        <div className={styles.emptyStateBox}>
           <EmptyState
             title="Không tìm thấy công việc phù hợp"
             description="Vui lòng kiểm tra lại từ khóa tìm kiếm hoặc đặt lại bộ lọc trạng thái vận hành."
             action={
-              (search || statusFilter !== 'ALL') ? (
+              search || statusFilter !== 'ALL' ? (
                 <Button
+                  variant="secondary"
                   onClick={() => {
                     onSearchChange('');
                     onStatusFilterChange('ALL');
@@ -203,7 +212,7 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
         </div>
       )}
 
-      {/* Desktop Table View (Section 13) */}
+      {/* Desktop Table View */}
       {!isLoading && filteredJobs.length > 0 && (
         <div className={styles.tableCard}>
           <Table<JobModel>
@@ -216,7 +225,7 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
         </div>
       )}
 
-      {/* Mobile Card List View (Section 26) */}
+      {/* Mobile Card List View */}
       {!isLoading && filteredJobs.length > 0 && (
         <div className={styles.mobileCardsContainer}>
           {filteredJobs.map((job) => (
@@ -228,11 +237,11 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
 
               <div className={styles.mobileCardBody}>
                 <div>
-                  <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+                  <div className={styles.mobileCustomerTitle}>
                     {job.booking?.customer?.displayName || 'Khách hàng SV'} (
                     {job.booking?.customer?.phone || '0901234567'})
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                  <div className={styles.mobileScheduleMeta}>
                     Hẹn: {formatSchedule(job.scheduledAt || job.booking?.preferredTime)}
                   </div>
                 </div>
@@ -246,25 +255,22 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
                   </div>
                 </div>
 
-                <div>
-                  <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginRight: 6 }}>
-                    Nhân viên:
-                  </span>
+                <div className={styles.mobileStaffRow}>
+                  <span className={styles.mobileStaffLabel}>Nhân viên:</span>
                   {job.assignedStaff ? (
-                    <Tag color="blue">{job.assignedStaff.displayName}</Tag>
+                    <span className={styles.staffBadgePill}>{job.assignedStaff.displayName}</span>
                   ) : (
-                    <Tag color="warning">Chưa phân công</Tag>
+                    <span className={styles.staffUnassignedPill}>Chưa phân công</span>
                   )}
                 </div>
               </div>
 
               <div className={styles.mobileCardFooter}>
                 <Button
-                  type="primary"
-                  size="middle"
+                  variant="primary"
+                  touchSize="field"
                   onClick={() => onViewJob(job)}
-                  icon={<EyeOutlined />}
-                  style={{ minHeight: 44 }}
+                  icon={<Eye size={15} aria-hidden="true" />}
                 >
                   Xem hồ sơ chi tiết
                 </Button>

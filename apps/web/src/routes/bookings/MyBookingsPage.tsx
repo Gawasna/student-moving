@@ -109,11 +109,11 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
         description="Theo dõi tiến trình điều phối, thời gian vận chuyển và kiểm tra biên bản nghiệm thu các lịch đặt."
         actions={
           <Button
-            variant="primary"
+            variant="accent"
             onClick={onNavigateCreateBooking}
-            style={{ minHeight: 44 }}
+            className={styles.touchButton}
+            icon={<Plus size={16} aria-hidden="true" />}
           >
-            <Plus size={16} style={{ marginRight: 6 }} />
             Đặt chuyển trọ mới
           </Button>
         }
@@ -123,7 +123,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
         {filters.map((item) => (
           <Button
             key={item.key}
-            variant={filter === item.key ? 'primary' : 'default'}
+            variant={filter === item.key ? 'primary' : 'secondary'}
             onClick={() => setFilter(item.key)}
             className={styles.filterButton}
             role="tab"
@@ -151,9 +151,9 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
           description="Tạo yêu cầu đặt xe chuyển trọ đầu tiên để được điều phối viên liên hệ xác nhận nhanh chóng."
           action={
             <Button
-              variant="primary"
+              variant="accent"
               onClick={onNavigateCreateBooking}
-              style={{ minHeight: 44 }}
+              className={styles.touchButton}
             >
               Đặt chuyển trọ ngay
             </Button>
@@ -165,9 +165,9 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
           description="Thử chuyển sang bộ lọc khác để xem các yêu cầu chuyển trọ của bạn."
           action={
             <Button
-              variant="default"
+              variant="secondary"
               onClick={() => setFilter('ALL')}
-              style={{ minHeight: 44 }}
+              className={styles.touchButton}
             >
               Xem tất cả đơn
             </Button>
@@ -181,7 +181,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
               <article key={booking.id} className={styles.bookingCard}>
                 <div className={styles.bookingCardHeader}>
                   <Inline gap="sm" align="center">
-                    <Text variant="secondary" style={{ fontSize: 12 }}>
+                    <Text variant="secondary" className={styles.captionText}>
                       Mã đơn:
                     </Text>
                     <span className={styles.bookingCode}>#{booking.id.slice(0, 8)}</span>
@@ -191,18 +191,18 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
 
                 <div className={styles.addressBlock}>
                   <div className={styles.addressRow}>
-                    <MapPin size={16} color="var(--color-primary)" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <MapPin size={16} className={styles.pinIconPrimary} aria-hidden="true" />
                     <div>
-                      <Text variant="secondary" style={{ fontSize: 12, display: 'block' }}>
+                      <Text variant="secondary" className={styles.addressLabel}>
                         Điểm lấy đồ
                       </Text>
                       <Text weight="medium">{booking.pickupAddress}</Text>
                     </div>
                   </div>
                   <div className={styles.addressRow}>
-                    <MapPin size={16} color="var(--color-success)" style={{ flexShrink: 0, marginTop: 2 }} />
+                    <MapPin size={16} className={styles.pinIconSuccess} aria-hidden="true" />
                     <div>
-                      <Text variant="secondary" style={{ fontSize: 12, display: 'block' }}>
+                      <Text variant="secondary" className={styles.addressLabel}>
                         Điểm trả đồ
                       </Text>
                       <Text weight="medium">{booking.dropoffAddress}</Text>
@@ -212,30 +212,30 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
 
                 <div className={styles.bookingMetaGrid}>
                   <Inline gap="xs" align="center">
-                    <Calendar size={15} color="var(--color-text-secondary)" />
-                    <Text variant="secondary" style={{ fontSize: 13 }}>
+                    <Calendar size={15} className={styles.metaIcon} aria-hidden="true" />
+                    <Text variant="secondary" className={styles.smallText}>
                       Giờ hẹn: <strong>{formatDate(booking.preferredTime)}</strong>
                     </Text>
                   </Inline>
                   <Inline gap="xs" align="center">
-                    <Package size={15} color="var(--color-text-secondary)" />
-                    <Text variant="secondary" style={{ fontSize: 13 }}>
+                    <Package size={15} className={styles.metaIcon} aria-hidden="true" />
+                    <Text variant="secondary" className={styles.smallText}>
                       Khối lượng ước tính: <strong>{booking.estimatedVolume} m³</strong>
                     </Text>
                   </Inline>
                 </div>
 
                 <div className={styles.bookingCardFooter}>
-                  <Text variant="secondary" style={{ fontSize: 13 }}>
+                  <Text variant="secondary" className={styles.smallText}>
                     Tiến trình: <strong>{booking.tracking.phaseLabel}</strong>
                   </Text>
                   <Button
-                    variant="default"
+                    variant="secondary"
                     onClick={() => onSelectBooking(booking.id)}
                     className={styles.detailButton}
                   >
-                    Xem chi tiết
-                    <ArrowRight size={15} style={{ marginLeft: 6 }} />
+                    <span>Xem chi tiết</span>
+                    <ArrowRight size={15} aria-hidden="true" />
                   </Button>
                 </div>
               </article>

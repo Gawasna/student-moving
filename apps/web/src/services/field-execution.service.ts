@@ -218,6 +218,39 @@ export class FieldExecutionService {
     });
   }
 
+  async abandonJobOffline(jobId: string, abandonedReason: string): Promise<LocalJobRecord> {
+    const trimmed = abandonedReason.trim();
+    if (trimmed.length < 5) {
+      throw new Error('Lý do bỏ dở công việc phải có ít nhất 5 ký tự');
+    }
+    const now = new Date().toISOString();
+    return this.db.transaction('rw', [this.db.jobs, this.db.syncQueue], async () => {
+      const job = await this.db.jobs.get(jobId);
+      if (!job) throw new Error(`Job ${jobId} not found locally`);
+      const check = canTransitionJob(job.status, JobStatus.ABANDONED, { abandonedReason: trimmed });
+      if (!check.allowed) {
+        throw new Error(check.reason || 'Không thể bỏ dở công việc ở trạng thái hiện tại');
+      }
+      const updated: LocalJobRecord = {
+        ...job,
+        status: JobStatus.ABANDONED,
+        abandonedReason: trimmed,
+        localSyncStatus: SyncStatus.PENDING_SYNC,
+        localUpdatedAt: now,
+        updatedAt: now,
+      };
+      await this.db.jobs.put(updated);
+      await this.db.syncQueue.put(
+        buildSyncItem<UpdateJobStatusSyncPayload>(jobId, 'UPDATE_JOB_STATUS', {
+          status: JobStatus.ABANDONED,
+          abandonedReason: trimmed,
+          expectedVersion: job.version,
+        })
+      );
+      return updated;
+    });
+  }
+
   async createItemOffline(jobId: string, name: string, quantity: number): Promise<ItemModel> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error('Tên đồ đạc không được để trống');

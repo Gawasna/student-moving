@@ -107,8 +107,12 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
         title={booking ? `Chi tiết đơn #${booking.id.slice(0, 8)}` : 'Chi tiết đơn đặt lịch'}
         description="Theo dõi trạng thái xử lý thực tế và thông tin nhân viên phụ trách."
         actions={
-          <Button variant="default" onClick={onBack} style={{ minHeight: 44 }}>
-            <ArrowLeft size={16} style={{ marginRight: 6 }} />
+          <Button
+            variant="secondary"
+            onClick={onBack}
+            className={styles.touchButton}
+            icon={<ArrowLeft size={16} aria-hidden="true" />}
+          >
             Quay lại danh sách
           </Button>
         }
@@ -128,7 +132,7 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
             onRetry={errorState.isAccessOrNotFound ? undefined : loadDetail}
           />
           <div>
-            <Button variant="primary" onClick={onBack} style={{ minHeight: 44 }}>
+            <Button variant="primary" onClick={onBack} className={styles.touchButton}>
               Quay lại danh sách đơn
             </Button>
           </div>
@@ -139,8 +143,8 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
           <Stack gap="md">
             <div className={styles.sectionCard}>
               <Stack gap="md">
-                <Inline justify="space-between" align="center" style={{ flexWrap: 'wrap', gap: 8 }}>
-                  <Heading level={3} style={{ margin: 0 }}>
+                <Inline justify="space-between" align="center" className={styles.timelineHeader}>
+                  <Heading level={3} className={styles.cardTitle}>
                     Tiến trình thực hiện
                   </Heading>
                   <StatusBadge status={booking.tracking.phase} label={booking.tracking.phaseLabel} />
@@ -162,33 +166,33 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
 
             <div className={styles.sectionCard}>
               <Stack gap="sm">
-                <Heading level={3} style={{ margin: 0 }}>
-                  Thông tin lộ trình & đồ đạc
+                <Heading level={3} className={styles.cardTitle}>
+                  Thông tin lộ trình &amp; đồ đạc
                 </Heading>
 
                 <div className={styles.infoRow}>
                   <Inline gap="xs" align="center">
-                    <MapPin size={15} color="var(--color-primary)" />
+                    <MapPin size={15} className={styles.pinIconPrimary} aria-hidden="true" />
                     <Text variant="secondary">Điểm lấy đồ</Text>
                   </Inline>
-                  <Text weight="medium" style={{ textAlign: 'right', maxWidth: '65%' }}>
+                  <Text weight="medium" className={styles.infoValueRight}>
                     {booking.pickupAddress}
                   </Text>
                 </div>
 
                 <div className={styles.infoRow}>
                   <Inline gap="xs" align="center">
-                    <MapPin size={15} color="var(--color-success)" />
+                    <MapPin size={15} className={styles.pinIconSuccess} aria-hidden="true" />
                     <Text variant="secondary">Điểm trả đồ</Text>
                   </Inline>
-                  <Text weight="medium" style={{ textAlign: 'right', maxWidth: '65%' }}>
+                  <Text weight="medium" className={styles.infoValueRight}>
                     {booking.dropoffAddress}
                   </Text>
                 </div>
 
                 <div className={styles.infoRow}>
                   <Inline gap="xs" align="center">
-                    <Calendar size={15} color="var(--color-text-secondary)" />
+                    <Calendar size={15} className={styles.metaIcon} aria-hidden="true" />
                     <Text variant="secondary">Thời gian hẹn</Text>
                   </Inline>
                   <Text weight="semibold">{formatDate(booking.preferredTime)}</Text>
@@ -196,7 +200,7 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
 
                 <div className={styles.infoRow}>
                   <Inline gap="xs" align="center">
-                    <Package size={15} color="var(--color-text-secondary)" />
+                    <Package size={15} className={styles.metaIcon} aria-hidden="true" />
                     <Text variant="secondary">Khối lượng ước tính</Text>
                   </Inline>
                   <Text weight="semibold">{booking.estimatedVolume} m³</Text>
@@ -210,8 +214,8 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
             <div className={styles.staffCard}>
               <Stack gap="sm">
                 <Inline gap="xs" align="center">
-                  <Truck size={18} color="var(--color-primary)" />
-                  <Heading level={3} style={{ margin: 0 }}>
+                  <Truck size={18} className={styles.pinIconPrimary} aria-hidden="true" />
+                  <Heading level={3} className={styles.cardTitle}>
                     Phân bổ vận chuyển
                   </Heading>
                 </Inline>
@@ -219,26 +223,26 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
                 {booking.tracking.assignedStaff ? (
                   <Stack gap="xs">
                     <Inline gap="xs" align="center">
-                      <User size={15} color="var(--color-text-secondary)" />
+                      <User size={15} className={styles.metaIcon} aria-hidden="true" />
                       <Text weight="semibold">
                         {booking.tracking.assignedStaff.displayName}
                       </Text>
                     </Inline>
                     <Inline gap="xs" align="center">
-                      <Phone size={15} color="var(--color-primary)" />
+                      <Phone size={15} className={styles.pinIconPrimary} aria-hidden="true" />
                       <a
                         href={`tel:${booking.tracking.assignedStaff.phone}`}
-                        style={{ color: 'var(--color-primary)', fontWeight: 600 }}
+                        className={styles.staffPhoneLink}
                       >
                         {booking.tracking.assignedStaff.phone}
                       </a>
                     </Inline>
-                    <Text variant="secondary" style={{ fontSize: 12 }}>
+                    <Text variant="secondary" className={styles.captionText}>
                       Tổng đài hỗ trợ: <a href="tel:19001234">1900 1234</a>
                     </Text>
                   </Stack>
                 ) : (
-                  <Text variant="secondary" style={{ fontSize: 13 }}>
+                  <Text variant="secondary" className={styles.smallText}>
                     Điều phối viên đang sắp xếp xe và nhân viên phù hợp với lịch hẹn của bạn.
                   </Text>
                 )}
@@ -247,7 +251,7 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
 
             <div className={styles.sectionCard}>
               <Stack gap="sm">
-                <Heading level={3} style={{ margin: 0 }}>
+                <Heading level={3} className={styles.cardTitle}>
                   Thao tác đơn hàng
                 </Heading>
 
@@ -261,8 +265,8 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
                 )}
 
                 {canCancel && (
-                  <div className={styles.dangerSection} style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
-                    <Text variant="secondary" style={{ fontSize: 13 }}>
+                  <div className={styles.dangerSection}>
+                    <Text variant="secondary" className={styles.smallText}>
                       Bạn có thể hủy lịch miễn phí trước khi đơn được điều phối nhân viên hiện trường.
                     </Text>
                     <Button
@@ -273,17 +277,22 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
                     >
                       Hủy lịch đặt
                     </Button>
+                    {isOffline && (
+                      <span className={styles.offlineCancelHint}>
+                        Cần kết nối mạng để thực hiện hủy lịch đặt.
+                      </span>
+                    )}
                   </div>
                 )}
 
                 {booking.status === 'CANCELLED' && (
-                  <Text variant="secondary" style={{ fontSize: 13 }}>
+                  <Text variant="secondary" className={styles.smallText}>
                     Đơn này đã được hủy. Bạn có thể tạo lịch đặt mới bất cứ lúc nào.
                   </Text>
                 )}
 
                 {booking.tracking.phase === 'COMPLETED' && (
-                  <Text variant="secondary" style={{ fontSize: 13 }}>
+                  <Text variant="secondary" className={styles.smallText}>
                     Chuyến chuyển trọ đã hoàn tất thành công. Cảm ơn bạn đã sử dụng Student Moving.
                   </Text>
                 )}
@@ -297,6 +306,7 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
         <CancelBookingModal
           open={isCancelModalOpen}
           bookingId={booking.id}
+          isOffline={isOffline}
           onClose={() => setIsCancelModalOpen(false)}
           onSuccess={() => {
             setIsCancelModalOpen(false);

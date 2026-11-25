@@ -1,0 +1,400 @@
+/* Customer Booking Flow - Tokenized Styles (--ds-*) */
+
+.sectionCard {
+  padding: var(--ds-space-4);
+}
+
+.sectionHeading {
+  font-size: var(--ds-font-size-body-lg);
+  margin: 0;
+}
+
+.captionText {
+  font-size: var(--ds-font-size-caption);
+}
+
+.smallText {
+  font-size: var(--ds-font-size-body-sm);
+}
+
+.microText {
+  font-size: 11px;
+}
+
+.formErrorAlert {
+  padding: var(--ds-space-3);
+  background-color: var(--ds-color-danger-bg);
+  border-color: var(--ds-color-danger-border);
+}
+
+.formErrorIcon {
+  color: var(--ds-color-danger);
+  flex-shrink: 0;
+}
+
+.formErrorText {
+  color: var(--ds-color-danger);
+  font-size: var(--ds-font-size-body);
+}
+
+.estimatorToggleRow {
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.estimatorToggleBtn {
+  min-height: 44px;
+}
+
+.estimatorSparkleIcon {
+  color: var(--ds-color-primary);
+}
+
+.volumeInputWrapper {
+  max-width: 280px;
+}
+
+.touchControl {
+  min-height: 44px;
+}
+
+.volumeInput {
+  min-height: 44px;
+  font-size: var(--ds-font-size-body-lg);
+}
+
+.fullWidthControl {
+  min-height: 44px;
+  width: 100%;
+}
+
+.addressGroupCard {
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-3);
+}
+
+.pickupPinIcon {
+  color: var(--ds-color-primary);
+  flex-shrink: 0;
+}
+
+.dropoffPinIcon {
+  color: var(--ds-color-success);
+  flex-shrink: 0;
+}
+
+.addressMetaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--ds-space-3);
+}
+
+.scheduleGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--ds-space-4);
+}
+
+.submitBar {
+  padding: var(--ds-space-4);
+  background-color: var(--ds-color-bg-surface);
+}
+
+.submitBarInner {
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+}
+
+.submitButton {
+  min-height: 44px;
+  min-width: 200px;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+/* ==========================================================================
+   PackageSelector
+   ========================================================================== */
+.packageHeader {
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.packageGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--ds-space-3);
+}
+
+.packageCard:global(.ant-btn) {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-lg);
+  border: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  gap: var(--ds-space-2);
+  transition: border-color var(--ds-duration-fast) var(--ds-ease),
+    background-color var(--ds-duration-fast) var(--ds-ease);
+}
+
+.packageCard:global(.ant-btn:not(:disabled):hover) {
+  border-color: var(--ds-color-primary);
+  background-color: var(--ds-color-bg-subtle);
+}
+
+.packageCardSelected:global(.ant-btn),
+.packageCardSelected:global(.ant-btn:not(:disabled):hover) {
+  background-color: var(--ds-color-primary-subtle);
+  border: 2px solid var(--ds-color-primary);
+}
+
+.packageCardTop {
+  width: 100%;
+}
+
+.packageCardIcon {
+  color: var(--ds-color-primary);
+  flex-shrink: 0;
+}
+
+.packageCardTitle {
+  font-size: var(--ds-font-size-body);
+  margin: 0;
+}
+
+.packageVolumeRange {
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-muted);
+  font-family: var(--ds-font-mono);
+}
+
+.packageVehicleRow {
+  margin-top: auto;
+  padding-top: var(--ds-space-1);
+}
+
+.packageVehicleIcon {
+  color: var(--ds-color-text-secondary);
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   VolumeEstimator
+   ========================================================================== */
+.estimatorBox {
+  padding: var(--ds-space-4);
+  background-color: var(--ds-color-bg-subtle);
+  border-color: var(--ds-color-border-subtle);
+}
+
+.estimatorHeader {
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.estimatorTitleIcon {
+  color: var(--ds-color-primary);
+  flex-shrink: 0;
+}
+
+.estimatorResetBtn {
+  min-height: 44px;
+}
+
+.estimatorGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--ds-space-3);
+}
+
+.estimatorItemCard {
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+.estimatorItemMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.qtyButton:global(.ant-btn) {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ds-radius-md);
+}
+
+.qtyValue {
+  min-width: 28px;
+  text-align: center;
+  font-weight: var(--ds-font-weight-semibold);
+  font-size: var(--ds-font-size-body);
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.estimatorSummaryBox {
+  padding: var(--ds-space-3);
+  background-color: var(--ds-color-primary-subtle);
+  border: 1px solid var(--ds-color-primary-border);
+}
+
+.estimatorSummaryRow {
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.estimatorTotalValue {
+  display: block;
+  font-size: var(--ds-font-size-h3);
+  color: var(--ds-color-primary);
+  font-family: var(--ds-font-mono);
+}
+
+.estimatorApplyBtn {
+  min-height: 44px;
+}
+
+/* ==========================================================================
+   BookingSuccessCard
+   ========================================================================== */
+.successCard {
+  padding: var(--ds-space-6);
+}
+
+.successHeader {
+  text-align: center;
+}
+
+.successIconCircle {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-success-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.successIcon {
+  color: var(--ds-color-success);
+}
+
+.successTitle {
+  color: var(--ds-color-text);
+  margin: 0;
+}
+
+.successLead {
+  max-width: 480px;
+  font-size: var(--ds-font-size-body);
+}
+
+.codeBox {
+  padding: var(--ds-space-4);
+  background-color: var(--ds-color-bg-subtle);
+}
+
+.codeRow {
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.bookingCodeValue {
+  display: block;
+  font-size: var(--ds-font-size-body-lg);
+  font-family: var(--ds-font-mono);
+  color: var(--ds-color-primary);
+}
+
+.copyCodeBtn {
+  min-height: 44px;
+}
+
+.successDetailsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--ds-space-4);
+}
+
+.detailSubCard {
+  padding: var(--ds-space-4);
+}
+
+.routePinIconPickup {
+  color: var(--ds-color-primary);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.routePinIconDropoff {
+  color: var(--ds-color-success);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.detailMetaIcon {
+  color: var(--ds-color-text-secondary);
+  flex-shrink: 0;
+}
+
+.detailValueText {
+  font-size: var(--ds-font-size-body-sm);
+  display: block;
+}
+
+.nextStepsBox {
+  padding: var(--ds-space-4);
+  background-color: var(--ds-color-warning-bg);
+  border-color: var(--ds-color-warning-border);
+}
+
+.nextStepsIcon {
+  color: var(--ds-color-warning);
+  flex-shrink: 0;
+}
+
+.nextStepsTitle {
+  color: var(--ds-color-warning);
+  font-size: var(--ds-font-size-body);
+}
+
+.nextStepsList {
+  margin: var(--ds-space-1) 0 0 var(--ds-space-5);
+  padding: 0;
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+  line-height: var(--ds-line-height-body);
+}
+
+.successActions {
+  padding-top: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.successActionBtn {
+  min-height: 44px;
+  min-width: 200px;
+}

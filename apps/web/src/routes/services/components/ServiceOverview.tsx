@@ -1,23 +1,24 @@
 import React from 'react';
-import {
-  Heading,
-  Text,
-} from '@/design-system';
+import { Heading, Text } from '@/design-system';
 import { serviceCapabilities } from '../data/services.data';
 import styles from '../ServicePage.module.css';
 
 export const ServiceOverview: React.FC = () => {
   return (
-    <section id="overview" aria-labelledby="service-overview-heading" style={{ scrollMarginTop: 80 }}>
+    <section
+      id="overview"
+      aria-labelledby="service-overview-heading"
+      className={styles.sectionScrollTarget}
+    >
       <div className={styles.overviewLayout}>
         {/* Left Column: Core Positioning Statement */}
         <div className={styles.overviewLeft}>
           <span className={styles.overviewLeadLabel}>Dịch Vụ Hỗ Trợ</span>
-          <Heading level={2} id="service-overview-heading" style={{ margin: 0 }}>
+          <Heading level={2} id="service-overview-heading" className={styles.sectionHeading}>
             Tổng Quan Năng Lực Vận Hành
           </Heading>
-          <Text variant="secondary" style={{ fontSize: 'var(--font-size-body)', lineHeight: 1.6 }}>
-            Dịch vụ hỗ trợ toàn diện quá trình chuyển trọ của sinh viên từ tiếp nhận yêu cầu, khảo sát địa hình ngõ ngách, 
+          <Text variant="secondary" className={styles.overviewDesc}>
+            Dịch vụ hỗ trợ toàn diện quá trình chuyển trọ của sinh viên từ tiếp nhận yêu cầu, khảo sát địa hình ngõ ngách,
             kiểm kê đóng gói đến vận chuyển và bàn giao hoàn tất tại phòng mới.
           </Text>
         </div>
