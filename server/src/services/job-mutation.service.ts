@@ -1,0 +1,733 @@
+import crypto from 'crypto';
+import {
+  AttachEvidenceRequest,
+  AuthPrincipal,
+  CompleteJobRequest,
+  CompleteJobResponse,
+  CompletionReceiptModel,
+  CreateItemRequest,
+  EvidenceModel,
+  EvidenceType,
+  InspectItemRequest,
+  InspectionCheckpoint,
+  ItemCondition,
+  ItemInspectionModel,
+  ItemModel,
+  JobModel,
+  JobStatus,
+  StaffRole,
+  SyncErrorCode,
+  UpdateItemRequest,
+  canAssignStaffToJob,
+  canTransitionJob,
+} from '@student-moving/shared';
+import { prisma } from '../db/prisma';
+import { getStorage } from '../storage';
+
+export class JobMutationError extends Error {
+  readonly statusCode: number;
+  readonly code: SyncErrorCode | string;
+  readonly conflict: boolean;
+
+  constructor(
+    statusCode: number,
+    code: SyncErrorCode | string,
+    message: string,
+    conflict = false
+  ) {
+    super(message);
+    this.name = 'JobMutationError';
+    this.statusCode = statusCode;
+    this.code = code;
+    this.conflict = conflict;
+  }
+}
+
+export const JOB_FULL_INCLUDE = {
+  booking: { include: { customer: true } },
+  assignedStaff: true,
+  items: { include: { inspections: true }, orderBy: { createdAt: 'asc' as const } },
+  evidences: { orderBy: { capturedAt: 'asc' as const } },
+  completionReceipt: { include: { signature: true } },
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapCompletionReceiptToModel(receipt: any): CompletionReceiptModel | null {
+  if (!receipt) return null;
+  return {
+    id: receipt.id,
+    jobId: receipt.jobId,
+    confirmedByName: receipt.confirmedByName,
+    confirmedAt: receipt.confirmedAt.toISOString(),
+    note: receipt.note ?? null,
+    createdAt: receipt.createdAt.toISOString(),
+    updatedAt: receipt.updatedAt.toISOString(),
+    signature: receipt.signature
+      ? {
+          id: receipt.signature.id,
+          receiptId: receipt.signature.receiptId,
+          signerName: receipt.signature.signerName,
+          storageKey: receipt.signature.storageKey,
+          mimeType: receipt.signature.mimeType,
+          signedAt: receipt.signature.signedAt.toISOString(),
+          createdAt: receipt.signature.createdAt.toISOString(),
+          updatedAt: receipt.signature.updatedAt.toISOString(),
+        }
+      : null,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapJobToModel(j: any): JobModel {
+  return {
+    id: j.id,
+    bookingId: j.bookingId,
+    assignedStaffId: j.assignedStaffId,
+    scheduledAt: j.scheduledAt.toISOString(),
+    status: j.status,
+    version: j.version,
+    pickupCheckinAt: j.pickupCheckinAt ? j.pickupCheckinAt.toISOString() : null,
+    deliveryAt: j.deliveryAt ? j.deliveryAt.toISOString() : null,
+    abandonedReason: j.abandonedReason,
+    createdAt: j.createdAt.toISOString(),
+    updatedAt: j.updatedAt.toISOString(),
+    booking: j.booking
+      ? {
+          id: j.booking.id,
+          customerId: j.booking.customerId,
+          pickupAddress: j.booking.pickupAddress,
+          dropoffAddress: j.booking.dropoffAddress,
+          estimatedVolume: Number(j.booking.estimatedVolume),
+          preferredTime: j.booking.preferredTime.toISOString(),
+          status: j.booking.status,
+          cancellationReason: j.booking.cancellationReason ?? null,
+          cancelledAt: j.booking.cancelledAt ? j.booking.cancelledAt.toISOString() : null,
+          createdAt: j.booking.createdAt.toISOString(),
+          updatedAt: j.booking.updatedAt.toISOString(),
+          customer: j.booking.customer
+            ? {
+                id: j.booking.customer.id,
+                phone: j.booking.customer.phone,
+                displayName: j.booking.customer.displayName,
+                createdAt: j.booking.customer.createdAt.toISOString(),
+                updatedAt: j.booking.customer.updatedAt.toISOString(),
+              }
+            : undefined,
+        }
+      : undefined,
+    assignedStaff: j.assignedStaff
+      ? {
+          id: j.assignedStaff.id,
+          phone: j.assignedStaff.phone,
+          displayName: j.assignedStaff.displayName,
+          status: j.assignedStaff.status,
+          createdAt: j.assignedStaff.createdAt.toISOString(),
+          updatedAt: j.assignedStaff.updatedAt.toISOString(),
+        }
+      : undefined,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    items: (j.items || []).map((i: any) => ({
+      id: i.id,
+      jobId: i.jobId,
+      name: i.name,
+      quantity: i.quantity,
+      createdAt: i.createdAt.toISOString(),
+      updatedAt: i.updatedAt.toISOString(),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      inspections: (i.inspections || []).map((insp: any) => ({
+        id: insp.id,
+        itemId: insp.itemId,
+        checkpoint: insp.checkpoint,
+        quantity: insp.quantity,
+        condition: insp.condition,
+        note: insp.note,
+        inspectedAt: insp.inspectedAt.toISOString(),
+        createdAt: insp.createdAt.toISOString(),
+        updatedAt: insp.updatedAt.toISOString(),
+      })),
+    })),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    evidences: (j.evidences || []).map((e: any) => ({
+      id: e.id,
+      jobId: e.jobId,
+      itemId: e.itemId,
+      type: e.type,
+      storageKey: e.storageKey,
+      mimeType: e.mimeType,
+      fileSize: Number(e.fileSize),
+      capturedAt: e.capturedAt.toISOString(),
+      latitude: e.latitude !== null && e.latitude !== undefined ? Number(e.latitude) : null,
+      longitude: e.longitude !== null && e.longitude !== undefined ? Number(e.longitude) : null,
+      createdAt: e.createdAt.toISOString(),
+      updatedAt: e.updatedAt.toISOString(),
+    })),
+    completionReceipt: mapCompletionReceiptToModel(j.completionReceipt),
+  };
+}
+
+export function assertJobOwnership(job: { assignedStaffId: string }, actor: AuthPrincipal): void {
+  if (actor.role === 'coordinator') {
+    return;
+  }
+  if (actor.role === 'staff' && job.assignedStaffId === actor.id) {
+    return;
+  }
+  throw new JobMutationError(
+    403,
+    'FORBIDDEN',
+    'Bạn không có quyền thao tác trên công việc này.'
+  );
+}
+
+function assertMutableJob(status: string): void {
+  if (status === JobStatus.COMPLETED || status === JobStatus.ABANDONED) {
+    throw new JobMutationError(
+      400,
+      'INVALID_TRANSITION',
+      `Không thể chỉnh sửa công việc đã ở trạng thái ${status}.`
+    );
+  }
+}
+
+export async function checkInJob(
+  jobId: string,
+  actor: AuthPrincipal,
+  dto: { pickupCheckinAt?: string; expectedVersion?: number }
+): Promise<{ checkedInAt: string; version: number }> {
+  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+  }
+  assertJobOwnership(job, actor);
+
+  const transitionCheck = canTransitionJob(job.status as JobStatus, JobStatus.IN_PROGRESS);
+  if (!transitionCheck.allowed) {
+    throw new JobMutationError(
+      400,
+      'INVALID_TRANSITION',
+      transitionCheck.reason || 'Invalid transition'
+    );
+  }
+
+  if (dto.expectedVersion !== undefined && Number(dto.expectedVersion) !== job.version) {
+    throw new JobMutationError(
+      409,
+      'OCC_CONFLICT',
+      `OCC Conflict: Expected version ${dto.expectedVersion} does not match current version ${job.version}`,
+      true
+    );
+  }
+
+  const checkinTime = dto.pickupCheckinAt ? new Date(dto.pickupCheckinAt) : new Date();
+  const updated = await prisma.job.update({
+    where: { id: jobId },
+    data: {
+      pickupCheckinAt: checkinTime,
+      status: JobStatus.IN_PROGRESS,
+      version: { increment: 1 },
+    },
+  });
+
+  return { checkedInAt: checkinTime.toISOString(), version: updated.version };
+}
+
+export async function updateJobStatus(
+  jobId: string,
+  actor: AuthPrincipal,
+  dto: { status: JobStatus; expectedVersion?: number; abandonedReason?: string }
+): Promise<{ status: JobStatus; version: number }> {
+  if (!dto.status) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'Target status is required');
+  }
+
+  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+  }
+  assertJobOwnership(job, actor);
+
+  const transitionCheck = canTransitionJob(job.status as JobStatus, dto.status, {
+    abandonedReason: dto.abandonedReason,
+  });
+  if (!transitionCheck.allowed) {
+    throw new JobMutationError(
+      400,
+      'INVALID_TRANSITION',
+      transitionCheck.reason || 'Invalid transition'
+    );
+  }
+
+  if (dto.expectedVersion !== undefined && Number(dto.expectedVersion) !== job.version) {
+    throw new JobMutationError(
+      409,
+      'OCC_CONFLICT',
+      `OCC Conflict: Expected version ${dto.expectedVersion} does not match current version ${job.version}`,
+      true
+    );
+  }
+
+  const updated = await prisma.job.update({
+    where: { id: jobId },
+    data: {
+      status: dto.status,
+      version: { increment: 1 },
+      ...(dto.status === JobStatus.ABANDONED && dto.abandonedReason
+        ? { abandonedReason: dto.abandonedReason.trim() }
+        : {}),
+    },
+  });
+
+  return { status: updated.status as JobStatus, version: updated.version };
+}
+
+export async function assignJobStaff(
+  jobId: string,
+  dto: { staffId: string; expectedVersion?: number }
+): Promise<{ assignedStaffId: string; version: number }> {
+  if (!dto.staffId) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'staffId is required');
+  }
+
+  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+  }
+
+  const staff = await prisma.staff.findUnique({ where: { id: dto.staffId } });
+  if (!staff) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Staff ${dto.staffId} not found`);
+  }
+
+  const assignCheck = canAssignStaffToJob(staff.role as StaffRole);
+  if (!assignCheck.allowed) {
+    throw new JobMutationError(
+      400,
+      'ASSIGNMENT_ROLE_VIOLATION',
+      assignCheck.reason || 'Assignment forbidden'
+    );
+  }
+
+  if (dto.expectedVersion !== undefined && Number(dto.expectedVersion) !== job.version) {
+    throw new JobMutationError(
+      409,
+      'OCC_CONFLICT',
+      `OCC Conflict: Expected version ${dto.expectedVersion} does not match current version ${job.version}`,
+      true
+    );
+  }
+
+  const updated = await prisma.job.update({
+    where: { id: jobId },
+    data: {
+      assignedStaffId: staff.id,
+      version: { increment: 1 },
+    },
+  });
+
+  return { assignedStaffId: updated.assignedStaffId, version: updated.version };
+}
+
+export async function createJobItem(
+  jobId: string,
+  actor: AuthPrincipal,
+  dto: CreateItemRequest
+): Promise<ItemModel> {
+  const name = typeof dto.name === 'string' ? dto.name.trim() : '';
+  const quantity = Number(dto.quantity);
+
+  if (!name || name.length > 255) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'Item name must be 1..255 characters');
+  }
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'Item quantity must be a positive integer');
+  }
+
+  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+  }
+  assertJobOwnership(job, actor);
+  assertMutableJob(job.status);
+
+  const item = dto.id
+    ? await prisma.item.upsert({
+        where: { id: dto.id },
+        update: { name, quantity },
+        create: { id: dto.id, jobId, name, quantity },
+        include: { inspections: true },
+      })
+    : await prisma.item.create({
+        data: { jobId, name, quantity },
+        include: { inspections: true },
+      });
+
+  return {
+    id: item.id,
+    jobId: item.jobId,
+    name: item.name,
+    quantity: item.quantity,
+    createdAt: item.createdAt.toISOString(),
+    updatedAt: item.updatedAt.toISOString(),
+    inspections: item.inspections.map((insp) => ({
+      id: insp.id,
+      itemId: insp.itemId,
+      checkpoint: insp.checkpoint as InspectionCheckpoint,
+      quantity: insp.quantity,
+      condition: insp.condition as ItemCondition,
+      note: insp.note,
+      inspectedAt: insp.inspectedAt.toISOString(),
+      createdAt: insp.createdAt.toISOString(),
+      updatedAt: insp.updatedAt.toISOString(),
+    })),
+  };
+}
+
+export async function updateJobItem(
+  itemId: string,
+  actor: AuthPrincipal,
+  dto: UpdateItemRequest
+): Promise<ItemModel> {
+  const existing = await prisma.item.findUnique({
+    where: { id: itemId },
+    include: { job: true },
+  });
+  if (!existing) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Item ${itemId} not found`);
+  }
+  assertJobOwnership(existing.job, actor);
+  assertMutableJob(existing.job.status);
+
+  const data: { name?: string; quantity?: number } = {};
+  if (dto.name !== undefined) {
+    const trimmed = dto.name.trim();
+    if (!trimmed || trimmed.length > 255) {
+      throw new JobMutationError(400, 'VALIDATION_ERROR', 'Item name must be 1..255 characters');
+    }
+    data.name = trimmed;
+  }
+  if (dto.quantity !== undefined) {
+    const qty = Number(dto.quantity);
+    if (!Number.isInteger(qty) || qty <= 0) {
+      throw new JobMutationError(400, 'VALIDATION_ERROR', 'Item quantity must be a positive integer');
+    }
+    data.quantity = qty;
+  }
+
+  const updated = await prisma.item.update({
+    where: { id: itemId },
+    data,
+    include: { inspections: true },
+  });
+
+  return {
+    id: updated.id,
+    jobId: updated.jobId,
+    name: updated.name,
+    quantity: updated.quantity,
+    createdAt: updated.createdAt.toISOString(),
+    updatedAt: updated.updatedAt.toISOString(),
+    inspections: updated.inspections.map((insp) => ({
+      id: insp.id,
+      itemId: insp.itemId,
+      checkpoint: insp.checkpoint as InspectionCheckpoint,
+      quantity: insp.quantity,
+      condition: insp.condition as ItemCondition,
+      note: insp.note,
+      inspectedAt: insp.inspectedAt.toISOString(),
+      createdAt: insp.createdAt.toISOString(),
+      updatedAt: insp.updatedAt.toISOString(),
+    })),
+  };
+}
+
+export async function deleteJobItem(
+  itemId: string,
+  actor: AuthPrincipal,
+  options?: { idempotent?: boolean }
+): Promise<void> {
+  const existing = await prisma.item.findUnique({
+    where: { id: itemId },
+    include: { job: true },
+  });
+  if (!existing) {
+    if (options?.idempotent) {
+      return;
+    }
+    throw new JobMutationError(404, 'NOT_FOUND', `Item ${itemId} not found`);
+  }
+  assertJobOwnership(existing.job, actor);
+  assertMutableJob(existing.job.status);
+
+  await prisma.item.delete({ where: { id: itemId } });
+}
+
+const VALID_CHECKPOINTS = new Set<string>(Object.values(InspectionCheckpoint));
+const VALID_CONDITIONS = new Set<string>(Object.values(ItemCondition));
+const VALID_EVIDENCE_TYPES = new Set<string>(Object.values(EvidenceType));
+
+export async function upsertItemInspection(
+  itemId: string,
+  actor: AuthPrincipal,
+  dto: InspectItemRequest,
+  expectedJobId?: string
+): Promise<ItemInspectionModel> {
+  const item = await prisma.item.findUnique({
+    where: { id: itemId },
+    include: { job: true },
+  });
+  if (!item) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Item ${itemId} not found`);
+  }
+  if (expectedJobId && item.jobId !== expectedJobId) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', `Item ${itemId} does not belong to job ${expectedJobId}`);
+  }
+  assertJobOwnership(item.job, actor);
+  assertMutableJob(item.job.status);
+
+  if (!VALID_CHECKPOINTS.has(dto.checkpoint)) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', `Invalid checkpoint: ${dto.checkpoint}`);
+  }
+  if (!VALID_CONDITIONS.has(dto.condition)) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', `Invalid condition: ${dto.condition}`);
+  }
+  const quantity = Number(dto.quantity ?? item.quantity);
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'Inspection quantity must be a positive integer');
+  }
+
+  const inspectedAt = dto.inspectedAt ? new Date(dto.inspectedAt) : new Date();
+  const inspection = await prisma.itemInspection.upsert({
+    where: {
+      itemId_checkpoint: {
+        itemId,
+        checkpoint: dto.checkpoint,
+      },
+    },
+    update: {
+      quantity,
+      condition: dto.condition,
+      note: dto.note ?? null,
+      inspectedAt,
+    },
+    create: {
+      itemId,
+      checkpoint: dto.checkpoint,
+      quantity,
+      condition: dto.condition,
+      note: dto.note ?? null,
+      inspectedAt,
+    },
+  });
+
+  return {
+    id: inspection.id,
+    itemId: inspection.itemId,
+    checkpoint: inspection.checkpoint as InspectionCheckpoint,
+    quantity: inspection.quantity,
+    condition: inspection.condition as ItemCondition,
+    note: inspection.note,
+    inspectedAt: inspection.inspectedAt.toISOString(),
+    createdAt: inspection.createdAt.toISOString(),
+    updatedAt: inspection.updatedAt.toISOString(),
+  };
+}
+
+export async function attachJobEvidence(
+  jobId: string,
+  actor: AuthPrincipal,
+  dto: AttachEvidenceRequest
+): Promise<EvidenceModel> {
+  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+  }
+  assertJobOwnership(job, actor);
+  assertMutableJob(job.status);
+
+  if (!VALID_EVIDENCE_TYPES.has(dto.type)) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', `Invalid evidence type: ${dto.type}`);
+  }
+  if (!dto.storageKey || !dto.mimeType) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'storageKey and mimeType are required');
+  }
+  const fileSize = Number(dto.fileSize);
+  if (!Number.isFinite(fileSize) || fileSize <= 0) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'fileSize must be > 0');
+  }
+
+  if (dto.itemId) {
+    const item = await prisma.item.findUnique({ where: { id: dto.itemId } });
+    if (!item || item.jobId !== jobId) {
+      throw new JobMutationError(400, 'VALIDATION_ERROR', `Item ${dto.itemId} does not belong to job ${jobId}`);
+    }
+  }
+
+  const capturedAt = dto.capturedAt ? new Date(dto.capturedAt) : new Date();
+  const evidenceData = {
+    jobId,
+    itemId: dto.itemId ?? null,
+    type: dto.type,
+    storageKey: dto.storageKey,
+    mimeType: dto.mimeType,
+    fileSize: BigInt(Math.round(fileSize)),
+    capturedAt,
+    latitude: dto.latitude ?? null,
+    longitude: dto.longitude ?? null,
+  };
+
+  const evidence = dto.id
+    ? await prisma.evidence.upsert({
+        where: { id: dto.id },
+        update: evidenceData,
+        create: { id: dto.id, ...evidenceData },
+      })
+    : await prisma.evidence.create({ data: evidenceData });
+
+  return {
+    id: evidence.id,
+    jobId: evidence.jobId,
+    itemId: evidence.itemId,
+    type: evidence.type as EvidenceType,
+    storageKey: evidence.storageKey,
+    mimeType: evidence.mimeType,
+    fileSize: Number(evidence.fileSize),
+    capturedAt: evidence.capturedAt.toISOString(),
+    latitude: evidence.latitude !== null ? Number(evidence.latitude) : null,
+    longitude: evidence.longitude !== null ? Number(evidence.longitude) : null,
+    createdAt: evidence.createdAt.toISOString(),
+    updatedAt: evidence.updatedAt.toISOString(),
+  };
+}
+
+function decodeSignatureBase64(input: string): { buffer: Buffer; mimeType: string; ext: string } {
+  const match = /^data:([^;]+);base64,(.+)$/s.exec(input);
+  const mimeType = match ? match[1] : 'image/png';
+  const base64 = match ? match[2] : input;
+  const ext = mimeType === 'image/jpeg' ? 'jpg' : mimeType === 'image/webp' ? 'webp' : 'png';
+  const buffer = Buffer.from(base64, 'base64');
+  if (buffer.length === 0) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'Signature image payload is empty');
+  }
+  return { buffer, mimeType, ext };
+}
+
+export async function completeJobAtomic(
+  jobId: string,
+  actor: AuthPrincipal,
+  dto: CompleteJobRequest,
+  options?: { idempotentReplay?: boolean }
+): Promise<CompleteJobResponse> {
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: JOB_FULL_INCLUDE,
+  });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+  }
+  assertJobOwnership(job, actor);
+
+  // Idempotent replay support for sync retries
+  if (
+    options?.idempotentReplay &&
+    job.status === JobStatus.COMPLETED &&
+    job.completionReceipt
+  ) {
+    const mappedJob = mapJobToModel(job);
+    return {
+      job: mappedJob,
+      completionReceipt: mappedJob.completionReceipt!,
+    };
+  }
+
+  const transitionCheck = canTransitionJob(job.status as JobStatus, JobStatus.COMPLETED);
+  if (!transitionCheck.allowed) {
+    throw new JobMutationError(
+      400,
+      'INVALID_TRANSITION',
+      transitionCheck.reason || 'Invalid transition to COMPLETED'
+    );
+  }
+
+  if (dto.expectedVersion !== undefined && Number(dto.expectedVersion) !== job.version) {
+    throw new JobMutationError(
+      409,
+      'OCC_CONFLICT',
+      `OCC Conflict: Expected version ${dto.expectedVersion} does not match current version ${job.version}`,
+      true
+    );
+  }
+
+  const confirmedByName = (dto.confirmedByName || actor.displayName || '').trim();
+  const signerName = (dto.signerName || '').trim();
+  if (confirmedByName.length < 2) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'confirmedByName must be at least 2 characters');
+  }
+  if (signerName.length < 2) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'signerName must be at least 2 characters');
+  }
+
+  const storage = getStorage();
+  let signatureStorageKey = dto.signatureStorageKey?.trim();
+  let signatureMimeType = 'image/png';
+
+  if (dto.signatureBase64) {
+    const decoded = decodeSignatureBase64(dto.signatureBase64);
+    signatureMimeType = decoded.mimeType;
+    signatureStorageKey = `signatures/${jobId}/${crypto.randomUUID()}.${decoded.ext}`;
+    await storage.put(signatureStorageKey, decoded.buffer, signatureMimeType);
+  } else if (signatureStorageKey) {
+    const exists = await storage.exists(signatureStorageKey);
+    if (!exists) {
+      throw new JobMutationError(
+        400,
+        'VALIDATION_ERROR',
+        `Signature file not found in storage: ${signatureStorageKey}`
+      );
+    }
+  } else {
+    throw new JobMutationError(
+      400,
+      'VALIDATION_ERROR',
+      'Either signatureStorageKey or signatureBase64 is required'
+    );
+  }
+
+  const confirmedAt = dto.confirmedAt ? new Date(dto.confirmedAt) : new Date();
+
+  const updatedJob = await prisma.$transaction(async (tx) => {
+    const receipt = await tx.completionReceipt.create({
+      data: {
+        jobId,
+        confirmedByName,
+        confirmedAt,
+        note: dto.note?.trim() || null,
+      },
+    });
+
+    await tx.signature.create({
+      data: {
+        receiptId: receipt.id,
+        signerName,
+        storageKey: signatureStorageKey!,
+        mimeType: signatureMimeType,
+        signedAt: confirmedAt,
+      },
+    });
+
+    return tx.job.update({
+      where: { id: jobId },
+      data: {
+        status: JobStatus.COMPLETED,
+        deliveryAt: confirmedAt,
+        version: { increment: 1 },
+      },
+      include: JOB_FULL_INCLUDE,
+    });
+  });
+
+  const mappedJob = mapJobToModel(updatedJob);
+  return {
+    job: mappedJob,
+    completionReceipt: mappedJob.completionReceipt!,
+  };
+}

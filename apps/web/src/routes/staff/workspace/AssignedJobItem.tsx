@@ -52,7 +52,12 @@ export const AssignedJobItem: React.FC<AssignedJobItemProps> = ({
           <StatusBadge status={job.status} />
         </div>
         <div className={styles.cardBadges}>
-          <StatusBadge status={isOffline ? SyncStatus.LOCAL : SyncStatus.SYNCED} />
+          <StatusBadge
+            status={
+              (job as JobModel & { localSyncStatus?: SyncStatus }).localSyncStatus ??
+              (isOffline ? SyncStatus.LOCAL : SyncStatus.SYNCED)
+            }
+          />
         </div>
       </div>
 

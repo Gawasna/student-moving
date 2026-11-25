@@ -76,8 +76,15 @@ export function reconcileLocalQueue(
 
     if (serverResult.success) {
       return markItemSynced(item);
-    } else {
-      return markItemFailed(item, serverResult.error || 'Unknown sync error');
     }
+    if (serverResult.conflict || serverResult.errorCode === 'OCC_CONFLICT') {
+      return {
+        ...item,
+        status: SyncStatus.CONFLICT,
+        errorMessage: serverResult.error || 'Version conflict detected',
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    return markItemFailed(item, serverResult.error || 'Unknown sync error');
   });
 }

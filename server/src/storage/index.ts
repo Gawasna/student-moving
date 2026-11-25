@@ -9,6 +9,10 @@ export * from './http.adapter';
 
 let storageInstance: StoragePort | null = null;
 
+export function setStorage(storage: StoragePort | null): void {
+  storageInstance = storage;
+}
+
 export function getStorage(): StoragePort {
   if (!storageInstance) {
     if (ENV.STORAGE_DRIVER === 'http' || (ENV.STORAGE_ENDPOINT && ENV.STORAGE_ENDPOINT.trim() !== '')) {

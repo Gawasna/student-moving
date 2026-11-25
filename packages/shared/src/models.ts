@@ -124,3 +124,21 @@ export interface OfflineJobRecord extends JobModel {
   localSyncStatus: SyncStatus;
   localUpdatedAt: string;
 }
+
+export interface LocalEvidenceRecord extends EvidenceModel {
+  isUploaded: boolean;
+  localUri?: string;
+  localFileKey?: string;
+  localSyncStatus: SyncStatus;
+}
+
+export interface LocalCompletionReceiptRecord extends CompletionReceiptModel {
+  localSyncStatus: SyncStatus;
+}
+
+export interface LocalSignatureRecord extends SignatureModel {
+  isUploaded: boolean;
+  localUri?: string;
+  localFileKey?: string;
+  localSyncStatus: SyncStatus;
+}

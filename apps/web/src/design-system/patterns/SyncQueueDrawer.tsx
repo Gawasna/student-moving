@@ -26,8 +26,14 @@ export const SyncQueueDrawer: React.FC<SyncQueueDrawerProps> = ({
     switch (type) {
       case 'CHECK_IN':
         return 'Check-in điểm lấy đồ';
+      case 'UPDATE_JOB_STATUS':
+        return 'Cập nhật tiến độ công việc';
       case 'CREATE_ITEM':
         return 'Thêm đồ đạc kiểm kê';
+      case 'UPDATE_ITEM':
+        return 'Cập nhật thông tin đồ đạc';
+      case 'DELETE_ITEM':
+        return 'Xóa đồ đạc kiểm kê';
       case 'INSPECT_ITEM':
         return 'Ghi nhận kiểm định tình trạng';
       case 'ATTACH_EVIDENCE':
@@ -94,6 +100,11 @@ export const SyncQueueDrawer: React.FC<SyncQueueDrawerProps> = ({
                     </Text>
                   )}
                 </div>
+                {item.errorMessage && (
+                  <div style={{ marginTop: 'var(--space-1)', color: 'var(--color-danger)', fontSize: 'var(--font-size-caption)' }}>
+                    {item.errorMessage}
+                  </div>
+                )}
               </div>
             )}
           />

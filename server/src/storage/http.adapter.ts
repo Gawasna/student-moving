@@ -24,7 +24,7 @@ export class HttpStorageAdapter implements StoragePort {
       headers: {
         'Content-Type': contentType || 'application/octet-stream',
       },
-      body: data,
+      body: new Uint8Array(data),
     });
 
     if (!res.ok) {

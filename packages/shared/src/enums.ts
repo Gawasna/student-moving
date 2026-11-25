@@ -58,5 +58,6 @@ export const SyncStatus = {
   SYNCED: 'SYNCED',
   FAILED: 'FAILED',
   PENDING_RETRY: 'PENDING_RETRY',
+  CONFLICT: 'CONFLICT',
 } as const;
 export type SyncStatus = (typeof SyncStatus)[keyof typeof SyncStatus];

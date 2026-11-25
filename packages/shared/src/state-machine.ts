@@ -1,4 +1,4 @@
-import { JobStatus, StaffRole } from './enums.js';
+import { ItemCondition, JobStatus, StaffRole } from './enums.js';
 
 /**
  * Valid canonical transitions for JobStatus per DOMAIN.md Section 3
@@ -135,4 +135,29 @@ export function applyOccMutation<T extends { version: number }>(
     ...updates,
     version: entity.version + 1,
   };
+}
+
+const CONDITION_SEVERITY: Record<ItemCondition, number> = {
+  [ItemCondition.GOOD]: 0,
+  [ItemCondition.UNKNOWN]: 1,
+  [ItemCondition.MINOR_DAMAGE]: 2,
+  [ItemCondition.DAMAGED]: 3,
+};
+
+/**
+ * Returns true if the delivery inspection condition represents a degradation
+ * compared to the pickup condition (e.g. GOOD -> MINOR_DAMAGE/DAMAGED,
+ * MINOR_DAMAGE -> DAMAGED, or UNKNOWN -> DAMAGED).
+ */
+export function isConditionDegraded(
+  pickupCondition?: ItemCondition | null,
+  deliveryCondition?: ItemCondition | null
+): boolean {
+  if (!pickupCondition || !deliveryCondition) {
+    return false;
+  }
+  if (pickupCondition === ItemCondition.UNKNOWN && deliveryCondition === ItemCondition.MINOR_DAMAGE) {
+    return false;
+  }
+  return CONDITION_SEVERITY[deliveryCondition] > CONDITION_SEVERITY[pickupCondition];
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, Button, Tag } from 'antd';
 import {
   EnvironmentOutlined,
@@ -8,6 +8,8 @@ import {
 } from '@ant-design/icons';
 import { JobModel, JobStatus } from '@student-moving/shared';
 import { StatusBadge } from '@/design-system';
+import { authService } from '@/services/auth.service';
+import { mediaStorageService } from '@/services/media-storage.service';
 import styles from './CoordinatorWorkspace.module.css';
 
 export interface CoordinatorJobDetailModalProps {
@@ -21,6 +23,36 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   open,
   onClose,
 }) => {
+  const [evidenceUrls, setEvidenceUrls] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!open || !job) return;
+    const token = authService.getStaffSession()?.token;
+    if (!token) return;
+
+    let cancelled = false;
+    const created: string[] = [];
+    const load = async () => {
+      const next: Record<string, string> = {};
+      for (const ev of job.evidences || []) {
+        if (!ev.storageKey) continue;
+        try {
+          const url = await mediaStorageService.fetchAuthenticatedMediaUrl(ev.storageKey, token);
+          created.push(url);
+          next[ev.id] = url;
+        } catch {
+          // Ignore unavailable image
+        }
+      }
+      if (!cancelled) setEvidenceUrls(next);
+    };
+    load();
+    return () => {
+      cancelled = true;
+      created.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [open, job]);
+
   if (!job) return null;
 
   const pickupAddress = job.booking?.pickupAddress || 'Chưa cập nhật';
@@ -182,7 +214,21 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
             <div className={styles.modalFieldLabel}>Ảnh hiện trường lưu trữ</div>
             <div className={styles.modalFieldValue}>
               {evidences.length > 0 ? (
-                <Tag color="cyan">{evidences.length} ảnh đã đồng bộ</Tag>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <Tag color="cyan">{evidences.length} ảnh đã đồng bộ</Tag>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {evidences.map((ev) =>
+                      evidenceUrls[ev.id] ? (
+                        <img
+                          key={ev.id}
+                          src={evidenceUrls[ev.id]}
+                          alt={`Bằng chứng ${ev.type}`}
+                          style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 4 }}
+                        />
+                      ) : null
+                    )}
+                  </div>
+                </div>
               ) : (
                 <span style={{ color: 'var(--color-text-secondary)' }}>Chưa có ảnh</span>
               )}
@@ -192,7 +238,22 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
           <div>
             <div className={styles.modalFieldLabel}>Biên bản bàn giao điện tử</div>
             <div className={styles.modalFieldValue}>
-              {job.status === JobStatus.COMPLETED ? (
+              {job.status === JobStatus.COMPLETED && job.completionReceipt ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ color: '#52c41a', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <CheckCircleOutlined /> Đã ký nhận điện tử
+                  </span>
+                  <span style={{ fontSize: 12 }}>
+                    Nhân viên bàn giao: <strong>{job.completionReceipt.confirmedByName}</strong>
+                  </span>
+                  {job.completionReceipt.signature && (
+                    <span style={{ fontSize: 12 }}>
+                      Người nhận ký: <strong>{job.completionReceipt.signature.signerName}</strong> (
+                      {new Date(job.completionReceipt.signature.signedAt).toLocaleString('vi-VN')})
+                    </span>
+                  )}
+                </div>
+              ) : job.status === JobStatus.COMPLETED ? (
                 <span style={{ color: '#52c41a', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <CheckCircleOutlined /> Đã ký nhận điện tử
                 </span>

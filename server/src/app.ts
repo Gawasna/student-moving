@@ -1,10 +1,8 @@
 import express, { Express, Request, Response } from 'express';
 import cors from 'cors';
-import path from 'path';
 import { apiRouter } from './routes';
 import { healthRouter } from './routes/health.routes';
 import { errorHandler } from './middlewares/errorHandler';
-import { ENV } from './config/env';
 
 export function createApp(): Express {
   const app = express();
@@ -13,9 +11,6 @@ export function createApp(): Express {
   app.use(cors());
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-
-  // Static uploads directory
-  app.use('/uploads', express.static(ENV.STORAGE_PATH));
 
   // Health check directly at root /health and /api/health
   app.use('/health', healthRouter);

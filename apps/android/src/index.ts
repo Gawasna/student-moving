@@ -1,3 +1,3 @@
-export * from './ports/camera';
-export * from './ports/location';
-export * from './ports/filesystem';
+export * from './ports/camera.js';
+export * from './ports/location.js';
+export * from './ports/filesystem.js';

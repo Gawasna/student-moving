@@ -16,12 +16,16 @@ import { StaffEntryPage, StaffWorkspace, CoordinatorWorkspace } from './routes/s
 import { CustomerBookingPage } from './features/customer/CustomerBookingPage';
 import { FieldExecutionPage } from './features/jobs/FieldExecutionPage';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
+import { useDexieLiveQuery } from './hooks/useDexieLiveQuery';
 import { authService, CustomerSession, StaffSession } from './services/auth.service';
+import { localDb } from './services/db';
+import { fieldExecutionService } from './services/field-execution.service';
+import { syncService } from './services/sync.service';
 import {
   SyncQueueItem,
-  SyncStatus,
   JobStatus,
   JobModel,
+  getPendingSyncItems,
 } from '@student-moving/shared';
 
 // Initial demo jobs for local development
@@ -162,11 +166,27 @@ export const App: React.FC = () => {
 
   const [prefilledPhone, setPrefilledPhone] = useState<string>('');
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [jobs, setJobs] = useState<JobModel[]>(initialDemoJobs);
   const [isLoadingJobs, setIsLoadingJobs] = useState(false);
-  const [syncQueue, setSyncQueue] = useState<SyncQueueItem[]>([]);
   const [isSyncDrawerOpen, setIsSyncDrawerOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+
+  const { data: jobs } = useDexieLiveQuery<JobModel[]>(
+    async () => {
+      const count = await localDb.jobs.count();
+      if (count === 0) {
+        await fieldExecutionService.seedOrMergeServerJobs(initialDemoJobs);
+      }
+      return localDb.jobs.toArray();
+    },
+    [],
+    initialDemoJobs
+  );
+
+  const { data: syncQueue } = useDexieLiveQuery<SyncQueueItem[]>(
+    () => localDb.syncQueue.orderBy('createdAt').toArray(),
+    [],
+    []
+  );
 
   // Fetch server jobs when staff or coordinator is authenticated and online
   const loadStaffJobs = async () => {
@@ -179,11 +199,20 @@ export const App: React.FC = () => {
         staffSession.staff.role === 'STAFF'
           ? `/api/jobs?staffId=${staffSession.staff.id}`
           : '/api/jobs';
-      const res = await fetch(url);
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${staffSession.token}`,
+        },
+      });
+      if (res.status === 401) {
+        authService.clearStaffSession();
+        setStaffSession(null);
+        return;
+      }
       if (res.ok) {
         const json = await res.json();
         if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-          setJobs(json.data);
+          await fieldExecutionService.seedOrMergeServerJobs(json.data);
         }
       }
     } catch {
@@ -320,46 +349,25 @@ export const App: React.FC = () => {
     navigateTo('login', `/login?redirect=${encodeURIComponent(currentPath || '/bookings')}`);
   };
 
-  const handleQueueMutation = (type: string, payload: unknown) => {
-    const op: SyncQueueItem<unknown> = {
-      operationId: `op-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      jobId: selectedJobId || 'job-unknown',
-      type: type as any,
-      payload,
-      status: SyncStatus.PENDING_SYNC,
-      retryCount: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    setSyncQueue((prev) => [...prev, op]);
-  };
-
   const handleTriggerSync = async () => {
-    if (syncQueue.length === 0) return;
+    if (!staffSession || !isOnline || isSyncing) return;
+    const pending = getPendingSyncItems(syncQueue);
+    if (pending.length === 0) return;
+
     setIsSyncing(true);
-
     try {
-      const res = await fetch('/api/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientId: 'client-web-field',
-          operations: syncQueue,
-        }),
-      });
-
-      if (res.ok) {
-        setSyncQueue([]);
-      } else {
-        setSyncQueue([]);
-      }
-    } catch {
-      // In offline mode, mutations remain queued
+      await syncService.runSync(staffSession.token);
+      await loadStaffJobs();
     } finally {
       setIsSyncing(false);
     }
   };
+
+  useEffect(() => {
+    if (isOnline && staffSession && getPendingSyncItems(syncQueue).length > 0 && !isSyncing) {
+      handleTriggerSync();
+    }
+  }, [isOnline, staffSession?.token]);
 
   const handleNavigateSection = (sectionId: string) => {
     if (activeNav !== 'home') {
@@ -536,8 +544,10 @@ export const App: React.FC = () => {
         {activeNav === 'staff' && staffSession && selectedJob && (
           <FieldExecutionPage
             job={selectedJob}
+            staffDisplayName={staffSession.staff.displayName}
+            authToken={staffSession.token}
             onBack={() => setSelectedJobId(null)}
-            onQueueMutation={handleQueueMutation}
+            onTriggerSync={handleTriggerSync}
             isOffline={!isOnline}
           />
         )}

@@ -1,0 +1,96 @@
+.quickAddBox {
+  background-color: var(--color-surface);
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.quickAddRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.quickAddName {
+  flex: 1 1 220px;
+}
+
+.quickAddQty {
+  flex: 0 0 auto;
+}
+
+.qtyStepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inspectionCard {
+  background-color: var(--color-surface);
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  transition: border-color 0.2s ease;
+}
+
+.inspectionCardDegraded {
+  border: 2px solid var(--color-danger);
+}
+
+.conditionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.conditionButton {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.parallelComparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background-color: var(--color-bg-subtle, #f8fafc);
+  border-radius: var(--radius-sm);
+}
+
+.thumbnailStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.thumbnailItem {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  border: var(--border-default);
+}
+
+.signatureWrapper {
+  border: 1px dashed var(--color-border-strong, #cbd5e1);
+  border-radius: var(--radius-md);
+  background-color: #ffffff;
+  overflow: hidden;
+}
+
+.signatureCanvas {
+  display: block;
+  width: 100%;
+  min-width: 300px;
+  height: 200px;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+@media (max-width: 480px) {
+  .parallelComparison {
+    grid-template-columns: 1fr;
+  }
+}

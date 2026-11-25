@@ -106,8 +106,14 @@ export interface CheckinJobRequest {
 }
 
 export interface CreateItemRequest {
+  id?: string;
   name: string;
   quantity: number;
+}
+
+export interface UpdateItemRequest {
+  name?: string;
+  quantity?: number;
 }
 
 export interface InspectItemRequest {
@@ -118,11 +124,37 @@ export interface InspectItemRequest {
   inspectedAt: string;
 }
 
+export interface AttachEvidenceRequest {
+  id?: string;
+  itemId?: string | null;
+  type: EvidenceType;
+  storageKey: string;
+  mimeType: string;
+  fileSize: number;
+  capturedAt: string;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface FileUploadResponse {
+  storageKey: string;
+  mimeType: string;
+  fileSize: number;
+}
+
 export interface CompleteJobRequest {
   confirmedByName: string;
+  signerName: string;
   confirmedAt: string;
   note?: string;
+  signatureStorageKey?: string;
   signatureBase64?: string;
+  expectedVersion?: number;
+}
+
+export interface CompleteJobResponse {
+  job: JobModel;
+  completionReceipt: CompletionReceiptModel;
 }
 
 export type CustomerBookingTrackingPhase =

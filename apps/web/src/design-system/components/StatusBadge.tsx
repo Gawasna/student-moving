@@ -64,6 +64,8 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label, style }
         return { color: 'error', text: label || 'Đồng bộ lỗi (Failed)' };
       case SyncStatus.PENDING_RETRY:
         return { color: 'warning', text: label || 'Chờ thử lại (Retrying)' };
+      case SyncStatus.CONFLICT:
+        return { color: 'magenta', text: label || 'Xung đột dữ liệu (Conflict)' };
 
       // Item Condition
       case ItemCondition.GOOD:
