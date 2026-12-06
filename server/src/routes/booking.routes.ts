@@ -9,8 +9,12 @@ import {
   CustomerBookingTrackingDto,
   CustomerBookingTrackingPhase,
   JobStatus,
+  PricingSource,
+  UpdateBookingPricingRequest,
 } from '@student-moving/shared';
 import { prisma } from '../db/prisma';
+import { phoneBloomService } from '../services/phone-bloom.service';
+import { parseGeoPoint, routingService } from '../services/routing.service';
 import {
   AuthenticatedRequest,
   authenticateToken,
@@ -94,11 +98,21 @@ function resolveTracking(booking: {
   };
 }
 
-function mapBookingDetail(b: {
+function mapBookingBase(b: {
   id: string;
   customerId: string;
   pickupAddress: string;
   dropoffAddress: string;
+  pickupLat: number | null;
+  pickupLng: number | null;
+  dropoffLat: number | null;
+  dropoffLng: number | null;
+  approachDistanceKm: unknown;
+  transitDistanceKm: unknown;
+  estimatedPrice: number | null;
+  finalPrice: number | null;
+  pricingSource: string;
+  pricingNote: string | null;
   estimatedVolume: unknown;
   preferredTime: Date;
   status: string;
@@ -113,13 +127,22 @@ function mapBookingDetail(b: {
     createdAt: Date;
     updatedAt: Date;
   };
-  job?: Parameters<typeof resolveTracking>[0]['job'];
-}): CustomerBookingDetailDto {
+}): BookingModel {
   return {
     id: b.id,
     customerId: b.customerId,
     pickupAddress: b.pickupAddress,
     dropoffAddress: b.dropoffAddress,
+    pickupLat: b.pickupLat ?? null,
+    pickupLng: b.pickupLng ?? null,
+    dropoffLat: b.dropoffLat ?? null,
+    dropoffLng: b.dropoffLng ?? null,
+    approachDistanceKm: b.approachDistanceKm != null ? Number(b.approachDistanceKm) : null,
+    transitDistanceKm: b.transitDistanceKm != null ? Number(b.transitDistanceKm) : null,
+    estimatedPrice: b.estimatedPrice ?? null,
+    finalPrice: b.finalPrice ?? null,
+    pricingSource: b.pricingSource as PricingSource,
+    pricingNote: b.pricingNote ?? null,
     estimatedVolume: Number(b.estimatedVolume),
     preferredTime: b.preferredTime.toISOString(),
     status: b.status as BookingStatus,
@@ -134,6 +157,14 @@ function mapBookingDetail(b: {
       createdAt: b.customer.createdAt.toISOString(),
       updatedAt: b.customer.updatedAt.toISOString(),
     },
+  };
+}
+
+function mapBookingDetail(b: Parameters<typeof mapBookingBase>[0] & {
+  job?: Parameters<typeof resolveTracking>[0]['job'];
+}): CustomerBookingDetailDto {
+  return {
+    ...mapBookingBase(b),
     tracking: resolveTracking(b),
   };
 }
@@ -377,6 +408,10 @@ bookingRouter.post(
       phone,
       pickupAddress,
       dropoffAddress,
+      pickupLat,
+      pickupLng,
+      dropoffLat,
+      dropoffLng,
       estimatedVolume,
       preferredTime,
       customerNote,
@@ -471,6 +506,7 @@ bookingRouter.post(
               displayName: `Sinh viên (${cleanPhone.slice(-4)})`,
             },
           });
+          phoneBloomService.recordPhone(createdCustomer.phone);
           resolvedCustomerId = createdCustomer.id;
         }
       } else if (resolvedCustomerId) {
@@ -488,6 +524,7 @@ bookingRouter.post(
                 displayName: `Sinh viên (${cleanPhone.slice(-4)})`,
               },
             });
+            phoneBloomService.recordPhone(custByPhone.phone);
             resolvedCustomerId = custByPhone.id;
           } else {
             res.status(400).json({
@@ -510,11 +547,37 @@ bookingRouter.post(
         }
       }
 
+      const pickupPoint = parseGeoPoint(pickupLat, pickupLng);
+      const dropoffPoint = parseGeoPoint(dropoffLat, dropoffLng);
+
+      let approachDistanceKm: number | null = null;
+      let transitDistanceKm: number | null = null;
+      let estimatedPrice: number | null = null;
+      let pricingSource: PricingSource = PricingSource.PENDING_MANUAL;
+
+      if (pickupPoint && dropoffPoint) {
+        const computed = await routingService.tryComputeQuoteForBooking(pickupPoint, dropoffPoint);
+        if (computed) {
+          approachDistanceKm = computed.quote.approachRouteDistanceKm ?? 0;
+          transitDistanceKm = computed.quote.transitRouteDistanceKm;
+          estimatedPrice = computed.quote.estimatedTotalFee;
+          pricingSource = PricingSource.MAP_ESTIMATE;
+        }
+      }
+
       const booking = await prisma.booking.create({
         data: {
           customerId: resolvedCustomerId,
           pickupAddress: finalPickupAddress,
           dropoffAddress: dropoffAddress.trim(),
+          pickupLat: pickupPoint?.latitude ?? null,
+          pickupLng: pickupPoint?.longitude ?? null,
+          dropoffLat: dropoffPoint?.latitude ?? null,
+          dropoffLng: dropoffPoint?.longitude ?? null,
+          approachDistanceKm,
+          transitDistanceKm,
+          estimatedPrice,
+          pricingSource,
           estimatedVolume: volumeNum,
           preferredTime: new Date(preferredTime),
         },
@@ -523,31 +586,153 @@ bookingRouter.post(
 
       res.status(201).json({
         success: true,
-        data: {
-          id: booking.id,
-          customerId: booking.customerId,
-          pickupAddress: booking.pickupAddress,
-          dropoffAddress: booking.dropoffAddress,
-          estimatedVolume: Number(booking.estimatedVolume),
-          preferredTime: booking.preferredTime.toISOString(),
-          status: booking.status as BookingStatus,
-          cancellationReason: booking.cancellationReason ?? null,
-          cancelledAt: booking.cancelledAt ? booking.cancelledAt.toISOString() : null,
-          createdAt: booking.createdAt.toISOString(),
-          updatedAt: booking.updatedAt.toISOString(),
-          customer: {
-            id: booking.customer.id,
-            phone: booking.customer.phone,
-            displayName: booking.customer.displayName,
-            createdAt: booking.customer.createdAt.toISOString(),
-            updatedAt: booking.customer.updatedAt.toISOString(),
-          },
-        },
+        data: mapBookingBase(booking),
       });
     } catch (error) {
       res.status(500).json({
         success: false,
         error: { code: 'CREATE_BOOKING_FAILED', message: (error as Error).message },
+      });
+    }
+  }
+);
+
+// PATCH /api/bookings/:id/pricing
+bookingRouter.patch(
+  '/:id/pricing',
+  authenticateToken,
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<BookingModel>>) => {
+    const { id } = req.params;
+    const body = (req.body || {}) as Partial<UpdateBookingPricingRequest>;
+
+    if (!UUID_REGEX.test(id)) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Mã đơn đặt lịch không đúng định dạng UUID.' },
+      });
+      return;
+    }
+
+    if (body.mode !== 'RECALCULATE' && body.mode !== 'MANUAL_OVERRIDE') {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Chế độ cập nhật giá phải là RECALCULATE hoặc MANUAL_OVERRIDE.',
+        },
+      });
+      return;
+    }
+
+    try {
+      const existing = await prisma.booking.findUnique({
+        where: { id },
+        include: { customer: true },
+      });
+
+      if (!existing) {
+        res.status(404).json({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'Không tìm thấy đơn đặt lịch yêu cầu.' },
+        });
+        return;
+      }
+
+      if (body.mode === 'RECALCULATE') {
+        const pickupPoint = parseGeoPoint(
+          body.pickupLat ?? existing.pickupLat,
+          body.pickupLng ?? existing.pickupLng
+        );
+        const dropoffPoint = parseGeoPoint(
+          body.dropoffLat ?? existing.dropoffLat,
+          body.dropoffLng ?? existing.dropoffLng
+        );
+
+        if (!pickupPoint || !dropoffPoint) {
+          res.status(400).json({
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Vui lòng ghim đủ tọa độ điểm đón và điểm đến để tính lại đường đi.',
+            },
+          });
+          return;
+        }
+
+        let preview;
+        try {
+          preview = await routingService.previewRouteAndQuote(pickupPoint, dropoffPoint);
+        } catch (err) {
+          res.status(502).json({
+            success: false,
+            error: {
+              code: 'ROUTING_UNAVAILABLE',
+              message:
+                (err as Error).message ||
+                'Không tìm được đường đi trên bản đồ. Vui lòng chuyển sang nhập giá thủ công.',
+            },
+          });
+          return;
+        }
+
+        const updated = await prisma.booking.update({
+          where: { id },
+          data: {
+            pickupLat: pickupPoint.latitude,
+            pickupLng: pickupPoint.longitude,
+            dropoffLat: dropoffPoint.latitude,
+            dropoffLng: dropoffPoint.longitude,
+            pickupAddress:
+              typeof body.pickupAddress === 'string' && body.pickupAddress.trim()
+                ? body.pickupAddress.trim()
+                : existing.pickupAddress,
+            dropoffAddress:
+              typeof body.dropoffAddress === 'string' && body.dropoffAddress.trim()
+                ? body.dropoffAddress.trim()
+                : existing.dropoffAddress,
+            approachDistanceKm: preview.quote.approachRouteDistanceKm ?? 0,
+            transitDistanceKm: preview.quote.transitRouteDistanceKm,
+            estimatedPrice: preview.quote.estimatedTotalFee,
+            finalPrice: preview.quote.estimatedTotalFee,
+            pricingSource: PricingSource.COORDINATOR_RECALCULATED,
+            pricingNote: body.pricingNote?.trim() || null,
+          },
+          include: { customer: true },
+        });
+
+        res.json({ success: true, data: mapBookingBase(updated) });
+        return;
+      }
+
+      // MANUAL_OVERRIDE
+      const finalPriceNum = Number(body.finalPrice);
+      if (!Number.isFinite(finalPriceNum) || finalPriceNum < 0) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Giá chốt thủ công phải là số không âm.',
+          },
+        });
+        return;
+      }
+
+      const updated = await prisma.booking.update({
+        where: { id },
+        data: {
+          finalPrice: Math.round(finalPriceNum),
+          pricingSource: PricingSource.MANUAL_OVERRIDE,
+          pricingNote: body.pricingNote?.trim() || existing.pricingNote,
+        },
+        include: { customer: true },
+      });
+
+      res.json({ success: true, data: mapBookingBase(updated) });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: { code: 'UPDATE_PRICING_FAILED', message: (error as Error).message },
       });
     }
   }

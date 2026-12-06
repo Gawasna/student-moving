@@ -42,24 +42,24 @@ export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
             Đặt Dịch Vụ Chuyển Trọ Thành Công
           </Heading>
 
-          <Text variant="secondary" className={styles.successLead}>
+          <p className={styles.successLead}>
             Yêu cầu của bạn đã được ghi nhận vào hệ thống điều phối xe và nhân viên chuyển trọ sinh viên.
-          </Text>
+          </p>
         </Stack>
 
         {/* Booking Code Card */}
         <Box surface="subtle" border radius="md" className={styles.codeBox}>
-          <Inline justify="space-between" align="center" className={styles.codeRow}>
-            <div>
-              <Text variant="secondary" className={styles.captionText}>
+          <Inline justify="space-between" align="center" wrap className={styles.codeRow}>
+            <div className={styles.codeMeta}>
+              <span className={styles.captionText}>
                 MÃ ĐẶT LỊCH (BOOKING CODE)
-              </Text>
-              <Text weight="semibold" className={styles.bookingCodeValue}>
+              </span>
+              <span className={styles.bookingCodeValue}>
                 {booking.id}
-              </Text>
+              </span>
             </div>
 
-            <Inline gap="xs" align="center">
+            <Inline gap="xs" align="center" wrap>
               <StatusBadge status={booking.status || BookingStatus.CREATED} />
               <Button
                 variant="secondary"
@@ -79,29 +79,47 @@ export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
         <div className={styles.successDetailsGrid}>
           <Box surface="default" border radius="md" className={styles.detailSubCard}>
             <Stack gap="sm">
-              <Text weight="semibold" className={styles.smallText}>
+              <Text weight="semibold" variant="body-sm" className={styles.smallText}>
                 Lộ trình chuyển trọ
               </Text>
 
               <Inline gap="xs" align="flex-start">
                 <MapPin size={16} className={styles.routePinIconPickup} aria-hidden="true" />
-                <div>
-                  <Text variant="secondary" className={styles.microText}>
+                <div className={styles.detailContent}>
+                  <span className={styles.microText}>
                     Địa chỉ đón (Nơi ở cũ):
-                  </Text>
-                  <Text weight="medium" className={styles.detailValueText}>
+                  </span>
+                  <Text weight="medium" variant="body-sm" className={styles.detailValueText}>
                     {booking.pickupAddress}
                   </Text>
                 </div>
               </Inline>
 
               <Inline gap="xs" align="flex-start">
-                <MapPin size={16} className={styles.routePinIconDropoff} aria-hidden="true" />
-                <div>
-                  <Text variant="secondary" className={styles.microText}>
-                    Địa chỉ giao (Nơi ở mới):
+                <MapPin size={16} className={styles.routePinIconPickup} aria-hidden="true" />
+                <div className={styles.detailContent}>
+                  <span className={styles.microText}>
+                    Dự toán chi phí di chuyển:
+                  </span>
+                  <Text weight="semibold" variant="body-sm" className={styles.detailValueText}>
+                    {booking.finalPrice != null || booking.estimatedPrice != null
+                      ? `${(booking.finalPrice ?? booking.estimatedPrice ?? 0).toLocaleString('vi-VN')}đ (Chặng 1: ${
+                          booking.approachDistanceKm && booking.approachDistanceKm > 0
+                            ? `${booking.approachDistanceKm} km`
+                            : 'Miễn phí'
+                        } | Chặng 2: ${booking.transitDistanceKm ?? 0} km)`
+                      : 'Chưa có tọa độ bản đồ — Điều phối viên sẽ tính phí và xác nhận lại sau'}
                   </Text>
-                  <Text weight="medium" className={styles.detailValueText}>
+                </div>
+              </Inline>
+
+              <Inline gap="xs" align="flex-start">
+                <MapPin size={16} className={styles.routePinIconDropoff} aria-hidden="true" />
+                <div className={styles.detailContent}>
+                  <span className={styles.microText}>
+                    Địa chỉ giao (Nơi ở mới):
+                  </span>
+                  <Text weight="medium" variant="body-sm" className={styles.detailValueText}>
                     {booking.dropoffAddress}
                   </Text>
                 </div>
@@ -111,37 +129,37 @@ export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
 
           <Box surface="default" border radius="md" className={styles.detailSubCard}>
             <Stack gap="sm">
-              <Text weight="semibold" className={styles.smallText}>
+              <Text weight="semibold" variant="body-sm" className={styles.smallText}>
                 Thông số vận chuyển &amp; Liên hệ
               </Text>
 
-              <Inline gap="xs" align="center">
+              <Inline gap="xs" align="center" wrap className={styles.detailMetaRow}>
                 <BoxIcon size={16} className={styles.detailMetaIcon} aria-hidden="true" />
-                <Text variant="secondary" className={styles.detailValueText}>
+                <Text variant="body-sm" className={styles.detailValueText}>
                   Khối lượng ước tính:
                 </Text>
-                <Text weight="semibold" className={styles.detailValueText}>
+                <Text weight="semibold" variant="body-sm" className={styles.detailValueText}>
                   {booking.estimatedVolume} m³
                 </Text>
               </Inline>
 
-              <Inline gap="xs" align="center">
+              <Inline gap="xs" align="center" wrap className={styles.detailMetaRow}>
                 <Calendar size={16} className={styles.detailMetaIcon} aria-hidden="true" />
-                <Text variant="secondary" className={styles.detailValueText}>
+                <Text variant="body-sm" className={styles.detailValueText}>
                   Lịch hẹn đón:
                 </Text>
-                <Text weight="semibold" className={styles.detailValueText}>
+                <Text weight="semibold" variant="body-sm" className={styles.detailValueText}>
                   {formattedDate}
                 </Text>
               </Inline>
 
               {booking.customer && (
-                <Inline gap="xs" align="center">
+                <Inline gap="xs" align="center" wrap className={styles.detailMetaRow}>
                   <Phone size={16} className={styles.detailMetaIcon} aria-hidden="true" />
-                  <Text variant="secondary" className={styles.detailValueText}>
+                  <Text variant="body-sm" className={styles.detailValueText}>
                     Điện thoại xác nhận:
                   </Text>
-                  <Text weight="semibold" className={styles.detailValueText}>
+                  <Text weight="semibold" variant="body-sm" className={styles.detailValueText}>
                     {booking.customer.phone}
                   </Text>
                 </Inline>
@@ -155,9 +173,9 @@ export const BookingSuccessCard: React.FC<BookingSuccessCardProps> = ({
           <Stack gap="xs">
             <Inline gap="xs" align="center">
               <Clock size={16} className={styles.nextStepsIcon} aria-hidden="true" />
-              <Text weight="semibold" className={styles.nextStepsTitle}>
+              <span className={styles.nextStepsTitle}>
                 Quy trình tiếp theo:
-              </Text>
+              </span>
             </Inline>
             <ol className={styles.nextStepsList}>
               <li>Điều phối viên sẽ liên hệ qua điện thoại trước giờ hẹn để thẩm định địa hình tiếp cận và chốt phân công xe.</li>

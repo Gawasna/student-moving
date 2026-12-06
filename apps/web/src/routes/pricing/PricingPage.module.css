@@ -8,6 +8,8 @@
 
 /* Section Containers & Background Rhythm */
 .section {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   padding: var(--ds-space-12) 0;
 }
@@ -17,6 +19,8 @@
 }
 
 .sectionInner {
+  position: relative;
+  z-index: 1;
   max-width: 1140px;
   margin: 0 auto;
   padding: 0 var(--ds-space-4);

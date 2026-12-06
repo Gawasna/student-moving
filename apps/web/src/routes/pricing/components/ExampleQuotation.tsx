@@ -1,5 +1,6 @@
 import React from 'react';
 import { Heading, Text, Stack } from '@/design-system';
+import { FieldPhotoFrame, fieldMediaStyles } from '@/components/field-media';
 import { exampleQuotation } from '../data/pricing.mock';
 import styles from '../PricingPage.module.css';
 
@@ -27,7 +28,7 @@ export const ExampleQuotation: React.FC = () => {
             Hồ Sơ Báo Giá Tham Khảo
           </span>
           <span className={styles.quotationHeaderBadge}>
-            {label} • KHÔNG PHẢI HÓA ĐƠN
+            {label}
           </span>
         </div>
 
@@ -98,6 +99,26 @@ export const ExampleQuotation: React.FC = () => {
         <div className={styles.quotationFooterNote}>
           * {note}
         </div>
+      </div>
+
+      {/* Appended Real-Field Context for Pricing Factors */}
+      <div className={`${fieldMediaStyles.photoStrip} ${fieldMediaStyles.stripCols2}`}>
+        <FieldPhotoFrame
+          src="/images/field/stairs-carry.webp"
+          alt="Hai nhân viên Student Moving khiêng tủ đồ bọc màng qua cầu thang bộ khu trọ"
+          badge="Yếu tố cầu thang bộ"
+          title="Minh họa điều kiện khiêng vác cầu thang"
+          description="Phụ phí cầu thang chỉ tính minh bạch khi điểm đi hoặc đến không có thang máy."
+          aspect="wide"
+        />
+        <FieldPhotoFrame
+          src="/images/field/truck-organizing.webp"
+          alt="Nhân viên sắp xếp nệm bọc màng và thùng carton gọn gàng trên thùng xe tải"
+          badge="Tối ưu thùng xe"
+          title="Sắp xếp tối ưu không gian xe tải"
+          description="Đồ đạc được xếp khoa học giúp vừa gọn trong gói xe tiêu chuẩn, tránh phát sinh chuyến."
+          aspect="wide"
+        />
       </div>
     </section>
   );

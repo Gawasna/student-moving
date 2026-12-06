@@ -44,7 +44,7 @@ export const PricingBookingCTA: React.FC<PricingBookingCTAProps> = ({
             )}
           </div>
           <div className={styles.ctaSubtleNote}>
-            Không yêu cầu đặt cọc trước • Nghiệm thu thanh toán trực tiếp khi nhận đủ đồ
+            Không yêu cầu đặt cọc trước; nghiệm thu và thanh toán trực tiếp khi nhận đủ đồ.
           </div>
         </Stack>
       </div>

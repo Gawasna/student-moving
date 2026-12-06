@@ -203,6 +203,18 @@ class BookingService {
   }
 
   async createBooking(payload: CreateBookingRequest): Promise<BookingServiceResult<BookingModel>> {
+    if (!authService.isAuthenticated()) {
+      return {
+        success: false,
+        error: {
+          code: 'AUTH_REQUIRED',
+          message: 'Vui lòng đăng nhập tài khoản khách hàng để đặt dịch vụ.',
+          unauthorized: true,
+          statusCode: 401,
+        },
+      };
+    }
+
     const offlineErr = checkOffline();
     if (offlineErr) return { success: false, error: offlineErr };
 
@@ -214,6 +226,18 @@ class BookingService {
       });
 
       const json = (await res.json().catch(() => null)) as ApiResponse<BookingModel> | null;
+
+      if (handleUnauthorized(res.status)) {
+        return {
+          success: false,
+          error: {
+            code: 'AUTH_REQUIRED',
+            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+            unauthorized: true,
+            statusCode: 401,
+          },
+        };
+      }
 
       if (res.ok && json?.success && json.data) {
         return { success: true, data: json.data };

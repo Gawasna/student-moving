@@ -8,6 +8,7 @@ import { CostConditions } from './components/CostConditions';
 import { PricingNotes } from './components/PricingNotes';
 import { PricingFAQ } from './components/PricingFAQ';
 import { PricingBookingCTA } from './components/PricingBookingCTA';
+import { FieldSectionBackdrop } from '@/components/field-media';
 import styles from './PricingPage.module.css';
 
 export interface PricingPageProps {
@@ -26,6 +27,14 @@ export const PricingPage: React.FC<PricingPageProps> = ({
         className={`${styles.section} ${styles.sectionBase}`}
         data-section-title="Biểu Phí Chuyển Trọ Sinh Viên"
       >
+        <FieldSectionBackdrop
+          src="/images/field/truck-organizing.webp"
+          variant="hero"
+          blur="none"
+          opacity={0.85}
+          focus="right"
+          eager
+        />
         <div className={styles.sectionInner}>
           <PricingIntro
             onNavigateBooking={onNavigateBooking}
@@ -46,7 +55,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
 
       {/* 3. Price Factors (MEDIUM - Editorial Two-Column Factors List) */}
       <section
-        className={`${styles.section} ${styles.sectionBase}`}
+        className={`${styles.section} ${styles.sectionWhite}`}
         data-section-title="Yếu Tố Cấu Thành Chi Phí"
       >
         <div className={styles.sectionInner}>
@@ -56,9 +65,16 @@ export const PricingPage: React.FC<PricingPageProps> = ({
 
       {/* 4. Reference Pricing (HIGH - Primary Visual Anchor: Business Table) */}
       <section
-        className={`${styles.section} ${styles.sectionWhite}`}
+        className={`${styles.section} ${styles.sectionBase}`}
         data-section-title="Bảng Giá Dịch Vụ Tham Khảo"
       >
+        <FieldSectionBackdrop
+          src="/images/field/stairs-carry.webp"
+          variant="canvas"
+          blur="soft"
+          opacity={0.4}
+          focus="center"
+        />
         <div className={styles.sectionInner}>
           <PricingTable />
         </div>
@@ -79,6 +95,13 @@ export const PricingPage: React.FC<PricingPageProps> = ({
         className={`${styles.section} ${styles.sectionBase}`}
         data-section-title="Quy Định Phụ Phí Phát Sinh"
       >
+        <FieldSectionBackdrop
+          src="/images/field/stairs-carry.webp"
+          variant="canvas"
+          blur="soft"
+          opacity={0.4}
+          focus="center"
+        />
         <div className={styles.sectionInner}>
           <CostConditions />
         </div>
@@ -109,6 +132,13 @@ export const PricingPage: React.FC<PricingPageProps> = ({
         className={`${styles.section} ${styles.sectionWhite}`}
         data-section-title="Dự Toán Chi Phí & Đặt Dịch Vụ"
       >
+        <FieldSectionBackdrop
+          src="/images/field/team-alley-moving.webp"
+          variant="white"
+          blur="soft"
+          opacity={0.42}
+          focus="center"
+        />
         <div className={styles.sectionInner}>
           <PricingBookingCTA
             onNavigateBooking={onNavigateBooking}

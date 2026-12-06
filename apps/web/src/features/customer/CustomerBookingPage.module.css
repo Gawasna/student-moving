@@ -2,23 +2,38 @@
 
 .sectionCard {
   padding: var(--ds-space-4);
+  min-width: 0;
 }
 
 .sectionHeading {
-  font-size: var(--ds-font-size-body-lg);
+  font-size: var(--ds-font-size-h3);
+  line-height: var(--ds-line-height-h3);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 .captionText {
   font-size: var(--ds-font-size-caption);
+  line-height: var(--ds-line-height-caption);
+  color: var(--ds-color-text-secondary);
+  margin: 0;
+  overflow-wrap: break-word;
 }
 
 .smallText {
   font-size: var(--ds-font-size-body-sm);
+  line-height: var(--ds-line-height-body-sm);
+  color: var(--ds-color-text);
+  overflow-wrap: break-word;
 }
 
 .microText {
-  font-size: 11px;
+  font-size: var(--ds-font-size-caption);
+  line-height: var(--ds-line-height-caption);
+  color: var(--ds-color-text-secondary);
+  overflow-wrap: break-word;
 }
 
 .formErrorAlert {
@@ -35,22 +50,34 @@
 .formErrorText {
   color: var(--ds-color-danger);
   font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: break-word;
 }
 
 .estimatorToggleRow {
   flex-wrap: wrap;
-  gap: var(--ds-space-2);
+  gap: var(--ds-space-2) var(--ds-space-3);
+}
+
+.estimatorToggleCopy {
+  min-width: 0;
+  flex: 1 1 220px;
 }
 
 .estimatorToggleBtn {
   min-height: 44px;
+  flex-shrink: 0;
 }
 
 .estimatorSparkleIcon {
   color: var(--ds-color-primary);
+  flex-shrink: 0;
 }
 
 .volumeInputWrapper {
+  width: 100%;
   max-width: 280px;
 }
 
@@ -61,6 +88,7 @@
 .volumeInput {
   min-height: 44px;
   font-size: var(--ds-font-size-body-lg);
+  line-height: var(--ds-line-height-body-lg);
 }
 
 .fullWidthControl {
@@ -73,6 +101,7 @@
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
   padding: var(--ds-space-3);
+  min-width: 0;
 }
 
 .pickupPinIcon {
@@ -87,24 +116,45 @@
 
 .addressMetaGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: var(--ds-space-3);
+  min-width: 0;
+}
+
+.addressMetaGrid > * {
+  min-width: 0;
 }
 
 .scheduleGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: var(--ds-space-4);
+  min-width: 0;
+}
+
+.scheduleGrid > * {
+  min-width: 0;
 }
 
 .submitBar {
   padding: var(--ds-space-4);
   background-color: var(--ds-color-bg-surface);
+  min-width: 0;
 }
 
 .submitBarInner {
   flex-wrap: wrap;
   gap: var(--ds-space-3);
+}
+
+.submitDisclaimer {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.submitActions {
+  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .submitButton {
@@ -118,13 +168,14 @@
    ========================================================================== */
 .packageHeader {
   flex-wrap: wrap;
-  gap: var(--ds-space-2);
+  gap: var(--ds-space-1) var(--ds-space-2);
 }
 
 .packageGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: var(--ds-space-3);
+  min-width: 0;
 }
 
 .packageCard:global(.ant-btn) {
@@ -142,6 +193,8 @@
   text-align: left;
   white-space: normal;
   gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
   transition: border-color var(--ds-duration-fast) var(--ds-ease),
     background-color var(--ds-duration-fast) var(--ds-ease);
 }
@@ -159,6 +212,13 @@
 
 .packageCardTop {
   width: 100%;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1) var(--ds-space-2);
+}
+
+.packageCardTitleGroup {
+  min-width: 0;
+  flex: 1 1 130px;
 }
 
 .packageCardIcon {
@@ -168,18 +228,27 @@
 
 .packageCardTitle {
   font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body-sm);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
   margin: 0;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .packageVolumeRange {
   font-size: var(--ds-font-size-caption);
+  line-height: var(--ds-line-height-caption);
   color: var(--ds-color-text-muted);
   font-family: var(--ds-font-mono);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .packageVehicleRow {
   margin-top: auto;
   padding-top: var(--ds-space-1);
+  min-width: 0;
 }
 
 .packageVehicleIcon {
@@ -194,11 +263,17 @@
   padding: var(--ds-space-4);
   background-color: var(--ds-color-bg-subtle);
   border-color: var(--ds-color-border-subtle);
+  min-width: 0;
 }
 
 .estimatorHeader {
   flex-wrap: wrap;
   gap: var(--ds-space-2);
+}
+
+.estimatorTitleGroup {
+  min-width: 0;
+  flex: 1 1 200px;
 }
 
 .estimatorTitleIcon {
@@ -208,12 +283,14 @@
 
 .estimatorResetBtn {
   min-height: 44px;
+  flex-shrink: 0;
 }
 
 .estimatorGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: var(--ds-space-3);
+  min-width: 0;
 }
 
 .estimatorItemCard {
@@ -225,6 +302,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-2);
+  min-width: 0;
 }
 
 .estimatorItemMeta {
@@ -232,6 +310,11 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 2px;
+}
+
+.estimatorQtyGroup {
+  flex-shrink: 0;
 }
 
 .qtyButton:global(.ant-btn) {
@@ -251,6 +334,7 @@
   text-align: center;
   font-weight: var(--ds-font-weight-semibold);
   font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
   font-family: var(--ds-font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -259,22 +343,33 @@
   padding: var(--ds-space-3);
   background-color: var(--ds-color-primary-subtle);
   border: 1px solid var(--ds-color-primary-border);
+  min-width: 0;
 }
 
 .estimatorSummaryRow {
   flex-wrap: wrap;
-  gap: var(--ds-space-2);
+  gap: var(--ds-space-2) var(--ds-space-3);
+}
+
+.estimatorSummaryMeta {
+  min-width: 0;
+  flex: 1 1 180px;
 }
 
 .estimatorTotalValue {
   display: block;
-  font-size: var(--ds-font-size-h3);
+  font-size: var(--ds-font-size-h2);
+  line-height: var(--ds-line-height-h2);
+  font-weight: var(--ds-font-weight-semibold);
   color: var(--ds-color-primary);
   font-family: var(--ds-font-mono);
 }
 
 .estimatorApplyBtn {
   min-height: 44px;
+  height: auto;
+  white-space: normal;
+  flex-shrink: 0;
 }
 
 /* ==========================================================================
@@ -282,6 +377,7 @@
    ========================================================================== */
 .successCard {
   padding: var(--ds-space-6);
+  min-width: 0;
 }
 
 .successHeader {
@@ -310,11 +406,15 @@
 .successLead {
   max-width: 480px;
   font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
+  color: var(--ds-color-text-secondary);
+  margin: 0;
 }
 
 .codeBox {
   padding: var(--ds-space-4);
   background-color: var(--ds-color-bg-subtle);
+  min-width: 0;
 }
 
 .codeRow {
@@ -322,25 +422,46 @@
   gap: var(--ds-space-2);
 }
 
+.codeMeta {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
 .bookingCodeValue {
   display: block;
   font-size: var(--ds-font-size-body-lg);
+  line-height: var(--ds-line-height-body-lg);
+  font-weight: var(--ds-font-weight-semibold);
   font-family: var(--ds-font-mono);
   color: var(--ds-color-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .copyCodeBtn {
   min-height: 44px;
+  flex-shrink: 0;
 }
 
 .successDetailsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: var(--ds-space-4);
+  min-width: 0;
 }
 
 .detailSubCard {
   padding: var(--ds-space-4);
+  min-width: 0;
+}
+
+.detailContent {
+  min-width: 0;
+  flex: 1;
+}
+
+.detailMetaRow {
+  flex-wrap: wrap;
 }
 
 .routePinIconPickup {
@@ -362,13 +483,17 @@
 
 .detailValueText {
   font-size: var(--ds-font-size-body-sm);
+  line-height: var(--ds-line-height-body-sm);
   display: block;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .nextStepsBox {
   padding: var(--ds-space-4);
   background-color: var(--ds-color-warning-bg);
   border-color: var(--ds-color-warning-border);
+  min-width: 0;
 }
 
 .nextStepsIcon {
@@ -379,6 +504,8 @@
 .nextStepsTitle {
   color: var(--ds-color-warning);
   font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .nextStepsList {
@@ -387,6 +514,7 @@
   font-size: var(--ds-font-size-body-sm);
   color: var(--ds-color-text-secondary);
   line-height: var(--ds-line-height-body);
+  overflow-wrap: break-word;
 }
 
 .successActions {
@@ -397,4 +525,35 @@
 .successActionBtn {
   min-height: 44px;
   min-width: 200px;
+}
+
+/* ==========================================================================
+   Responsive Mobile Refinements (375px - 640px)
+   ========================================================================== */
+@media (max-width: 640px) {
+  .sectionCard,
+  .submitBar,
+  .estimatorBox,
+  .successCard {
+    padding: var(--ds-space-3);
+  }
+
+  .estimatorToggleBtn,
+  .estimatorApplyBtn {
+    width: 100%;
+  }
+
+  .submitActions {
+    width: 100%;
+  }
+
+  .submitButton {
+    min-width: 0;
+    flex: 1 1 180px;
+  }
+
+  .successActionBtn {
+    width: 100%;
+    min-width: 0;
+  }
 }

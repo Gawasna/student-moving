@@ -1,6 +1,6 @@
 import React from 'react';
 import { SERVICE_PACKAGES, ServicePackage } from '@student-moving/shared';
-import { Stack, Inline, Text, Heading, StatusBadge, Button } from '@/design-system';
+import { Stack, Inline, Text, StatusBadge, Button } from '@/design-system';
 import { Truck, Package as PackageIcon } from 'lucide-react';
 import styles from '../CustomerBookingPage.module.css';
 
@@ -15,13 +15,13 @@ export const PackageSelector: React.FC<PackageSelectorProps> = ({
 }) => {
   return (
     <Stack gap="sm">
-      <Inline justify="space-between" align="center" className={styles.packageHeader}>
+      <Inline justify="space-between" align="center" wrap className={styles.packageHeader}>
         <Text weight="semibold" variant="body">
           Chọn gói chuyển trọ nhanh (Tùy chọn)
         </Text>
-        <Text variant="secondary" className={styles.captionText}>
+        <span className={styles.captionText}>
           Tự động điền thể tích sàn đề xuất
-        </Text>
+        </span>
       </Inline>
 
       <div className={styles.packageGrid}>
@@ -36,12 +36,12 @@ export const PackageSelector: React.FC<PackageSelectorProps> = ({
               className={`${styles.packageCard} ${isSelected ? styles.packageCardSelected : ''}`.trim()}
               aria-pressed={isSelected}
             >
-              <Inline justify="space-between" align="flex-start" className={styles.packageCardTop}>
-                <Inline gap="xs" align="center">
+              <Inline justify="space-between" align="flex-start" wrap className={styles.packageCardTop}>
+                <Inline gap="xs" align="flex-start" className={styles.packageCardTitleGroup}>
                   <PackageIcon size={16} className={styles.packageCardIcon} aria-hidden="true" />
-                  <Heading level={3} className={styles.packageCardTitle}>
+                  <h3 className={styles.packageCardTitle}>
                     {pkg.name}
-                  </Heading>
+                  </h3>
                 </Inline>
                 {isSelected ? (
                   <StatusBadge status="ACTIVE" label="Đã chọn" />
@@ -52,15 +52,15 @@ export const PackageSelector: React.FC<PackageSelectorProps> = ({
                 )}
               </Inline>
 
-              <Text variant="secondary" className={styles.captionText}>
+              <p className={styles.captionText}>
                 {pkg.tagline}
-              </Text>
+              </p>
 
               <Inline gap="xs" align="center" className={styles.packageVehicleRow}>
                 <Truck size={13} className={styles.packageVehicleIcon} aria-hidden="true" />
-                <Text variant="secondary" className={styles.microText}>
+                <span className={styles.microText}>
                   {pkg.recommendedVehicle}
-                </Text>
+                </span>
               </Inline>
             </Button>
           );

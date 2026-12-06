@@ -53,8 +53,8 @@ export const VolumeEstimator: React.FC<VolumeEstimatorProps> = ({
       className={styles.estimatorBox}
     >
       <Stack gap="md">
-        <Inline justify="space-between" align="center" className={styles.estimatorHeader}>
-          <Inline gap="xs" align="center">
+        <Inline justify="space-between" align="center" wrap className={styles.estimatorHeader}>
+          <Inline gap="xs" align="center" className={styles.estimatorTitleGroup}>
             <Calculator size={18} className={styles.estimatorTitleIcon} aria-hidden="true" />
             <Heading level={3} className={styles.sectionHeading}>
               Công cụ tính thể tích đồ trọ (Volume Estimator)
@@ -71,9 +71,9 @@ export const VolumeEstimator: React.FC<VolumeEstimatorProps> = ({
           </Button>
         </Inline>
 
-        <Text variant="secondary" className={styles.captionText}>
+        <p className={styles.captionText}>
           Chọn số lượng các món đồ dùng sinh viên phổ biến bên dưới để ước lượng tổng thể tích chính xác.
-        </Text>
+        </p>
 
         <div className={styles.estimatorGrid}>
           {STUDENT_MOVING_CATALOG.map((item) => {
@@ -81,15 +81,15 @@ export const VolumeEstimator: React.FC<VolumeEstimatorProps> = ({
             return (
               <div key={item.id} className={styles.estimatorItemCard}>
                 <div className={styles.estimatorItemMeta}>
-                  <Text weight="medium" className={styles.smallText}>
+                  <Text weight="medium" variant="body-sm" className={styles.smallText}>
                     {item.name}
                   </Text>
-                  <Text variant="secondary" className={styles.microText}>
+                  <span className={styles.microText}>
                     {item.volumeM3} m³ / món
-                  </Text>
+                  </span>
                 </div>
 
-                <Inline gap="xs" align="center">
+                <Inline gap="xs" align="center" className={styles.estimatorQtyGroup}>
                   <Button
                     variant="secondary"
                     htmlType="button"
@@ -125,14 +125,14 @@ export const VolumeEstimator: React.FC<VolumeEstimatorProps> = ({
           radius="md"
           className={styles.estimatorSummaryBox}
         >
-          <Inline justify="space-between" align="center" className={styles.estimatorSummaryRow}>
-            <div>
-              <Text variant="secondary" className={styles.captionText}>
+          <Inline justify="space-between" align="center" wrap className={styles.estimatorSummaryRow}>
+            <div className={styles.estimatorSummaryMeta}>
+              <span className={styles.captionText}>
                 Tổng thể tích đồ đã chọn:
-              </Text>
-              <Text weight="semibold" className={styles.estimatorTotalValue}>
+              </span>
+              <span className={styles.estimatorTotalValue}>
                 {roundedVolume > 0 ? `${roundedVolume} m³` : '0 m³ (Chưa chọn đồ)'}
-              </Text>
+              </span>
             </div>
 
             <Button

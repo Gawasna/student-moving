@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { Suspense, lazy, useRef, useState } from 'react';
 import {
   PageShell,
   PageHeader,
@@ -20,9 +20,16 @@ import {
   SERVICE_PACKAGES,
   ServicePackage,
   CreateBookingRequest,
+  GeoPoint,
 } from '@student-moving/shared';
 import { authService } from '../../services/auth.service';
 import { bookingService } from '../../services/booking.service';
+
+const BookingRouteMap = lazy(() =>
+  import('../../components/map/BookingRouteMap').then((m) => ({
+    default: m.BookingRouteMap,
+  }))
+);
 import { PackageSelector } from './components/PackageSelector';
 import { VolumeEstimator } from './components/VolumeEstimator';
 import { BookingSuccessCard } from './components/BookingSuccessCard';
@@ -35,6 +42,7 @@ import {
   ChevronDown,
   ChevronUp,
   AlertCircle,
+  Lock,
   Sparkles,
 } from 'lucide-react';
 import styles from './CustomerBookingPage.module.css';
@@ -42,6 +50,8 @@ import styles from './CustomerBookingPage.module.css';
 export interface CustomerBookingPageProps {
   isOffline: boolean;
   onNavigateBookings?: () => void;
+  onNavigateLogin?: () => void;
+  onUnauthorized?: () => void;
 }
 
 const BOOKING_FIELD_IDS = {
@@ -73,6 +83,8 @@ function buildSummaryItems(errorMap: Record<string, string>): ErrorSummaryItem[]
 export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
   isOffline,
   onNavigateBookings,
+  onNavigateLogin,
+  onUnauthorized,
 }) => {
   // Read query params from URL if navigated from /services or /pricing
   const getInitialParams = () => {
@@ -87,9 +99,9 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
   const initialParams = getInitialParams();
 
-  // Active user or guest phone
+  // Require authenticated customer session
   const customerSession = authService.getSession();
-  const [phone, setPhone] = useState(customerSession?.customer.phone || '0901234567');
+  const [phone, setPhone] = useState(customerSession?.customer.phone || '');
 
   // Package & Volume
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(initialParams.packageId);
@@ -113,6 +125,8 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
   const [dropoffStreet, setDropoffStreet] = useState('123 Vo Van Ngan, Linh Chieu, Thu Duc');
   const [dropoffFloor, setDropoffFloor] = useState('1');
   const [dropoffElevator, setDropoffElevator] = useState<'yes' | 'no'>('no');
+  const [pickupCoords, setPickupCoords] = useState<GeoPoint | null>(null);
+  const [dropoffCoords, setDropoffCoords] = useState<GeoPoint | null>(null);
   const [dropoffAlley, setDropoffAlley] = useState<'truck' | 'walk'>('truck');
 
   // Preferred time (default: 3 hours in future)
@@ -171,6 +185,12 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const activeSession = authService.getSession();
+    if (!activeSession) {
+      setErrors({ form: 'Vui lòng đăng nhập tài khoản khách hàng để gửi yêu cầu đặt dịch vụ.' });
+      onUnauthorized?.();
+      return;
+    }
     if (!validateForm()) return;
 
     setIsSubmitting(true);
@@ -184,11 +204,15 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
     const payload: CreateBookingRequest = {
       pickupAddress: finalPickup,
       dropoffAddress: finalDropoff,
+      pickupLat: pickupCoords?.latitude ?? null,
+      pickupLng: pickupCoords?.longitude ?? null,
+      dropoffLat: dropoffCoords?.latitude ?? null,
+      dropoffLng: dropoffCoords?.longitude ?? null,
       estimatedVolume: parseFloat(volume),
       preferredTime: new Date(preferredTime).toISOString(),
       phone: phone.trim(),
       customerNote: customerNote.trim() || undefined,
-      customerId: customerSession?.customer.id || undefined,
+      customerId: activeSession.customer.id,
       packageId: selectedPackageId || undefined,
     };
 
@@ -198,6 +222,11 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
       if (result.success && result.data) {
         setCreatedBooking(result.data);
       } else if (result.error) {
+        if (result.error.unauthorized) {
+          setErrors({ form: result.error.message });
+          onUnauthorized?.();
+          return;
+        }
         if (result.error.details && Array.isArray(result.error.details)) {
           const detailMap: Record<string, string> = {};
           result.error.details.forEach((d) => {
@@ -246,7 +275,26 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
         description="Ước tính khối lượng đồ đạc trực quan, điền thông tin địa chỉ tiếp cận và đặt lịch chuyển trọ nhanh chóng dưới 3 phút."
       />
 
-      {createdBooking ? (
+      {!customerSession ? (
+        <Box surface="default" border radius="md" className={styles.sectionCard} role="alert">
+          <Stack gap="md" align="start">
+            <Inline gap="xs" align="center">
+              <Lock size={18} aria-hidden="true" />
+              <Heading level={3} className={styles.sectionHeading}>
+                Yêu cầu đăng nhập
+              </Heading>
+            </Inline>
+            <Text variant="secondary">
+              Bạn cần đăng nhập tài khoản khách hàng để truy cập biểu mẫu và gửi yêu cầu đặt dịch vụ chuyển trọ.
+            </Text>
+            {onNavigateLogin && (
+              <Button variant="accent" htmlType="button" onClick={onNavigateLogin}>
+                Đăng nhập để đặt dịch vụ
+              </Button>
+            )}
+          </Stack>
+        </Box>
+      ) : createdBooking ? (
         <BookingSuccessCard
           booking={createdBooking}
           onReset={handleReset}
@@ -273,9 +321,9 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
               >
                 <Inline gap="xs" align="center">
                   <AlertCircle size={18} className={styles.formErrorIcon} aria-hidden="true" />
-                  <Text weight="medium" className={styles.formErrorText}>
+                  <span className={styles.formErrorText}>
                     {errors.form}
-                  </Text>
+                  </span>
                 </Inline>
               </Box>
             )}
@@ -291,14 +339,14 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
             {/* Step 2: Volume & Interactive Estimator */}
             <Box surface="default" border radius="md" className={styles.sectionCard}>
               <Stack gap="md">
-                <Inline justify="space-between" align="center" className={styles.estimatorToggleRow}>
-                  <div>
+                <Inline justify="space-between" align="center" wrap className={styles.estimatorToggleRow}>
+                  <div className={styles.estimatorToggleCopy}>
                     <Heading level={3} className={styles.sectionHeading}>
                       Khối lượng đồ đạc ước tính (m³) *
                     </Heading>
-                    <Text variant="secondary" className={styles.captionText}>
+                    <p className={styles.captionText}>
                       Nhập trực tiếp hoặc sử dụng công cụ tính thể tích đồ trọ sinh viên
-                    </Text>
+                    </p>
                   </div>
 
                   <Button
@@ -353,12 +401,27 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                   Thông tin địa điểm &amp; Tiếp cận hiện trường *
                 </Heading>
 
+                <Suspense fallback={<Text variant="caption" color="secondary">Đang tải bản đồ...</Text>}>
+                  <BookingRouteMap
+                    pickup={pickupCoords}
+                    dropoff={dropoffCoords}
+                    onChangePickup={(point, label) => {
+                      setPickupCoords(point);
+                      if (label) setPickupStreet(label);
+                    }}
+                    onChangeDropoff={(point, label) => {
+                      setDropoffCoords(point);
+                      if (label) setDropoffStreet(label);
+                    }}
+                  />
+                </Suspense>
+
                 {/* Pickup Address Group */}
                 <div className={styles.addressGroupCard}>
                   <Stack gap="sm">
                     <Inline gap="xs" align="center">
                       <MapPin size={16} className={styles.pickupPinIcon} aria-hidden="true" />
-                      <Text weight="semibold" className={styles.smallText}>
+                      <Text weight="semibold" variant="body-sm" className={styles.smallText}>
                         Địa chỉ đón (Nơi ở cũ)
                       </Text>
                     </Inline>
@@ -420,7 +483,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                   <Stack gap="sm">
                     <Inline gap="xs" align="center">
                       <MapPin size={16} className={styles.dropoffPinIcon} aria-hidden="true" />
-                      <Text weight="semibold" className={styles.smallText}>
+                      <Text weight="semibold" variant="body-sm" className={styles.smallText}>
                         Địa chỉ giao (Nơi ở mới)
                       </Text>
                     </Inline>
@@ -542,12 +605,12 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
               radius="md"
               className={styles.submitBar}
             >
-              <Inline justify="space-between" align="center" className={styles.submitBarInner}>
-                <Text variant="secondary" className={styles.captionText}>
+              <Inline justify="space-between" align="center" wrap className={styles.submitBarInner}>
+                <p className={`${styles.captionText} ${styles.submitDisclaimer}`}>
                   Bằng việc gửi yêu cầu, bạn đồng ý với chính sách phục vụ chuyển trọ sinh viên minh bạch giá.
-                </Text>
+                </p>
 
-                <Inline gap="sm">
+                <Inline gap="sm" wrap className={styles.submitActions}>
                   <Button
                     variant="secondary"
                     htmlType="button"
