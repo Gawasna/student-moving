@@ -4,8 +4,14 @@ import {
   InspectionCheckpoint,
   ItemCondition,
   JobStatus,
+  PricingSource,
   StaffStatus
 } from './enums.js';
+import {
+  GeoPoint,
+  PricingConfig,
+  RouteQuoteBreakdown,
+} from './pricing.js';
 import {
   BookingModel,
   CompletionReceiptModel,
@@ -27,6 +33,11 @@ import {
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
+  meta?: {
+    hasMore?: boolean;
+    nextCursor?: string | null;
+    [key: string]: unknown;
+  };
   error?: {
     code: string;
     message: string;
@@ -57,6 +68,8 @@ export interface AuthLoginRequest {
 
 export interface AuthLoginResponse {
   token: string;
+  refreshToken?: string;
+  expiresAt?: string;
   user: CustomerModel | StaffModel;
   role: 'customer' | 'staff' | 'coordinator';
 }
@@ -70,6 +83,8 @@ export interface CustomerSignupRequest extends CustomerSignupDto {}
 
 export interface CustomerSignupResponse {
   token: string;
+  refreshToken?: string;
+  expiresAt?: string;
   customer: CustomerProfileDto;
 }
 
@@ -77,6 +92,8 @@ export interface CustomerLoginRequest extends CustomerLoginDto {}
 
 export interface CustomerLoginResponse {
   token: string;
+  refreshToken?: string;
+  expiresAt?: string;
   customer: CustomerProfileDto;
 }
 
@@ -84,19 +101,74 @@ export interface StaffLoginRequest extends StaffLoginDto {}
 
 export interface StaffLoginResponse {
   token: string;
+  refreshToken?: string;
+  expiresAt?: string;
   role: 'staff' | 'coordinator';
   user: StaffProfileDto;
+}
+
+export interface AuthRefreshRequest {
+  refreshToken: string;
+}
+
+export interface AuthRefreshResponse {
+  token: string;
+  refreshToken: string;
+  expiresAt: string;
+  role: 'customer' | 'staff' | 'coordinator';
+}
+
+export interface AuthLogoutRequest {
+  refreshToken?: string;
+  devicePushToken?: string;
 }
 
 export interface CreateBookingRequest {
   pickupAddress: string;
   dropoffAddress: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  dropoffLat?: number | null;
+  dropoffLng?: number | null;
   estimatedVolume: number;
   preferredTime: string; // ISO 8601 string
   phone?: string;
   customerId?: string;
   customerNote?: string;
   packageId?: string;
+}
+
+export interface MapConfigResponse extends PricingConfig {}
+
+export interface GeocodeCandidate {
+  displayName: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface RoutePreviewRequest {
+  pickup: GeoPoint;
+  dropoff: GeoPoint;
+}
+
+export interface RoutePreviewResponse {
+  quote: RouteQuoteBreakdown;
+  approachGeometry: [number, number][] | null; // [lat, lng] polyline
+  transitGeometry: [number, number][]; // [lat, lng] polyline
+}
+
+export type CoordinatorPricingMode = 'RECALCULATE' | 'MANUAL_OVERRIDE';
+
+export interface UpdateBookingPricingRequest {
+  mode: CoordinatorPricingMode;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  dropoffLat?: number | null;
+  dropoffLng?: number | null;
+  pickupAddress?: string;
+  dropoffAddress?: string;
+  finalPrice?: number;
+  pricingNote?: string;
 }
 
 export interface CheckinJobRequest {

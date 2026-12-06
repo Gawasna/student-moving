@@ -161,6 +161,7 @@ export interface AuthPrincipal {
   displayName: string;
   role: AuthRole;
   status?: StaffStatus;
+  sid?: string;
 }
 
 /**
@@ -173,6 +174,7 @@ export interface JwtTokenPayload {
   role: AuthRole | UserRole | 'customer' | 'staff' | 'coordinator';
   displayName?: string;
   status?: StaffStatus;
+  sid?: string;
   iat?: number;
   exp?: number;
 }
@@ -191,6 +193,8 @@ export interface AuthErrorDto {
  */
 export interface CustomerSession {
   token: string;
+  refreshToken?: string;
+  expiresAt?: string;
   customer: CustomerProfileDto;
 }
 
@@ -199,6 +203,8 @@ export interface CustomerSession {
  */
 export interface StaffSession {
   token: string;
+  refreshToken?: string;
+  expiresAt?: string;
   staff: StaffProfileDto;
 }
 

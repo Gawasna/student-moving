@@ -12,8 +12,41 @@ const CANONICAL_SUCCESSOR_MAP: Record<JobStatus, JobStatus | null> = {
   [JobStatus.IN_TRANSIT]: JobStatus.DELIVERY_INSPECTION,
   [JobStatus.DELIVERY_INSPECTION]: JobStatus.COMPLETED,
   [JobStatus.COMPLETED]: null,
+  [JobStatus.CLIENT_CONFIRMED]: null,
+  [JobStatus.CLOSED]: null,
   [JobStatus.ABANDONED]: null,
 };
+
+export type JobTransitionActorRole = StaffRole | 'CUSTOMER' | 'SYSTEM';
+
+export interface JobTransitionOptions {
+  abandonedReason?: string;
+  reopenedReason?: string;
+  actorRole?: JobTransitionActorRole;
+}
+
+const REOPENABLE_TARGET_STATES = new Set<JobStatus>([
+  JobStatus.IN_PROGRESS,
+  JobStatus.COMPLETED,
+]);
+
+const STAFF_CHAT_ALLOWED_STATES = new Set<JobStatus>([
+  JobStatus.ASSIGNED,
+  JobStatus.IN_PROGRESS,
+  JobStatus.PICKUP_COMPLETED,
+  JobStatus.IN_TRANSIT,
+  JobStatus.DELIVERY_INSPECTION,
+  JobStatus.COMPLETED,
+  JobStatus.CLIENT_CONFIRMED,
+]);
+
+/**
+ * Returns true when field staff retain chat access in the customer's room
+ * for a Job in the given status.
+ */
+export function isStaffChatAllowedForJobStatus(status: JobStatus): boolean {
+  return STAFF_CHAT_ALLOWED_STATES.has(status);
+}
 
 /**
  * States that permit transition to ABANDONED
@@ -38,22 +71,74 @@ export interface TransitionValidationResult {
 export function canTransitionJob(
   currentStatus: JobStatus,
   targetStatus: JobStatus,
-  options?: { abandonedReason?: string }
+  options?: JobTransitionOptions
 ): TransitionValidationResult {
-  // Terminal states cannot transition to anything
-  if (currentStatus === JobStatus.COMPLETED || currentStatus === JobStatus.ABANDONED) {
-    return {
-      allowed: false,
-      reason: `Cannot transition from terminal state ${currentStatus}`,
-    };
-  }
-
   // Same state is a no-op / disallowed transition
   if (currentStatus === targetStatus) {
     return {
       allowed: false,
       reason: `Job is already in state ${currentStatus}`,
     };
+  }
+
+  // ABANDONED is strictly terminal
+  if (currentStatus === JobStatus.ABANDONED) {
+    return {
+      allowed: false,
+      reason: `Cannot transition from terminal state ${currentStatus}`,
+    };
+  }
+
+  // Closure step 1: COMPLETED -> CLIENT_CONFIRMED (Customer or System auto-confirm)
+  if (currentStatus === JobStatus.COMPLETED) {
+    if (
+      targetStatus === JobStatus.CLIENT_CONFIRMED &&
+      (options?.actorRole === 'CUSTOMER' || options?.actorRole === 'SYSTEM')
+    ) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Transition from ${JobStatus.COMPLETED} to ${targetStatus} is not allowed for actor ${options?.actorRole ?? 'UNKNOWN'}`,
+    };
+  }
+
+  // Closure step 2: CLIENT_CONFIRMED -> CLOSED (Coordinator only)
+  if (currentStatus === JobStatus.CLIENT_CONFIRMED) {
+    if (
+      targetStatus === JobStatus.CLOSED &&
+      options?.actorRole === StaffRole.COORDINATOR
+    ) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Transition from ${JobStatus.CLIENT_CONFIRMED} to ${targetStatus} requires COORDINATOR`,
+    };
+  }
+
+  // Reopen: CLOSED -> IN_PROGRESS | COMPLETED (Coordinator only + mandatory reopenedReason)
+  if (currentStatus === JobStatus.CLOSED) {
+    if (options?.actorRole !== StaffRole.COORDINATOR) {
+      return {
+        allowed: false,
+        reason: `Reopening a ${JobStatus.CLOSED} job requires COORDINATOR role`,
+      };
+    }
+    if (!REOPENABLE_TARGET_STATES.has(targetStatus)) {
+      return {
+        allowed: false,
+        reason: `Closed job can only reopen to IN_PROGRESS or COMPLETED, not ${targetStatus}`,
+      };
+    }
+    const reason = options?.reopenedReason?.trim();
+    if (!reason || reason.length < 5) {
+      return {
+        allowed: false,
+        reason: 'Reopening a closed job requires a reopenedReason with at least 5 characters',
+      };
+    }
+    return { allowed: true };
   }
 
   // Transition to ABANDONED
@@ -92,7 +177,7 @@ export function canTransitionJob(
 export function assertJobTransition(
   currentStatus: JobStatus,
   targetStatus: JobStatus,
-  options?: { abandonedReason?: string }
+  options?: JobTransitionOptions
 ): void {
   const result = canTransitionJob(currentStatus, targetStatus, options);
   if (!result.allowed) {

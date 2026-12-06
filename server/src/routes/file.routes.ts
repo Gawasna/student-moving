@@ -144,8 +144,41 @@ fileRouter.get(
       const job = evidence?.job ?? signature?.receipt?.job ?? null;
       let mimeType = evidence?.mimeType ?? signature?.mimeType ?? 'application/octet-stream';
 
+      const chatMessage =
+        !evidence && !signature && storageKey.startsWith('evidences/chat/')
+          ? await prisma.chatMessage.findFirst({
+              where: {
+                OR: [{ attachmentKey: storageKey }, { thumbnailKey: storageKey }],
+              },
+              select: { roomId: true, attachmentMime: true },
+            })
+          : null;
+
+      if (chatMessage?.attachmentMime) {
+        mimeType = chatMessage.attachmentMime;
+      }
+
       if (req.user!.role !== 'coordinator') {
-        if (!job) {
+        if (storageKey.startsWith('evidences/chat/')) {
+          const parts = storageKey.split('/');
+          const roomId = chatMessage?.roomId ?? (parts.length >= 3 ? parts[2] : null);
+          const membership = roomId
+            ? await prisma.roomMembership.findFirst({
+                where: {
+                  roomId,
+                  memberId: req.user!.id,
+                  status: 'ACTIVE',
+                },
+              })
+            : null;
+          if (!membership) {
+            res.status(403).json({
+              success: false,
+              error: { code: 'FORBIDDEN', message: 'Không có quyền truy cập tệp này.' },
+            });
+            return;
+          }
+        } else if (!job) {
           // Allow staff access to their own pre-uploaded key scoped by jobId prefix
           const parts = storageKey.split('/');
           const inferredJobId = parts.length >= 2 ? parts[1] : null;

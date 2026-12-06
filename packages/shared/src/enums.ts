@@ -25,6 +25,8 @@ export const JobStatus = {
   IN_TRANSIT: 'IN_TRANSIT',
   DELIVERY_INSPECTION: 'DELIVERY_INSPECTION',
   COMPLETED: 'COMPLETED',
+  CLIENT_CONFIRMED: 'CLIENT_CONFIRMED',
+  CLOSED: 'CLOSED',
   ABANDONED: 'ABANDONED',
 } as const;
 export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
@@ -61,3 +63,84 @@ export const SyncStatus = {
   CONFLICT: 'CONFLICT',
 } as const;
 export type SyncStatus = (typeof SyncStatus)[keyof typeof SyncStatus];
+
+export const PricingSource = {
+  MAP_ESTIMATE: 'MAP_ESTIMATE',
+  COORDINATOR_RECALCULATED: 'COORDINATOR_RECALCULATED',
+  MANUAL_OVERRIDE: 'MANUAL_OVERRIDE',
+  PENDING_MANUAL: 'PENDING_MANUAL',
+} as const;
+export type PricingSource = (typeof PricingSource)[keyof typeof PricingSource];
+
+export const ChatRoomStatus = {
+  OPEN: 'OPEN',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+export type ChatRoomStatus = (typeof ChatRoomStatus)[keyof typeof ChatRoomStatus];
+
+export const CoordinatorAssignmentStatus = {
+  PENDING_CLAIM: 'PENDING_CLAIM',
+  ACTIVE: 'ACTIVE',
+  RELEASED: 'RELEASED',
+  COMPLETED: 'COMPLETED',
+} as const;
+export type CoordinatorAssignmentStatus =
+  (typeof CoordinatorAssignmentStatus)[keyof typeof CoordinatorAssignmentStatus];
+
+export const RoomMemberType = {
+  CUSTOMER: 'CUSTOMER',
+  COORDINATOR: 'COORDINATOR',
+  STAFF: 'STAFF',
+} as const;
+export type RoomMemberType = (typeof RoomMemberType)[keyof typeof RoomMemberType];
+
+export const RoomMembershipStatus = {
+  ACTIVE: 'ACTIVE',
+  LOCKED: 'LOCKED',
+  REVOKED: 'REVOKED',
+} as const;
+export type RoomMembershipStatus =
+  (typeof RoomMembershipStatus)[keyof typeof RoomMembershipStatus];
+
+export const ChatSenderType = {
+  CUSTOMER: 'CUSTOMER',
+  COORDINATOR: 'COORDINATOR',
+  STAFF: 'STAFF',
+  SYSTEM: 'SYSTEM',
+} as const;
+export type ChatSenderType = (typeof ChatSenderType)[keyof typeof ChatSenderType];
+
+export const ChatMessageType = {
+  TEXT: 'TEXT',
+  CONTEXT_CARD: 'CONTEXT_CARD',
+  IMAGE: 'IMAGE',
+  LOCATION: 'LOCATION',
+  SYSTEM: 'SYSTEM',
+} as const;
+export type ChatMessageType = (typeof ChatMessageType)[keyof typeof ChatMessageType];
+
+export const ChatRefType = {
+  BOOKING: 'BOOKING',
+  JOB: 'JOB',
+} as const;
+export type ChatRefType = (typeof ChatRefType)[keyof typeof ChatRefType];
+
+export const NotificationRecipientType = {
+  CUSTOMER: 'CUSTOMER',
+  STAFF: 'STAFF',
+} as const;
+export type NotificationRecipientType =
+  (typeof NotificationRecipientType)[keyof typeof NotificationRecipientType];
+
+export const NotificationType = {
+  NEW_MESSAGE: 'NEW_MESSAGE',
+  ROOM_OFFER: 'ROOM_OFFER',
+  ROOM_CLAIMED: 'ROOM_CLAIMED',
+} as const;
+export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
+
+export const PushPlatform = {
+  WEB_PUSH: 'WEB_PUSH',
+  FCM_ANDROID: 'FCM_ANDROID',
+} as const;
+export type PushPlatform = (typeof PushPlatform)[keyof typeof PushPlatform];

@@ -7,6 +7,7 @@ import {
   assertJobTransition,
   canAssignStaffToJob,
   applyOccMutation,
+  isStaffChatAllowedForJobStatus,
 } from '../src/index.js';
 
 /**
@@ -97,7 +98,7 @@ describe('Shared Domain: State Machine & OCC Invariants', () => {
       }
     });
 
-    it('should strictly reject transitions originating from terminal states (COMPLETED, ABANDONED)', () => {
+    it('should strictly reject unprivileged or invalid transitions from COMPLETED and terminal ABANDONED', () => {
       const terminalStates = [JobStatus.COMPLETED, JobStatus.ABANDONED];
       const allStates = Object.values(JobStatus);
 
@@ -107,7 +108,7 @@ describe('Shared Domain: State Machine & OCC Invariants', () => {
           assert.strictEqual(
             result.allowed,
             false,
-            `Expected terminal state ${terminal} to disallow transition to ${target}`
+            `Expected state ${terminal} without authorized actorRole to disallow transition to ${target}`
           );
           assert.throws(
             () => assertJobTransition(terminal, target),
@@ -115,6 +116,76 @@ describe('Shared Domain: State Machine & OCC Invariants', () => {
           );
         }
       }
+    });
+
+    it('should enforce 2-step closure (COMPLETED -> CLIENT_CONFIRMED -> CLOSED) and Coordinator reopen with reason', () => {
+      // Customer or System can confirm COMPLETED -> CLIENT_CONFIRMED
+      assert.strictEqual(
+        canTransitionJob(JobStatus.COMPLETED, JobStatus.CLIENT_CONFIRMED, { actorRole: 'CUSTOMER' }).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.COMPLETED, JobStatus.CLIENT_CONFIRMED, { actorRole: 'SYSTEM' }).allowed,
+        true
+      );
+      // Staff or Coordinator cannot bypass customer confirmation
+      assert.strictEqual(
+        canTransitionJob(JobStatus.COMPLETED, JobStatus.CLIENT_CONFIRMED, { actorRole: StaffRole.STAFF }).allowed,
+        false
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.COMPLETED, JobStatus.CLOSED, { actorRole: StaffRole.COORDINATOR }).allowed,
+        false
+      );
+
+      // Coordinator closes CLIENT_CONFIRMED -> CLOSED
+      assert.strictEqual(
+        canTransitionJob(JobStatus.CLIENT_CONFIRMED, JobStatus.CLOSED, { actorRole: StaffRole.COORDINATOR }).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.CLIENT_CONFIRMED, JobStatus.CLOSED, { actorRole: 'CUSTOMER' }).allowed,
+        false
+      );
+
+      // Coordinator reopens CLOSED -> IN_PROGRESS | COMPLETED only with valid reopenedReason
+      assert.strictEqual(
+        canTransitionJob(JobStatus.CLOSED, JobStatus.IN_PROGRESS, {
+          actorRole: StaffRole.COORDINATOR,
+          reopenedReason: 'abc',
+        }).allowed,
+        false
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.CLOSED, JobStatus.IN_PROGRESS, {
+          actorRole: StaffRole.COORDINATOR,
+          reopenedReason: 'Khách báo thiếu đồ cần kiểm tra lại',
+        }).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.CLOSED, JobStatus.COMPLETED, {
+          actorRole: StaffRole.COORDINATOR,
+          reopenedReason: 'Mở lại để xác nhận biên bản bổ sung',
+        }).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.CLOSED, JobStatus.IN_PROGRESS, {
+          actorRole: StaffRole.STAFF,
+          reopenedReason: 'Staff cannot reopen',
+        }).allowed,
+        false
+      );
+    });
+
+    it('should evaluate isStaffChatAllowedForJobStatus accurately across all statuses', () => {
+      assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.ASSIGNED), true);
+      assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.IN_PROGRESS), true);
+      assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.COMPLETED), true);
+      assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.CLIENT_CONFIRMED), true);
+      assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.CLOSED), false);
+      assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.ABANDONED), false);
     });
 
     it('should strictly reject illegal skipping and reversals in the lifecycle', () => {

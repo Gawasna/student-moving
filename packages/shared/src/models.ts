@@ -4,6 +4,7 @@ import {
   InspectionCheckpoint,
   ItemCondition,
   JobStatus,
+  PricingSource,
   StaffRole,
   StaffStatus,
   SyncStatus
@@ -32,6 +33,16 @@ export interface BookingModel {
   customerId: string;
   pickupAddress: string;
   dropoffAddress: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  dropoffLat?: number | null;
+  dropoffLng?: number | null;
+  approachDistanceKm?: number | null;
+  transitDistanceKm?: number | null;
+  estimatedPrice?: number | null;
+  finalPrice?: number | null;
+  pricingSource?: PricingSource;
+  pricingNote?: string | null;
   estimatedVolume: number;
   preferredTime: string;
   status: BookingStatus;

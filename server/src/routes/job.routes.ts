@@ -17,9 +17,12 @@ import {
   assignJobStaff,
   attachJobEvidence,
   checkInJob,
+  closeJobByCoordinator,
   completeJobAtomic,
+  confirmJobByCustomer,
   createJobItem,
   mapJobToModel,
+  reopenJobByCoordinator,
   updateJobStatus,
   upsertItemInspection,
 } from '../services/job-mutation.service';
@@ -198,6 +201,48 @@ jobRouter.post(
       res.status(200).json({ success: true, data: result });
     } catch (error) {
       handleJobError(res, error, 'COMPLETE_JOB_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/confirm-completion
+jobRouter.post(
+  '/:id/confirm-completion',
+  requireRoles('customer'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<{ status: JobStatus; version: number }>>) => {
+    try {
+      const data = await confirmJobByCustomer(req.params.id, req.user!);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'CONFIRM_COMPLETION_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/close
+jobRouter.post(
+  '/:id/close',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<{ status: JobStatus; version: number }>>) => {
+    try {
+      const data = await closeJobByCoordinator(req.params.id, req.user!);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'CLOSE_JOB_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/reopen
+jobRouter.post(
+  '/:id/reopen',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<{ status: JobStatus; version: number }>>) => {
+    try {
+      const data = await reopenJobByCoordinator(req.params.id, req.user!, req.body);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'REOPEN_JOB_FAILED');
     }
   }
 );
