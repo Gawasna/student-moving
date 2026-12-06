@@ -44,7 +44,7 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
   });
 
   return (
-    <div>
+    <div className={styles.assignedJobListRoot}>
       <div className={styles.toolbarCard}>
         <div className={styles.filterControls}>
           <Input

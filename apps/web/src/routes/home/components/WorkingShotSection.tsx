@@ -1,5 +1,6 @@
 import React from 'react';
 import { Heading, Text, Stack } from '@/design-system';
+import { FieldPhotoFrame, fieldMediaStyles } from '@/components/field-media';
 import styles from '../HomePage.module.css';
 
 export const WorkingShotSection: React.FC = () => {
@@ -17,10 +18,7 @@ export const WorkingShotSection: React.FC = () => {
       <div className={styles.workingShotContainer}>
         <div className={styles.workingShotHeader}>
           <span className={styles.workingShotHeaderTitle}>
-            HỒ SƠ HIỆN TRƯỜNG • ĐỐI CHIẾU TRỰC TIẾP
-          </span>
-          <span className={styles.workingShotHeaderBadge}>
-            THỰC HIỆN TẠI CHỖ
+            Quy trình kiểm kê và đối chiếu tại chỗ
           </span>
         </div>
 
@@ -33,22 +31,22 @@ export const WorkingShotSection: React.FC = () => {
 
             <div className={styles.workingShotSceneItem}>
               <span className={styles.workingShotItemLabel}>1. Lập danh mục kiện đồ</span>
-              <span className={styles.workingShotMetricPrimary}>12 Kiện Đã Đếm</span>
+              <span className={styles.workingShotMetricPrimary}>Kiểm đếm tại chỗ</span>
             </div>
 
             <div className={styles.workingShotSceneItem}>
               <span className={styles.workingShotItemLabel}>2. Chụp ảnh vết xước có sẵn</span>
-              <span className={styles.workingShotMetricPrimary}>02 Ảnh Đã Lưu</span>
+              <span className={styles.workingShotMetricPrimary}>Lưu hồ sơ ảnh</span>
             </div>
 
             <div className={styles.workingShotSceneItem}>
               <span className={styles.workingShotItemLabel}>3. Bốc xếp &amp; di chuyển an toàn</span>
-              <span className={styles.workingShotMetricMuted}>Xe Chuyên Dụng</span>
+              <span className={styles.workingShotMetricMuted}>Xe chuyên dụng</span>
             </div>
 
             <div className={styles.workingShotSceneItem}>
               <span className={styles.workingShotItemLabel}>4. Bàn giao tận tay phòng mới</span>
-              <span className={styles.workingShotMetricSuccess}>Ký Nhận Số</span>
+              <span className={styles.workingShotMetricSuccess}>Ký nhận điện tử</span>
             </div>
           </div>
 
@@ -69,6 +67,26 @@ export const WorkingShotSection: React.FC = () => {
             </Stack>
           </div>
         </div>
+      </div>
+
+      {/* Appended Real-Field Photography Layer */}
+      <div className={`${fieldMediaStyles.photoStrip} ${fieldMediaStyles.stripCols2}`}>
+        <FieldPhotoFrame
+          src="/images/field/loading-truck-building.webp"
+          alt="Nhân viên Student Moving bốc xếp thùng carton, ghế xoay và nệm bọc màng PE lên xe tải"
+          badge="Thực địa bốc xếp"
+          title="Đóng gói & xếp xe chuyên nghiệp"
+          description="Đồ dễ trầy xước như nệm, ghế làm việc được bọc màng co PE trước khi đưa lên thùng xe."
+          aspect="wide"
+        />
+        <FieldPhotoFrame
+          src="/images/field/narrow-alley-loading.webp"
+          alt="Đội chuyển trọ Student Moving dùng xe đẩy tay và bốc xếp đồ đạc trong ngõ nhỏ"
+          badge="Thực địa ngõ hẹp"
+          title="Linh hoạt trong ngõ nhỏ khu trọ"
+          description="Trang bị xe đẩy tay và phân công 2–3 nhân viên trung chuyển đồ gọn gàng ra điểm đỗ xe."
+          aspect="wide"
+        />
       </div>
     </section>
   );

@@ -63,29 +63,28 @@ export const OperationalAssurance: React.FC = () => {
         {/* Right Column: Illustrative Operational Verification Record */}
         <div className={styles.assuranceRecordCard}>
           <div className={styles.assuranceRecordHeader}>
-            <span className={styles.assuranceRecordTitle}>HỒ SƠ ĐỐI CHIẾU HIỆN TRƯỜNG</span>
-            <span className={styles.assuranceRecordStatus}>ĐÃ NGHIỆM THU</span>
+            <span className={styles.assuranceRecordTitle}>Mẫu hồ sơ đối chiếu hiện trường</span>
           </div>
 
           <div className={styles.assuranceRecordBody}>
             <div className={styles.assuranceItemRow}>
               <span className={styles.assuranceItemLabel}>Check-in điểm đón</span>
-              <span className={styles.assuranceItemValue}>08:30 • Tọa độ GPS</span>
+              <span className={styles.assuranceItemValue}>Xác nhận giờ &amp; tọa độ GPS</span>
             </div>
 
             <div className={styles.assuranceItemRow}>
               <span className={styles.assuranceItemLabel}>Danh mục kiểm kê</span>
-              <span className={styles.assuranceItemValue}>12/12 Kiện đồ</span>
+              <span className={styles.assuranceItemValue}>Đủ số lượng theo danh mục</span>
             </div>
 
             <div className={styles.assuranceItemRow}>
               <span className={styles.assuranceItemLabel}>Ảnh chụp hiện trạng</span>
-              <span className={styles.assuranceItemValue}>02 Ảnh vết trầy</span>
+              <span className={styles.assuranceItemValue}>Ảnh hiện trạng kèm ghi chú</span>
             </div>
 
             <div className={styles.assuranceItemRow}>
               <span className={styles.assuranceItemLabel}>Đối chiếu điểm đến</span>
-              <span className={styles.assuranceItemValue}>12/12 Kiện nguyên vẹn</span>
+              <span className={styles.assuranceItemValue}>Đối soát đầy đủ khi bàn giao</span>
             </div>
 
             <div className={styles.assuranceItemRow}>

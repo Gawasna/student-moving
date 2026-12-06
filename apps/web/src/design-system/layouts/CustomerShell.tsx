@@ -1,12 +1,18 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Divider, Drawer } from 'antd';
 import { ChevronRight, ClipboardList, LogOut, Menu, User } from 'lucide-react';
 import type { CustomerSession } from '../../services/auth.service';
+import { AppHeader } from '../components/AppHeader';
 import { BrandMark } from '../components/BrandMark';
 import { Button } from '../components/Button';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Text } from '../primitives/Text';
 import { ScrollIndicator } from '../patterns/ScrollIndicator';
 import { SyncIndicator } from '../patterns/SyncIndicator';
+import {
+  resolveSeasonalTheme,
+  type SeasonalThemeResolution,
+} from '../tokens/seasonal-themes';
 import styles from './CustomerShell.module.css';
 
 export type NavKey =
@@ -31,8 +37,9 @@ export interface CustomerShellProps {
   pendingSyncCount?: number;
   onOpenSyncDrawer?: () => void;
   customerSession?: CustomerSession | null;
-  onLogoutCustomer?: () => void;
+  onLogoutCustomer?: () => void | Promise<void>;
   onNavigateLogin?: () => void;
+  seasonalTheme?: SeasonalThemeResolution;
 }
 
 export const CustomerShell: React.FC<CustomerShellProps> = ({
@@ -47,8 +54,32 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
   customerSession,
   onLogoutCustomer,
   onNavigateLogin,
+  seasonalTheme,
 }) => {
+  const resolvedTheme = seasonalTheme ?? resolveSeasonalTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const isLoggingOutRef = useRef(false);
+
+  const handleRequestLogout = () => {
+    if (isLoggingOutRef.current || isLoggingOut) return;
+    setMobileMenuOpen(false);
+    setLogoutConfirmOpen(true);
+  };
+
+  const handleConfirmLogout = async () => {
+    if (isLoggingOutRef.current || isLoggingOut || !onLogoutCustomer) return;
+    isLoggingOutRef.current = true;
+    setIsLoggingOut(true);
+    try {
+      await onLogoutCustomer();
+      setLogoutConfirmOpen(false);
+    } finally {
+      isLoggingOutRef.current = false;
+      setIsLoggingOut(false);
+    }
+  };
 
   const handleNavClick = (key: NavKey, sectionId?: string) => {
     setMobileMenuOpen(false);
@@ -76,9 +107,15 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
   const isBookingsActive = activeNav === 'bookings' || activeNav === 'booking-detail';
 
   return (
-    <div className={styles.shell}>
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
+    <div
+      className={styles.shell}
+      data-seasonal-theme={resolvedTheme.enabled ? (resolvedTheme.season ?? undefined) : undefined}
+      data-seasonal-palette={resolvedTheme.enabled ? (resolvedTheme.palette?.id ?? undefined) : undefined}
+      style={resolvedTheme.enabled ? (resolvedTheme.cssVars as React.CSSProperties) : undefined}
+    >
+      <AppHeader
+        density="customer"
+        brand={
           <button
             type="button"
             className={styles.brand}
@@ -92,7 +129,8 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
               <span className={styles.brandSubtitle}>Dịch vụ chuyển trọ sinh viên</span>
             </span>
           </button>
-
+        }
+        nav={
           <nav className={styles.desktopNav} aria-label="Điều hướng khách hàng">
             {navItems.map((item) => {
               const isActive =
@@ -103,6 +141,7 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
                   type="button"
                   onClick={() => handleNavClick(item.key)}
                   className={`${styles.navButton} ${isActive ? styles.navButtonActive : ''}`.trim()}
+                  data-label={item.label}
                   aria-current={isActive ? 'page' : undefined}
                 >
                   {item.label}
@@ -110,8 +149,28 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
               );
             })}
           </nav>
-
+        }
+        hideNavOnMobile
+        actions={
           <div className={styles.desktopActions}>
+            {(!isOnline || pendingSyncCount > 0 || isSyncing) ? (
+              <SyncIndicator
+                isOnline={isOnline}
+                isSyncing={isSyncing}
+                pendingCount={pendingSyncCount}
+                showSynced={false}
+                onClick={onOpenSyncDrawer}
+              />
+            ) : null}
+
+            <Button
+              variant={activeNav === 'customer' ? 'primary' : 'accent'}
+              size="small"
+              onClick={() => handleNavClick('customer')}
+            >
+              Đặt dịch vụ
+            </Button>
+
             {customerSession ? (
               <div className={styles.accountGroup}>
                 <button
@@ -121,18 +180,19 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
                   aria-label="Tài khoản khách hàng"
                 >
                   <User size={14} aria-hidden="true" />
-                  <span>{customerSession.customer.displayName}</span>
+                  <span className={styles.accountName}>{customerSession.customer.displayName}</span>
                 </button>
                 {onLogoutCustomer ? (
                   <Button
                     variant="secondary"
                     size="small"
-                    onClick={onLogoutCustomer}
+                    className={styles.logoutIconBtn}
+                    onClick={handleRequestLogout}
+                    disabled={isLoggingOut}
                     aria-label="Đăng xuất"
-                    icon={<LogOut size={14} aria-hidden="true" />}
-                  >
-                    Đăng xuất
-                  </Button>
+                    title="Đăng xuất"
+                    icon={<LogOut size={15} aria-hidden="true" />}
+                  />
                 ) : null}
               </div>
             ) : onNavigateLogin ? (
@@ -147,26 +207,10 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
                 Đăng nhập
               </Button>
             ) : null}
-
-            <Button
-              variant={activeNav === 'customer' ? 'primary' : 'accent'}
-              size="small"
-              onClick={() => handleNavClick('customer')}
-            >
-              Đặt dịch vụ
-            </Button>
-
-            {(!isOnline || pendingSyncCount > 0 || isSyncing) ? (
-              <SyncIndicator
-                isOnline={isOnline}
-                isSyncing={isSyncing}
-                pendingCount={pendingSyncCount}
-                showSynced={false}
-                onClick={onOpenSyncDrawer}
-              />
-            ) : null}
           </div>
-
+        }
+        hideActionsOnMobile
+        mobileTrailing={
           <div className={styles.mobileActions}>
             {(!isOnline || pendingSyncCount > 0 || isSyncing) ? (
               <SyncIndicator
@@ -199,8 +243,8 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
               <Menu size={20} aria-hidden="true" />
             </button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       <ScrollIndicator />
 
@@ -212,7 +256,7 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
           </div>
         }
         placement="right"
-        width={300}
+        size={300}
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
       >
@@ -265,10 +309,8 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
                 <Button
                   variant="secondary"
                   className={styles.mobileFullBtn}
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onLogoutCustomer();
-                  }}
+                  onClick={handleRequestLogout}
+                  disabled={isLoggingOut}
                   icon={<LogOut size={16} aria-hidden="true" />}
                 >
                   Đăng xuất
@@ -356,6 +398,33 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
           </div>
         </div>
       </footer>
+
+      {onLogoutCustomer ? (
+        <ConfirmDialog
+          open={logoutConfirmOpen}
+          title="Xác nhận đăng xuất"
+          severity={pendingSyncCount > 0 ? 'danger' : 'warning'}
+          confirmText="Đăng xuất"
+          cancelText={pendingSyncCount > 0 ? 'Ở lại để đồng bộ' : 'Hủy bỏ'}
+          loading={isLoggingOut}
+          loadingText="Đang đăng xuất an toàn..."
+          description={
+            <>
+              <p>Bạn có chắc chắn muốn đăng xuất khỏi tài khoản khách hàng?</p>
+              {pendingSyncCount > 0 ? (
+                <p>
+                  <strong>Cảnh báo:</strong> Hiện có {pendingSyncCount} thao tác chưa đồng bộ trong
+                  hàng đợi ngoại tuyến. Bạn nên ở lại để đồng bộ trước hoặc tiếp tục đăng xuất.
+                </p>
+              ) : null}
+            </>
+          }
+          onConfirm={handleConfirmLogout}
+          onCancel={() => {
+            if (!isLoggingOut) setLogoutConfirmOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 };

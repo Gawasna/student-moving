@@ -3,6 +3,10 @@ import { ArrowLeft } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { Button } from '../components/Button';
 import { OfflineBanner } from '../patterns/OfflineBanner';
+import {
+  resolveSeasonalTheme,
+  type SeasonalThemeResolution,
+} from '../tokens/seasonal-themes';
 import styles from './AuthEntryShell.module.css';
 
 export interface AuthEntryShellProps {
@@ -11,6 +15,7 @@ export interface AuthEntryShellProps {
   offlineMessage?: string;
   onBackHome: () => void;
   maxWidth?: number;
+  seasonalTheme?: SeasonalThemeResolution;
 }
 
 export const AuthEntryShell: React.FC<AuthEntryShellProps> = ({
@@ -19,9 +24,16 @@ export const AuthEntryShell: React.FC<AuthEntryShellProps> = ({
   offlineMessage = 'Thiết bị đang ngoại tuyến. Vui lòng kết nối mạng để đăng nhập hoặc tạo tài khoản mới.',
   onBackHome,
   maxWidth = 480,
+  seasonalTheme,
 }) => {
+  const resolvedTheme = seasonalTheme ?? resolveSeasonalTheme();
   return (
-    <div className={styles.shell}>
+    <div
+      className={styles.shell}
+      data-seasonal-theme={resolvedTheme.enabled ? (resolvedTheme.season ?? undefined) : undefined}
+      data-seasonal-palette={resolvedTheme.enabled ? (resolvedTheme.palette?.id ?? undefined) : undefined}
+      style={resolvedTheme.enabled ? (resolvedTheme.cssVars as React.CSSProperties) : undefined}
+    >
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <button

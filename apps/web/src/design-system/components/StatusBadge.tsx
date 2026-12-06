@@ -67,6 +67,10 @@ function resolveBadgeSpec(status: DomainStatus, customLabel?: string): BadgeSpec
       return { tone: 'warning', text: customLabel || 'Đang bàn giao', code: 'Delivery', Icon: ClipboardCheck };
     case JobStatus.COMPLETED:
       return { tone: 'success', text: customLabel || 'Hoàn tất', code: 'Completed', Icon: CheckCircle2 };
+    case JobStatus.CLIENT_CONFIRMED:
+      return { tone: 'success', text: customLabel || 'Khách đã xác nhận', code: 'Client Confirmed', Icon: CheckCircle2 };
+    case JobStatus.CLOSED:
+      return { tone: 'neutral', text: customLabel || 'Đã chốt đóng', code: 'Closed', Icon: PackageCheck };
     case JobStatus.ABANDONED:
       return { tone: 'danger', text: customLabel || 'Đã hủy', code: 'Abandoned', Icon: XCircle };
 
@@ -111,6 +115,14 @@ function resolveBadgeSpec(status: DomainStatus, customLabel?: string): BadgeSpec
       return { tone: 'success', text: customLabel || 'Hoạt động', code: 'Active', Icon: UserCheck };
     case StaffStatus.INACTIVE:
       return { tone: 'neutral', text: customLabel || 'Nghỉ', code: 'Inactive', Icon: UserX };
+
+    // Presence Status
+    case 'ONLINE':
+      return { tone: 'success', text: customLabel || 'Trực tuyến', code: 'Online', Icon: UserCheck };
+    case 'AWAY':
+      return { tone: 'warning', text: customLabel || 'Rời ứng dụng', code: 'Away', Icon: Clock };
+    case 'OFFLINE':
+      return { tone: 'offline', text: customLabel || 'Ngoại tuyến', code: 'Offline', Icon: UserX };
 
     default:
       return { tone: 'neutral', text: customLabel || String(status), code: String(status), Icon: HelpCircle };

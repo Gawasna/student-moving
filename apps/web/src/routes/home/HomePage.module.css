@@ -8,6 +8,8 @@
 
 /* Section Containers & Background Rhythm */
 .section {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   padding: var(--ds-space-12) 0;
 }
@@ -17,6 +19,8 @@
 }
 
 .sectionInner {
+  position: relative;
+  z-index: 1;
   max-width: 1140px;
   margin: 0 auto;
   padding: 0 var(--ds-space-4);
@@ -24,6 +28,12 @@
 
 .sectionBase {
   background-color: var(--ds-color-bg-canvas);
+}
+
+.heroSection {
+  background-color: var(--ds-color-bg-canvas);
+  background: var(--ds-theme-surface-hero, var(--ds-color-bg-canvas));
+  border-bottom: 1px solid var(--ds-theme-border-decorative, var(--ds-color-divider));
 }
 
 .sectionWhite {
@@ -34,6 +44,7 @@
 
 .sectionTinted {
   background-color: var(--ds-color-bg-subtle);
+  background: var(--ds-theme-surface-featured, var(--ds-color-bg-subtle));
   border-top: 1px solid var(--ds-color-divider);
   border-bottom: 1px solid var(--ds-color-divider);
 }
@@ -81,7 +92,7 @@
   width: 6px;
   height: 6px;
   border-radius: var(--ds-radius-pill);
-  background-color: var(--ds-color-primary);
+  background-color: var(--ds-theme-accent-decorative, var(--ds-color-primary));
 }
 
 .heroHeading {
@@ -114,7 +125,9 @@
 .heroVisualFrame {
   border: var(--ds-border-default);
   border-radius: var(--ds-radius-md);
-  background-color: var(--ds-color-bg-surface);
+  background-color: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   box-shadow: var(--ds-shadow-subtle);
   overflow: hidden;
 }
@@ -134,12 +147,6 @@
 .heroVisualTitle {
   font-weight: var(--ds-font-weight-semibold);
   color: var(--ds-color-text);
-}
-
-.heroVisualCode {
-  color: var(--ds-color-primary);
-  font-family: var(--ds-font-mono);
-  font-weight: var(--ds-font-weight-semibold);
 }
 
 .heroVisualBody {
@@ -178,23 +185,6 @@
 .heroMilestoneDesc {
   font-size: var(--ds-font-size-caption);
   color: var(--ds-color-text-muted);
-}
-
-.heroVisualFooter {
-  padding: var(--ds-space-2) var(--ds-space-4);
-  background-color: var(--ds-color-bg-subtle);
-  border-top: 1px solid var(--ds-color-divider);
-  font-size: var(--ds-font-size-caption);
-  color: var(--ds-color-text-secondary);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--ds-space-2);
-  flex-wrap: wrap;
-}
-
-.monoMeta {
-  font-family: var(--ds-font-mono);
 }
 
 /* ==========================================================================
@@ -328,12 +318,6 @@
 .workingShotHeaderTitle {
   font-weight: var(--ds-font-weight-semibold);
   color: var(--ds-color-text);
-}
-
-.workingShotHeaderBadge {
-  color: var(--ds-color-primary);
-  font-family: var(--ds-font-mono);
-  font-weight: var(--ds-font-weight-semibold);
 }
 
 .workingShotContent {

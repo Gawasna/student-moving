@@ -4,6 +4,7 @@ import { AlertTriangle, ShieldAlert } from 'lucide-react';
 import { Button } from './Button';
 import { FormField } from './FormField';
 import { TextArea } from './Input';
+import { LoadingState } from '../patterns/LoadingState';
 import styles from './ConfirmDialog.module.css';
 
 export interface ConfirmDialogProps {
@@ -18,6 +19,7 @@ export interface ConfirmDialogProps {
   reasonLabel?: string;
   reasonPlaceholder?: string;
   loading?: boolean;
+  loadingText?: string;
   onConfirm: (reason?: string) => void | Promise<void>;
   onCancel: () => void;
 }
@@ -34,6 +36,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   reasonLabel = 'Lý do thực hiện',
   reasonPlaceholder = 'Nhập lý do tối thiểu 5 ký tự...',
   loading = false,
+  loadingText,
   onConfirm,
   onCancel,
 }) => {
@@ -64,8 +67,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     <Modal
       open={open}
       onCancel={onCancel}
+      closable={!loading}
+      mask={{ closable: !loading }}
+      keyboard={!loading}
       footer={null}
-      destroyOnClose
+      destroyOnHidden
       centered
       title={
         <div className={styles.titleRow}>
@@ -76,7 +82,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </div>
       }
     >
-      <div className={styles.body}>
+      <div className={styles.body} aria-busy={loading}>
         {description ? <div className={styles.description}>{description}</div> : null}
 
         {requireReason ? (
@@ -99,6 +105,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               disabled={loading}
             />
           </FormField>
+        ) : null}
+
+        {loading && loadingText ? (
+          <div data-testid="confirm-dialog-loading-status">
+            <LoadingState variant="inline" tip={loadingText} />
+          </div>
         ) : null}
 
         <div className={styles.actions}>

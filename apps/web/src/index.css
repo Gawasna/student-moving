@@ -12,11 +12,24 @@
 
 html {
   height: 100%;
+  overflow-y: scroll;
   scroll-padding-top: var(--ds-header-height);
 }
 
+@supports (scrollbar-gutter: stable) {
+  html {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+}
+
+/* Keep root scroll lock aligned with reserved gutter when AntD Drawer/Modal opens */
+html:has(> body.ant-scrolling-effect) {
+  overflow-y: hidden;
+}
+
 body {
-  height: 100%;
+  min-height: 100%;
   font-family: var(--ds-font-sans);
   font-size: var(--ds-font-size-body);
   line-height: var(--ds-line-height-body);
@@ -26,8 +39,15 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+body.ant-scrolling-effect {
+  width: 100% !important;
+}
+
 #root {
-  min-height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -46,4 +66,11 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Protect Leaflet tile images from global resets */
+.leaflet-container img,
+.leaflet-container .leaflet-tile {
+  max-width: none !important;
+  max-height: none !important;
 }

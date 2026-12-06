@@ -1,5 +1,6 @@
 import React from 'react';
 import { Heading, Text, Stack } from '@/design-system';
+import { FieldPhotoFrame, fieldMediaStyles } from '@/components/field-media';
 import { workflowSteps } from '../data/services.data';
 import styles from '../ServicePage.module.css';
 
@@ -37,6 +38,26 @@ export const ServiceWorkflow: React.FC = () => {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Appended Field Workflow Visuals */}
+      <div className={`${fieldMediaStyles.photoStrip} ${fieldMediaStyles.stripCols2}`}>
+        <FieldPhotoFrame
+          src="/images/field/dorm-packing.webp"
+          alt="Nhân viên đóng gói thùng carton và phân loại đồ đạc tại phòng trọ sinh viên"
+          badge="Bước 2 · Đóng gói"
+          title="Đóng gói & phân loại tại phòng"
+          description="Chuẩn bị thùng carton, băng keo và màng bọc tại phòng trước khi di chuyển ra hành lang."
+          aspect="wide"
+        />
+        <FieldPhotoFrame
+          src="/images/field/hallway-elevator.webp"
+          alt="Nhân viên dùng xe đẩy hàng vận chuyển đồ qua hành lang và thang máy khu trọ"
+          badge="Bước 3 · Trung chuyển"
+          title="Trung chuyển qua hành lang & thang máy"
+          description="Dùng xe đẩy hàng chuyên dụng để di chuyển nhanh gọn, hạn chế va chạm trong khu trọ."
+          aspect="wide"
+        />
       </div>
     </section>
   );

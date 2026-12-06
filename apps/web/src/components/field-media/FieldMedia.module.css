@@ -1,0 +1,197 @@
+.backdropRoot {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.backdropImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(1.04);
+  transition: opacity 0.3s ease;
+}
+
+.focusCenter {
+  object-position: center center;
+}
+
+.focusRight {
+  object-position: right center;
+}
+
+.focusLeft {
+  object-position: left center;
+}
+
+.blurNone {
+  filter: none;
+  transform: none;
+}
+
+.blurSubtle {
+  filter: blur(1.5px);
+}
+
+.blurSoft {
+  filter: blur(3px);
+}
+
+.blurMedium {
+  filter: blur(5px);
+}
+
+.scrimBase {
+  position: absolute;
+  inset: 0;
+}
+
+.scrimCanvas {
+  background: linear-gradient(
+    105deg,
+    rgba(248, 250, 252, 0.56) 0%,
+    rgba(248, 250, 252, 0.3) 55%,
+    rgba(248, 250, 252, 0.14) 100%
+  );
+}
+
+.scrimWhite {
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(255, 255, 255, 0.34) 55%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+}
+
+.scrimTinted {
+  background: linear-gradient(
+    105deg,
+    rgba(241, 245, 249, 0.56) 0%,
+    rgba(241, 245, 249, 0.32) 55%,
+    rgba(241, 245, 249, 0.15) 100%
+  );
+}
+
+.scrimHeroSplit {
+  background: linear-gradient(
+    90deg,
+    rgba(248, 250, 252, 0.94) 0%,
+    rgba(248, 250, 252, 0.82) 38%,
+    rgba(248, 250, 252, 0.32) 66%,
+    rgba(248, 250, 252, 0.05) 100%
+  );
+}
+
+@media (max-width: 900px) {
+  .scrimHeroSplit {
+    background: linear-gradient(
+      180deg,
+      rgba(248, 250, 252, 0.92) 0%,
+      rgba(248, 250, 252, 0.72) 52%,
+      rgba(248, 250, 252, 0.25) 100%
+    );
+  }
+}
+
+/* Framed Field Photo with Glassmorphic Layering */
+.photoFrame {
+  position: relative;
+  border: var(--ds-border-default);
+  border-radius: var(--ds-radius-md);
+  overflow: hidden;
+  background-color: var(--ds-color-bg-subtle);
+  box-shadow: var(--ds-shadow-subtle);
+}
+
+.aspectWide {
+  aspect-ratio: 16 / 10;
+}
+
+.aspectStandard {
+  aspect-ratio: 4 / 3;
+}
+
+.aspectCompact {
+  aspect-ratio: 16 / 9;
+}
+
+.photoImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photoTopBadge {
+  position: absolute;
+  top: var(--ds-space-3);
+  left: var(--ds-space-3);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--ds-radius-pill);
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.photoGlassCaption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.76) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.photoCaptionTitle {
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-semibold);
+  color: #ffffff;
+  line-height: 1.35;
+}
+
+.photoCaptionDesc {
+  margin-top: 2px;
+  font-size: var(--ds-font-size-caption);
+  color: rgba(255, 255, 255, 0.88);
+  line-height: 1.45;
+}
+
+/* Appended 2-col or 3-col Field Photo Strip */
+.photoStrip {
+  margin-top: var(--ds-space-6);
+  display: grid;
+  gap: var(--ds-space-4);
+}
+
+.stripCols2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stripCols3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 768px) {
+  .stripCols2,
+  .stripCols3 {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,120 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--ds-z-header);
+  background-color: var(--ds-color-bg-surface);
+  border-bottom: 1px solid var(--ds-color-border);
+  padding-top: var(--ds-safe-top);
+}
+
+.headerInner {
+  max-width: 1200px;
+  margin: 0 auto;
+  height: var(--ds-header-height-customer);
+  padding: 0 var(--ds-space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: var(--ds-space-4);
+}
+
+.headerInnerWithNav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ds-space-4);
+}
+
+.densityOps .headerInner {
+  height: var(--ds-header-height-ops);
+}
+
+.brandSlot {
+  grid-column: 1;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.brandSlotGrow {
+  flex: 1;
+}
+
+.navSlot {
+  grid-column: 2;
+  justify-self: center;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-1);
+}
+
+.actionsSlot {
+  grid-column: 3;
+  justify-self: end;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: var(--ds-space-2);
+  flex-shrink: 0;
+}
+
+.mobileLeadingSlot {
+  display: none;
+  align-items: center;
+  min-width: 0;
+}
+
+.mobileTrailingSlot {
+  display: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ds-space-2);
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .headerInnerWithNav {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .navSlot {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .hideBrandOnMobile {
+    display: none;
+  }
+
+  .hideNavOnMobile {
+    display: none;
+  }
+
+  .hideActionsOnMobile {
+    display: none;
+  }
+
+  .mobileLeadingSlot {
+    display: flex;
+  }
+
+  .mobileTrailingSlot {
+    display: flex;
+  }
+}
+
+@media (max-width: 420px) {
+  .headerInner {
+    padding: 0 var(--ds-space-3);
+    gap: var(--ds-space-2);
+  }
+}

@@ -10,6 +10,7 @@ import { SpecialCases } from './components/SpecialCases';
 import { OperationalAssurance } from './components/OperationalAssurance';
 import { ServiceFAQ } from './components/ServiceFAQ';
 import { ServiceBookingCTA } from './components/ServiceBookingCTA';
+import { FieldSectionBackdrop } from '@/components/field-media';
 import styles from './ServicePage.module.css';
 
 export interface ServicePageProps {
@@ -35,6 +36,14 @@ export const ServicePage: React.FC<ServicePageProps> = ({
         className={`${styles.section} ${styles.sectionBase}`}
         data-section-title="Giới Thiệu Dịch Vụ"
       >
+        <FieldSectionBackdrop
+          src="/images/field/dorm-packing.webp"
+          variant="hero"
+          blur="none"
+          opacity={0.85}
+          focus="right"
+          eager
+        />
         <div className={styles.sectionInner}>
           <ServiceIntro
             onNavigateBooking={onNavigateBooking}
@@ -59,6 +68,13 @@ export const ServicePage: React.FC<ServicePageProps> = ({
         className={`${styles.section} ${styles.sectionBase}`}
         data-section-title="Hạng Mục Đồ Đạc Tiếp Nhận"
       >
+        <FieldSectionBackdrop
+          src="/images/field/truck-organizing.webp"
+          variant="canvas"
+          blur="soft"
+          opacity={0.4}
+          focus="center"
+        />
         <div className={styles.sectionInner}>
           <WhatWeHandle />
         </div>
@@ -89,6 +105,13 @@ export const ServicePage: React.FC<ServicePageProps> = ({
         className={`${styles.section} ${styles.sectionWhite}`}
         data-section-title="Khách Hàng Cần Chuẩn Bị"
       >
+        <FieldSectionBackdrop
+          src="/images/field/dorm-packing.webp"
+          variant="white"
+          blur="soft"
+          opacity={0.4}
+          focus="center"
+        />
         <div className={styles.sectionInner}>
           <CustomerPreparation />
         </div>
@@ -109,6 +132,13 @@ export const ServicePage: React.FC<ServicePageProps> = ({
         className={`${styles.section} ${styles.sectionTinted}`}
         data-section-title="Cam Kết Vận Hành & An Toàn"
       >
+        <FieldSectionBackdrop
+          src="/images/field/loading-truck-building.webp"
+          variant="tinted"
+          blur="soft"
+          opacity={0.4}
+          focus="center"
+        />
         <div className={styles.sectionInner}>
           <OperationalAssurance />
         </div>
@@ -129,6 +159,13 @@ export const ServicePage: React.FC<ServicePageProps> = ({
         className={`${styles.section} ${styles.sectionBase}`}
         data-section-title="Đăng Ký Chuyển Trọ"
       >
+        <FieldSectionBackdrop
+          src="/images/field/packing-room.webp"
+          variant="canvas"
+          blur="soft"
+          opacity={0.42}
+          focus="center"
+        />
         <div className={styles.sectionInner}>
           <ServiceBookingCTA
             onNavigateBooking={onNavigateBooking}

@@ -1,14 +1,45 @@
 .control {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: var(--ds-control-height);
+  font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
 }
 
-@media (pointer: coarse) {
+.control:global(.ant-input),
+.control :global(.ant-input) {
+  font-size: inherit;
+  line-height: var(--ds-line-height-body);
+  min-width: 0;
+}
+
+.control:global(.ant-select) {
+  height: auto;
+}
+
+.control:global(.ant-select) :global(.ant-select-selector) {
+  min-height: inherit;
+  height: auto;
+  align-items: center;
+  font-size: inherit;
+}
+
+.control:global(.ant-select) :global(.ant-select-selection-item),
+.control:global(.ant-select) :global(.ant-select-selection-placeholder) {
+  min-width: 0;
+  line-height: var(--ds-line-height-body);
+}
+
+/* Prevent iOS Safari auto-zoom (<16px) and keep touch targets >=44px */
+@media (pointer: coarse), (max-width: 640px) {
   .control {
     min-height: 44px;
+    font-size: var(--ds-font-size-body-lg);
   }
 }
 
 :global([data-density="field"]) .control {
   min-height: 48px;
+  font-size: var(--ds-font-size-body-lg);
 }

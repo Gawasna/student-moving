@@ -58,8 +58,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         {/* Right Column: Contextual Working Shot Frame */}
         <div className={styles.heroVisualFrame}>
           <div className={styles.heroVisualHeader}>
-            <span className={styles.heroVisualTitle}>CÔNG TÁC HIỆN TRƯỜNG • ĐIỂM ĐÓN</span>
-            <span className={styles.heroVisualCode}>BK-2026 • ĐANG THỰC HIỆN</span>
+            <span className={styles.heroVisualTitle}>Quy trình thực hiện tại chỗ</span>
           </div>
 
           <div className={styles.heroVisualBody}>
@@ -82,7 +81,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   Kiểm kê &amp; chụp ảnh hiện trạng
                 </Text>
                 <div className={styles.heroMilestoneDesc}>
-                  Lập danh mục 12 kiện đồ, chụp ảnh vết trầy xước có sẵn
+                  Lập danh mục đồ đạc, chụp ảnh vết trầy xước có sẵn
                 </div>
               </div>
             </div>
@@ -106,15 +105,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   Bàn giao tận tay &amp; ký nhận
                 </Text>
                 <div className={styles.heroMilestoneDesc}>
-                  Rà soát đủ 100% đồ đạc tại nơi ở mới và ký nghiệm thu số
+                  Rà soát đầy đủ đồ đạc tại nơi ở mới và ký nghiệm thu
                 </div>
               </div>
             </div>
-          </div>
-
-          <div className={styles.heroVisualFooter}>
-            <span>Minh bạch hai đầu</span>
-            <span className={styles.monoMeta}>12 KIỆN • 02 ẢNH • ĐỐI CHIẾU 100%</span>
           </div>
         </div>
       </div>

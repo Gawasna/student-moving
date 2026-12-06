@@ -12,12 +12,12 @@ export const colors = {
   primarySubtle: '#EFF6FF',
   primaryBorder: '#BFDBFE',
 
-  // High-intent Customer Booking CTA (with #FFFFFF text -> 5.18:1 AA)
-  accent: '#C2410C',
-  accentHover: '#9A3412',
-  accentActive: '#7C2D12',
-  accentDecorative: '#EA580C',
-  accentSubtle: '#FFF7ED',
+  // High-intent Customer Booking CTA (Indigo aligned with primary blue, with #FFFFFF text -> 6.29:1 AA)
+  accent: '#4F46E5',
+  accentHover: '#4338CA',
+  accentActive: '#3730A3',
+  accentDecorative: '#7DD3FC',
+  accentSubtle: '#EEF2FF',
 
   // Surfaces & Canvas
   bgCanvas: '#F8FAFC',
@@ -77,7 +77,7 @@ export const outdoorContrastColors = {
   textSecondary: '#0F172A',
   textMuted: '#1E293B',
   primary: '#1D4ED8',
-  accent: '#9A3412',
+  accent: '#4338CA',
 } as const;
 
 export const darkColors = {
@@ -100,8 +100,8 @@ export const darkColors = {
   primaryActive: '#2563EB',
   primarySubtle: '#1E3A8A',
   primaryBorder: '#1D4ED8',
-  accent: '#EA580C',
-  accentHover: '#C2410C',
+  accent: '#4F46E5',
+  accentHover: '#4338CA',
   success: '#4ADE80',
   successBg: '#052E16',
   successBorder: '#166534',

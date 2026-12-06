@@ -44,7 +44,7 @@ export const BookingCTA: React.FC<BookingCTAProps> = ({
             </Inline>
           </div>
           <div className={styles.ctaSubtleNote}>
-            Không yêu cầu đặt cọc trước • Xác nhận lịch hẹn trực tiếp qua số điện thoại
+            Không yêu cầu đặt cọc trước; nhân viên xác nhận lịch hẹn trực tiếp qua số điện thoại.
           </div>
         </Stack>
       </div>

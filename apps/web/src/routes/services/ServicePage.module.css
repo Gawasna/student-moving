@@ -8,6 +8,8 @@
 
 /* Section Containers & Background Rhythm */
 .section {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   padding: var(--ds-space-12) 0;
 }
@@ -17,6 +19,8 @@
 }
 
 .sectionInner {
+  position: relative;
+  z-index: 1;
   max-width: 1140px;
   margin: 0 auto;
   padding: 0 var(--ds-space-4);
@@ -132,19 +136,67 @@
 .indexBar {
   display: flex;
   align-items: center;
-  gap: var(--ds-space-2);
   padding: var(--ds-space-2) var(--ds-space-3);
   background-color: var(--ds-color-bg-surface);
   border: var(--ds-border-default);
   border-radius: var(--ds-radius-md);
   margin-top: var(--ds-space-6);
   overflow-x: auto;
+  scroll-behavior: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
 
 .indexBar::-webkit-scrollbar {
   display: none;
+}
+
+.indexMarquee {
+  display: flex;
+  align-items: center;
+  width: max-content;
+}
+
+.indexTrack {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-shrink: 0;
+}
+
+.indexTrackClone {
+  display: flex;
+}
+
+@media (max-width: 768px) {
+  .indexBarLoop {
+    overflow-x: auto;
+    scroll-behavior: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-inline: 0;
+  }
+
+  .indexBarLoop .indexTrack {
+    padding-right: var(--ds-space-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indexBarLoop {
+    overflow-x: auto;
+    padding-inline: var(--ds-space-3);
+  }
+
+  .indexBarLoop .indexTrack {
+    padding-right: 0;
+  }
+
+  .indexTrackClone {
+    display: none;
+  }
 }
 
 .indexItem {
@@ -594,11 +646,6 @@
 
 .assuranceRecordTitle {
   color: var(--ds-color-text);
-}
-
-.assuranceRecordStatus {
-  color: var(--ds-color-success);
-  font-family: var(--ds-font-mono);
 }
 
 .assuranceRecordBody {

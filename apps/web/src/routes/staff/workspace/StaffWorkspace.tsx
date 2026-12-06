@@ -51,13 +51,6 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
       <div className={styles.contentContainer}>
         <OfflineBanner isOffline={isOffline} />
 
-        <section className={styles.workspaceTitleSection}>
-          <h1 className={styles.pageTitle}>CÔNG VIỆC ĐƯỢC PHÂN CÔNG</h1>
-          <p className={styles.pageSubtitle}>
-            Xem danh sách công việc chuyển trọ được giao. Bấm &ldquo;Thực hiện&rdquo; để kiểm kê, chụp ảnh hiện trường và nghiệm thu bàn giao.
-          </p>
-        </section>
-
         <AssignedJobList
           jobs={jobs}
           isLoading={isLoading}

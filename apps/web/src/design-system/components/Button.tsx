@@ -19,48 +19,47 @@ export interface ButtonProps extends Omit<AntdButtonProps, 'type' | 'danger' | '
   children?: React.ReactNode;
 }
 
-export const Button: React.FC<ButtonProps> = ({
-  variant = 'default',
-  touchSize = 'default',
-  children,
-  className = '',
-  ...props
-}) => {
-  const isDanger = variant === 'danger';
-  const antdType: AntdButtonProps['type'] =
-    variant === 'primary' || variant === 'accent' || isDanger
-      ? 'primary'
-      : variant === 'dashed'
-      ? 'dashed'
-      : variant === 'text' || variant === 'ghost'
-      ? 'text'
-      : variant === 'link'
-      ? 'link'
-      : 'default';
+export const Button = React.forwardRef<HTMLButtonElement | HTMLAnchorElement, ButtonProps>(
+  ({ variant = 'default', touchSize = 'default', children, className = '', ...props }, ref) => {
+    const isDanger = variant === 'danger';
+    const antdType: AntdButtonProps['type'] =
+      variant === 'primary' || variant === 'accent' || isDanger
+        ? 'primary'
+        : variant === 'dashed'
+          ? 'dashed'
+          : variant === 'text' || variant === 'ghost'
+            ? 'text'
+            : variant === 'link'
+              ? 'link'
+              : 'default';
 
-  const variantClass =
-    variant === 'accent'
-      ? styles.accent
-      : variant === 'secondary'
-      ? styles.secondary
-      : variant === 'ghost'
-      ? styles.ghost
-      : '';
+    const variantClass =
+      variant === 'accent'
+        ? styles.accent
+        : variant === 'secondary'
+          ? styles.secondary
+          : variant === 'ghost'
+            ? styles.ghost
+            : '';
 
-  const touchClass = touchSize === 'field' ? styles.fieldTouch : '';
+    const touchClass = touchSize === 'field' ? styles.fieldTouch : '';
 
-  const combinedClassName = [styles.button, variantClass, touchClass, className]
-    .filter(Boolean)
-    .join(' ');
+    const combinedClassName = [styles.button, variantClass, touchClass, className]
+      .filter(Boolean)
+      .join(' ');
 
-  return (
-    <AntdButton
-      type={antdType}
-      danger={isDanger}
-      className={combinedClassName}
-      {...props}
-    >
-      {children}
-    </AntdButton>
-  );
-};
+    return (
+      <AntdButton
+        ref={ref}
+        type={antdType}
+        danger={isDanger}
+        className={combinedClassName}
+        {...props}
+      >
+        {children}
+      </AntdButton>
+    );
+  }
+);
+
+Button.displayName = 'Button';

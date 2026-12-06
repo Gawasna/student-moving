@@ -1,0 +1,22 @@
+/* Semantic Seasonal Theme Fallback Tokens
+ * Active seasonal values are injected via inline CSS variables on Customer Web shells
+ * when `usetheme` is enabled. Neutral defaults apply when disabled or on Staff/Coordinator shells.
+ */
+
+:root {
+  --ds-theme-surface-ambient: var(--ds-color-bg-canvas);
+  --ds-theme-surface-hero: var(--ds-color-bg-canvas);
+  --ds-theme-surface-featured: var(--ds-color-bg-subtle);
+  --ds-theme-accent-decorative: var(--ds-color-primary);
+  --ds-theme-border-decorative: var(--ds-color-divider);
+}
+
+[data-seasonal-theme] {
+  transition: background-color var(--ds-duration-normal) var(--ds-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-seasonal-theme] {
+    transition: none;
+  }
+}

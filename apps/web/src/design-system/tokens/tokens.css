@@ -10,11 +10,11 @@
   --ds-color-primary-subtle: #EFF6FF;
   --ds-color-primary-border: #BFDBFE;
 
-  --ds-color-accent: #C2410C;
-  --ds-color-accent-hover: #9A3412;
-  --ds-color-accent-active: #7C2D12;
-  --ds-color-accent-decorative: #EA580C;
-  --ds-color-accent-subtle: #FFF7ED;
+  --ds-color-accent: #4F46E5;
+  --ds-color-accent-hover: #4338CA;
+  --ds-color-accent-active: #3730A3;
+  --ds-color-accent-decorative: #7DD3FC;
+  --ds-color-accent-subtle: #EEF2FF;
 
   --ds-color-bg-canvas: #F8FAFC;
   --ds-color-bg-surface: #FFFFFF;
@@ -194,7 +194,7 @@
   --ds-color-text-secondary: #0F172A;
   --ds-color-text-muted: #1E293B;
   --ds-color-primary: #1D4ED8;
-  --ds-color-accent: #9A3412;
+  --ds-color-accent: #4338CA;
 }
 
 /* Dark Theme Mapping */
@@ -218,8 +218,8 @@
   --ds-color-primary-active: #2563EB;
   --ds-color-primary-subtle: #1E3A8A;
   --ds-color-primary-border: #1D4ED8;
-  --ds-color-accent: #EA580C;
-  --ds-color-accent-hover: #C2410C;
+  --ds-color-accent: #4F46E5;
+  --ds-color-accent-hover: #4338CA;
   --ds-color-success: #4ADE80;
   --ds-color-success-bg: #052E16;
   --ds-color-success-border: #166534;

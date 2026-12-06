@@ -76,7 +76,7 @@ export const SyncQueueDrawer: React.FC<SyncQueueDrawerProps> = ({
     <Drawer
       title="Hàng đợi đồng bộ dữ liệu"
       placement="right"
-      width={420}
+      size={420}
       onClose={onClose}
       open={open}
       extra={

@@ -44,7 +44,7 @@ export const ServiceBookingCTA: React.FC<ServiceBookingCTAProps> = ({
             )}
           </div>
           <div className={styles.ctaSubtleNote}>
-            Biên bản kiểm kê thực địa • Chụp ảnh hiện trường • Không phụ phí ẩn ngoài thỏa thuận
+            Có biên bản kiểm kê, chụp ảnh hiện trạng và không phát sinh phụ phí ngoài thỏa thuận.
           </div>
         </Stack>
       </div>
