@@ -31,7 +31,69 @@ enum JobStatus {
   IN_TRANSIT
   DELIVERY_INSPECTION
   COMPLETED
+  CLIENT_CONFIRMED
+  CLOSED
   ABANDONED
+}
+
+enum ChatRoomStatus {
+  OPEN
+  ARCHIVED
+}
+
+enum CoordinatorAssignmentStatus {
+  PENDING_CLAIM
+  ACTIVE
+  RELEASED
+  COMPLETED
+}
+
+enum RoomMemberType {
+  CUSTOMER
+  COORDINATOR
+  STAFF
+}
+
+enum RoomMembershipStatus {
+  ACTIVE
+  LOCKED
+  REVOKED
+}
+
+enum ChatSenderType {
+  CUSTOMER
+  COORDINATOR
+  STAFF
+  SYSTEM
+}
+
+enum ChatMessageType {
+  TEXT
+  CONTEXT_CARD
+  IMAGE
+  LOCATION
+  SYSTEM
+}
+
+enum ChatRefType {
+  BOOKING
+  JOB
+}
+
+enum NotificationRecipientType {
+  CUSTOMER
+  STAFF
+}
+
+enum NotificationType {
+  NEW_MESSAGE
+  ROOM_OFFER
+  ROOM_CLAIMED
+}
+
+enum PushPlatform {
+  WEB_PUSH
+  FCM_ANDROID
 }
 
 enum InspectionCheckpoint {
@@ -53,27 +115,52 @@ enum EvidenceType {
   OTHER
 }
 
+enum PricingSource {
+  MAP_ESTIMATE
+  COORDINATOR_RECALCULATED
+  MANUAL_OVERRIDE
+  PENDING_MANUAL
+}
+
+enum ChatMediaStatus {
+  PENDING
+  ATTACHED
+  PURGED
+}
+
+enum AuthActorType {
+  CUSTOMER
+  STAFF
+}
+
 model Customer {
-  id           String    @id @default(uuid()) @db.Uuid
-  phone        String    @unique @db.VarChar(50)
-  displayName  String    @map("display_name") @db.VarChar(255)
-  passwordHash String?   @map("password_hash") @db.Text
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  bookings     Booking[]
+  id                      String           @id @default(uuid()) @db.Uuid
+  phone                   String           @unique @db.VarChar(50)
+  displayName             String           @map("display_name") @db.VarChar(255)
+  passwordHash            String?          @map("password_hash") @db.Text
+  uploadBlockedUntil      DateTime?        @map("upload_blocked_until") @db.Timestamptz
+  uploadStrikes           Int              @default(0) @map("upload_strikes")
+  uploadStrikeWindowStart DateTime?        @map("upload_strike_window_start") @db.Timestamptz
+  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  bookings                Booking[]
+  chatRoom                ChatRoom?
+  chatMediaAssets         ChatMediaAsset[]
 
   @@map("customers")
 }
 
 model Staff {
-  id          String      @id @default(uuid()) @db.Uuid
-  phone       String      @unique @db.VarChar(50)
-  displayName String      @map("display_name") @db.VarChar(255)
-  role        StaffRole   @default(STAFF)
-  status      StaffStatus @default(ACTIVE)
+  id           String      @id @default(uuid()) @db.Uuid
+  phone        String      @unique @db.VarChar(50)
+  displayName  String      @map("display_name") @db.VarChar(255)
+  passwordHash String?     @map("password_hash") @db.Text
+  role         StaffRole   @default(STAFF)
+  status       StaffStatus @default(ACTIVE)
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz
-  jobs        Job[]
+  jobs                   Job[]
+  coordinatorAssignments CoordinatorAssignment[]
 
   @@map("staff")
 }
@@ -83,6 +170,16 @@ model Booking {
   customerId         String        @map("customer_id") @db.Uuid
   pickupAddress      String        @map("pickup_address") @db.Text
   dropoffAddress     String        @map("dropoff_address") @db.Text
+  pickupLat          Float?        @map("pickup_lat")
+  pickupLng          Float?        @map("pickup_lng")
+  dropoffLat         Float?        @map("dropoff_lat")
+  dropoffLng         Float?        @map("dropoff_lng")
+  approachDistanceKm Decimal?      @map("approach_distance_km") @db.Decimal(10, 2)
+  transitDistanceKm  Decimal?      @map("transit_distance_km") @db.Decimal(10, 2)
+  estimatedPrice     Int?          @map("estimated_price")
+  finalPrice         Int?          @map("final_price")
+  pricingSource      PricingSource @default(PENDING_MANUAL) @map("pricing_source")
+  pricingNote        String?       @map("pricing_note") @db.Text
   estimatedVolume    Decimal       @map("estimated_volume") @db.Decimal(10, 2)
   preferredTime      DateTime      @map("preferred_time") @db.Timestamptz
   status             BookingStatus @default(CREATED)
@@ -107,7 +204,10 @@ model Job {
   version          Int       @default(1) @map("version")
   pickupCheckinAt  DateTime? @map("pickup_checkin_at") @db.Timestamptz
   deliveryAt       DateTime? @map("delivery_at") @db.Timestamptz
+  completedAt      DateTime? @map("completed_at") @db.Timestamptz
   abandonedReason  String?   @map("abandoned_reason") @db.Text
+  reopenedReason   String?   @map("reopened_reason") @db.Text
+  reopenedAt       DateTime? @map("reopened_at") @db.Timestamptz
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -116,6 +216,7 @@ model Job {
   items             Item[]
   evidences         Evidence[]
   completionReceipt CompletionReceipt?
+  roomMemberships   RoomMembership[]
 
   @@index([assignedStaffId])
   @@index([status])
@@ -205,4 +306,159 @@ model Signature {
   receipt CompletionReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
 
   @@map("signatures")
+}
+
+model ChatRoom {
+  id         String         @id @default(uuid()) @db.Uuid
+  customerId String         @unique @map("customer_id") @db.Uuid
+  status     ChatRoomStatus @default(OPEN)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  customer               Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  coordinatorAssignments CoordinatorAssignment[]
+  memberships            RoomMembership[]
+  messages               ChatMessage[]
+
+  @@map("chat_rooms")
+}
+
+model CoordinatorAssignment {
+  id            String                      @id @default(uuid()) @db.Uuid
+  roomId        String                      @map("room_id") @db.Uuid
+  coordinatorId String?                     @map("coordinator_id") @db.Uuid
+  status        CoordinatorAssignmentStatus @default(PENDING_CLAIM)
+  priorityScore Int                         @default(0) @map("priority_score")
+  claimedAt     DateTime?                   @map("claimed_at") @db.Timestamptz
+  releasedAt    DateTime?                   @map("released_at") @db.Timestamptz
+  createdAt     DateTime                    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime                    @updatedAt @map("updated_at") @db.Timestamptz
+
+  room        ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  coordinator Staff?   @relation(fields: [coordinatorId], references: [id], onDelete: SetNull)
+
+  @@index([status, priorityScore])
+  @@index([roomId, status])
+  @@index([coordinatorId, status])
+  @@map("coordinator_assignments")
+}
+
+model RoomMembership {
+  id                  String               @id @default(uuid()) @db.Uuid
+  roomId              String               @map("room_id") @db.Uuid
+  memberType          RoomMemberType       @map("member_type")
+  memberId            String               @map("member_id") @db.Uuid
+  jobId               String?              @map("job_id") @db.Uuid
+  status              RoomMembershipStatus @default(ACTIVE)
+  accessFromAt        DateTime             @default(now()) @map("access_from_at") @db.Timestamptz
+  accessFromMessageId String?              @map("access_from_message_id") @db.Uuid
+  lastReadAt          DateTime?            @map("last_read_at") @db.Timestamptz
+  lastReadMessageId   String?              @map("last_read_message_id") @db.Uuid
+  revokedAt           DateTime?            @map("revoked_at") @db.Timestamptz
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  job  Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, memberType, memberId, status])
+  @@index([jobId, status])
+  @@map("room_memberships")
+}
+
+model ChatMessage {
+  id          String          @id @default(uuid()) @db.Uuid
+  roomId      String          @map("room_id") @db.Uuid
+  senderType  ChatSenderType  @map("sender_type")
+  senderId    String?         @map("sender_id") @db.Uuid
+  messageType ChatMessageType @default(TEXT) @map("message_type")
+  content     String          @db.Text
+  refType        ChatRefType?    @map("ref_type")
+  refId          String?         @map("ref_id") @db.Uuid
+  attachmentKey      String?         @map("attachment_key") @db.VarChar(512)
+  thumbnailKey       String?         @map("thumbnail_key") @db.VarChar(512)
+  attachmentMime     String?         @map("attachment_mime") @db.VarChar(128)
+  attachmentSize     Int?            @map("attachment_size")
+  attachmentWidth    Int?            @map("attachment_width")
+  attachmentHeight   Int?            @map("attachment_height")
+  attachmentPurgedAt DateTime?       @map("attachment_purged_at") @db.Timestamptz
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@map("chat_messages")
+}
+
+model Notification {
+  id            String                    @id @default(uuid()) @db.Uuid
+  recipientType NotificationRecipientType @map("recipient_type")
+  recipientId   String                    @map("recipient_id") @db.Uuid
+  type          NotificationType
+  title         String                    @db.VarChar(255)
+  body          String                    @db.Text
+  data          Json?                     @db.JsonB
+  isRead        Boolean                   @default(false) @map("is_read")
+  readAt        DateTime?                 @map("read_at") @db.Timestamptz
+  createdAt     DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([recipientType, recipientId, isRead])
+  @@index([recipientType, recipientId, createdAt])
+  @@map("notifications")
+}
+
+model DevicePushToken {
+  id                  String                    @id @default(uuid()) @db.Uuid
+  ownerType           NotificationRecipientType @map("owner_type")
+  ownerId             String                    @map("owner_id") @db.Uuid
+  platform            PushPlatform
+  tokenOrSubscription String                    @map("token_or_subscription") @db.Text
+  isActive            Boolean                   @default(true) @map("is_active")
+  lastUsedAt          DateTime                  @default(now()) @map("last_used_at") @db.Timestamptz
+  createdAt           DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime                  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([ownerType, ownerId, isActive])
+  @@map("device_push_tokens")
+}
+
+model ChatMediaAsset {
+  id           String          @id @default(uuid()) @db.Uuid
+  customerId   String          @map("customer_id") @db.Uuid
+  roomId       String          @map("room_id") @db.Uuid
+  storageKey   String          @unique @map("storage_key") @db.VarChar(512)
+  thumbnailKey String          @map("thumbnail_key") @db.VarChar(512)
+  totalBytes   Int             @map("total_bytes")
+  status       ChatMediaStatus @default(PENDING)
+  messageId    String?         @map("message_id") @db.Uuid
+  expiresAt    DateTime?       @map("expires_at") @db.Timestamptz
+  purgedAt     DateTime?       @map("purged_at") @db.Timestamptz
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, status, createdAt])
+  @@index([status, expiresAt])
+  @@map("chat_media_assets")
+}
+
+model AuthSession {
+  id               String        @id @default(uuid()) @db.Uuid
+  actorType        AuthActorType @map("actor_type")
+  actorId          String        @map("actor_id") @db.Uuid
+  role             String        @db.VarChar(32)
+  refreshTokenHash String        @unique @map("refresh_token_hash") @db.VarChar(128)
+  deviceId         String?       @map("device_id") @db.VarChar(128)
+  userAgent        String?       @map("user_agent") @db.VarChar(255)
+  pushTokenId      String?       @map("push_token_id") @db.Uuid
+  expiresAt        DateTime      @map("expires_at") @db.Timestamptz
+  lastUsedAt       DateTime      @default(now()) @map("last_used_at") @db.Timestamptz
+  revokedAt        DateTime?     @map("revoked_at") @db.Timestamptz
+  revokedReason    String?       @map("revoked_reason") @db.VarChar(64)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([actorType, actorId, revokedAt])
+  @@index([expiresAt])
+  @@map("auth_sessions")
 }
