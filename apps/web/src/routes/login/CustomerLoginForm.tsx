@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert } from 'antd';
 import { Eye, EyeOff, Lock, Phone } from 'lucide-react';
-import { Button, ErrorSummary, ErrorSummaryItem, FormField, Input } from '@/design-system';
+import { SyncStatus } from '@student-moving/shared';
+import { Button, ErrorSummary, ErrorSummaryItem, FormField, Input, LoadingState, StatusBadge } from '@/design-system';
 import { authService, CustomerLoginPayload } from '../../services/auth.service';
 import styles from '../signup/SignupPage.module.css';
 
@@ -15,10 +16,13 @@ export interface CustomerLoginFormProps {
 }
 
 const VN_PHONE_REGEX = /^(0[3|5|7|8|9])[0-9]{8}$/;
+const AUTH_SUCCESS_REDIRECT_DELAY_MS = 500;
 const FIELD_IDS = {
   phone: 'login-phone',
   password: 'login-password',
 } as const;
+
+type AuthFormStatus = 'idle' | 'submitting' | 'success';
 
 export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   redirect,
@@ -31,17 +35,35 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   const [phone, setPhone] = useState(prefilledPhone ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [authStatus, setAuthStatus] = useState<AuthFormStatus>('idle');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ phone?: string; password?: string }>({});
   const [validationErrors, setValidationErrors] = useState<ErrorSummaryItem[]>([]);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const redirectRef = useRef(redirect);
+  const onSuccessRef = useRef(onSuccess);
+  redirectRef.current = redirect;
+  onSuccessRef.current = onSuccess;
+
+  const isSubmitting = authStatus === 'submitting';
+  const isSuccess = authStatus === 'success';
+  const isBusy = authStatus !== 'idle';
 
   useEffect(() => {
     if (prefilledPhone) {
       setPhone(prefilledPhone);
     }
   }, [prefilledPhone]);
+
+  useEffect(() => {
+    if (authStatus !== 'success') {
+      return;
+    }
+    const timer = setTimeout(() => {
+      onSuccessRef.current(redirectRef.current);
+    }, AUTH_SUCCESS_REDIRECT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [authStatus]);
 
   const validatePhoneField = (val: string): string | undefined => {
     const trimmed = val.trim();
@@ -59,6 +81,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isBusy) return;
     setLoginError(null);
 
     const phoneErr = validatePhoneField(phone);
@@ -87,7 +110,8 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
       return;
     }
 
-    setIsSubmitting(true);
+    setAuthStatus('submitting');
+    let succeeded = false;
 
     try {
       const payload: CustomerLoginPayload = {
@@ -98,14 +122,17 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
       const result = await authService.login(payload);
 
       if (result.success && result.data) {
-        onSuccess(redirect);
+        succeeded = true;
+        setAuthStatus('success');
       } else {
         setLoginError(result.error?.message || 'Số điện thoại hoặc mật khẩu không chính xác.');
       }
     } catch {
       setLoginError('Không thể kết nối để đăng nhập. Kiểm tra kết nối mạng rồi thử lại.');
     } finally {
-      setIsSubmitting(false);
+      if (!succeeded) {
+        setAuthStatus('idle');
+      }
     }
   };
 
@@ -132,7 +159,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
         className={styles.alertBox}
       />
 
-      <form onSubmit={handleSubmit} noValidate>
+      <form onSubmit={handleSubmit} noValidate aria-busy={isBusy}>
         <div className={styles.formFields}>
           <FormField
             id={FIELD_IDS.phone}
@@ -154,7 +181,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                 }
               }}
               onBlur={() => setFieldErrors((prev) => ({ ...prev, phone: validatePhoneField(phone) }))}
-              disabled={isSubmitting || isOffline}
+              disabled={isBusy || isOffline}
               autoComplete="tel"
             />
           </FormField>
@@ -177,7 +204,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                   className={styles.passwordToggleBtn}
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  disabled={isSubmitting || isOffline}
+                  disabled={isBusy || isOffline}
                 >
                   {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                 </Button>
@@ -191,7 +218,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                 }
               }}
               onBlur={() => setFieldErrors((prev) => ({ ...prev, password: validatePasswordField(password) }))}
-              disabled={isSubmitting || isOffline}
+              disabled={isBusy || isOffline}
               autoComplete="current-password"
             />
           </FormField>
@@ -205,11 +232,47 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
             size="large"
             block
             loading={isSubmitting}
-            disabled={isOffline}
+            disabled={isOffline || isSuccess}
             className={styles.submitButton}
           >
-            Đăng nhập &amp; Tiếp tục
+            {isSubmitting
+              ? 'Đang xác thực tài khoản...'
+              : isSuccess
+              ? 'Đăng nhập thành công'
+              : 'Đăng nhập & Tiếp tục'}
           </Button>
+          {isSubmitting && (
+            <div className={styles.loadingStatus} data-testid="login-loading-status">
+              <LoadingState
+                variant="inline"
+                tip="Đang xác thực tài khoản, vui lòng chờ trong giây lát..."
+              />
+            </div>
+          )}
+          {isSuccess && (
+            <div
+              className={styles.loadingStatus}
+              data-testid="login-success-status"
+              role="status"
+              aria-live="polite"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 'var(--ds-space-2, 8px)',
+                padding: 'var(--ds-space-2, 8px) var(--ds-space-3, 12px)',
+                borderRadius: 'var(--ds-radius-md, 8px)',
+                backgroundColor: 'var(--ds-color-success-bg, #f6ffed)',
+                border: '1px solid var(--ds-color-success-border, #b7eb8f)',
+                color: 'var(--ds-color-success, #389e0d)',
+                fontSize: 'var(--ds-font-size-body-sm, 13px)',
+                fontWeight: 500,
+              }}
+            >
+              <StatusBadge status={SyncStatus.SYNCED} label="Đăng nhập thành công" />
+              <span>Đang chuyển hướng...</span>
+            </div>
+          )}
         </div>
       </form>
 
@@ -220,6 +283,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
           variant="link"
           className={styles.linkButton}
           onClick={onNavigateSignup}
+          disabled={isBusy}
         >
           Tạo tài khoản mới
         </Button>
@@ -231,6 +295,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
           variant="ghost"
           className={styles.staffLink}
           onClick={onNavigateStaff}
+          disabled={isBusy}
         >
           Dành cho nhân viên
         </Button>

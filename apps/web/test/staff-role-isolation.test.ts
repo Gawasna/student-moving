@@ -20,6 +20,7 @@ describe('Frontend Feature: Staff & Coordinator Role Isolation', () => {
     it('should authenticate field staff when intendedRole matches STAFF', async () => {
       const res = await authService.staffLogin({
         phone: '0988000111',
+        password: 'Staff@2026',
         intendedRole: 'staff',
       });
 
@@ -32,6 +33,7 @@ describe('Frontend Feature: Staff & Coordinator Role Isolation', () => {
     it('should authenticate coordinator when intendedRole matches COORDINATOR', async () => {
       const res = await authService.staffLogin({
         phone: '0988000999',
+        password: 'Staff@2026',
         intendedRole: 'coordinator',
       });
 
@@ -47,6 +49,7 @@ describe('Frontend Feature: Staff & Coordinator Role Isolation', () => {
       // 0988000111 is field staff, trying to log in as coordinator
       const res = await authService.staffLogin({
         phone: '0988000111',
+        password: 'Staff@2026',
         intendedRole: 'coordinator',
       });
 
@@ -60,6 +63,7 @@ describe('Frontend Feature: Staff & Coordinator Role Isolation', () => {
       // 0988000999 is coordinator, trying to log in as field staff
       const res = await authService.staffLogin({
         phone: '0988000999',
+        password: 'Staff@2026',
         intendedRole: 'staff',
       });
 
@@ -72,6 +76,7 @@ describe('Frontend Feature: Staff & Coordinator Role Isolation', () => {
     it('should reject non-existent staff phone numbers cleanly without roleMismatch flag', async () => {
       const res = await authService.staffLogin({
         phone: '0988999999',
+        password: 'Staff@2026',
         intendedRole: 'staff',
       });
 

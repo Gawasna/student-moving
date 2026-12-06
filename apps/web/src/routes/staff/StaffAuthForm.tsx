@@ -34,6 +34,7 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [phoneError, setPhoneError] = useState<string | undefined>(undefined);
+  const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
   const [summaryErrors, setSummaryErrors] = useState<ErrorSummaryItem[]>([]);
   const [roleMismatchMessage, setRoleMismatchMessage] = useState<string | null>(null);
 
@@ -53,10 +54,25 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
     setRoleMismatchMessage(null);
 
     const trimmedPhone = phone.trim();
+    const validationErrors: ErrorSummaryItem[] = [];
     if (!trimmedPhone) {
       const msg = 'Vui lòng nhập số điện thoại.';
       setPhoneError(msg);
-      setSummaryErrors([{ field: 'Số điện thoại nhân sự', fieldId: phoneFieldId, message: msg }]);
+      validationErrors.push({ field: 'Số điện thoại nhân sự', fieldId: phoneFieldId, message: msg });
+    } else {
+      setPhoneError(undefined);
+    }
+
+    if (!password) {
+      const msg = 'Vui lòng nhập mật khẩu nhân sự.';
+      setPasswordError(msg);
+      validationErrors.push({ field: 'Mật khẩu nhân sự', fieldId: passwordFieldId, message: msg });
+    } else {
+      setPasswordError(undefined);
+    }
+
+    if (validationErrors.length > 0) {
+      setSummaryErrors(validationErrors);
       focusSummary();
       return;
     }
@@ -71,14 +87,13 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
       return;
     }
 
-    setPhoneError(undefined);
     setSummaryErrors([]);
     setIsSubmitting(true);
 
     try {
       const result = await authService.staffLogin({
         phone: trimmedPhone,
-        password: password || undefined,
+        password,
         intendedRole: role,
       });
 
@@ -185,13 +200,14 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
 
         <FormField
           id={passwordFieldId}
-          label="Mật khẩu / Mã xác thực"
-          helperText="Dành cho môi trường phát triển: có thể để trống hoặc dùng mã nhân sự."
+          label="Mật khẩu nhân sự"
+          required
+          error={passwordError}
         >
           <Input
             size="large"
             type={showPassword ? 'text' : 'password'}
-            placeholder="Mật khẩu nội bộ"
+            placeholder="Nhập mật khẩu nội bộ"
             prefix={<Lock size={16} className={styles.inputIcon} aria-hidden="true" />}
             suffix={
               <Button
@@ -211,7 +227,12 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
               />
             }
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (passwordError && e.target.value) {
+                setPasswordError(undefined);
+              }
+            }}
             disabled={isSubmitting || isOffline}
             autoComplete="current-password"
           />

@@ -3,17 +3,39 @@ import {
   ApiResponse,
   AuthLoginResponse,
   isValidVietnamesePhone,
+  normalizeVietnamesePhone,
   isValidDisplayName,
   isValidPassword,
   hashPassword,
   verifyPassword,
-  signJwt,
+  verifyJwt,
 } from '@student-moving/shared';
+import { AuthActorType } from '@prisma/client';
 import { prisma } from '../db/prisma';
 import { ENV } from '../config/env';
 import { authenticateToken, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { phoneBloomService } from '../services/phone-bloom.service';
+import {
+  issueAuthSession,
+  refreshAuthSession,
+  revokeAllActorSessions,
+  revokeSessionById,
+  revokeSessionByRefreshToken,
+  SessionAuthError,
+} from '../services/auth-session.service';
 
 export const authRouter = Router();
+
+function getRequestSessionMeta(req: Request): { userAgent?: string; deviceId?: string } {
+  const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
+  const deviceId =
+    typeof req.headers['x-device-id'] === 'string'
+      ? req.headers['x-device-id']
+      : typeof req.body?.deviceId === 'string'
+        ? req.body.deviceId
+        : undefined;
+  return { userAgent, deviceId };
+}
 
 async function handleCustomerSignup(req: Request, res: Response): Promise<void> {
   const { phone, displayName, password } = req.body;
@@ -66,8 +88,8 @@ async function handleCustomerSignup(req: Request, res: Response): Promise<void> 
   }
 
   try {
-    const existing = await prisma.customer.findUnique({ where: { phone: trimmedPhone } });
-    if (existing) {
+    const alreadyRegistered = await phoneBloomService.isPhoneRegistered(trimmedPhone);
+    if (alreadyRegistered) {
       res.status(409).json({
         success: false,
         error: {
@@ -89,20 +111,23 @@ async function handleCustomerSignup(req: Request, res: Response): Promise<void> 
       },
     });
 
-    const token = await signJwt(
-      {
-        sub: customer.id,
-        phone: customer.phone,
-        role: 'customer',
-        displayName: customer.displayName,
-      },
-      ENV.AUTH_SECRET
-    );
+    phoneBloomService.recordPhone(customer.phone);
+
+    const session = await issueAuthSession({
+      actorType: AuthActorType.CUSTOMER,
+      actorId: customer.id,
+      phone: customer.phone,
+      displayName: customer.displayName,
+      role: 'customer',
+      ...getRequestSessionMeta(req),
+    });
 
     res.status(201).json({
       success: true,
       data: {
-        token,
+        token: session.token,
+        refreshToken: session.refreshToken,
+        expiresAt: session.expiresAt,
         customer: {
           id: customer.id,
           phone: customer.phone,
@@ -113,6 +138,18 @@ async function handleCustomerSignup(req: Request, res: Response): Promise<void> 
       },
     });
   } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') {
+      phoneBloomService.recordPhone(trimmedPhone);
+      res.status(409).json({
+        success: false,
+        error: {
+          code: 'PHONE_ALREADY_EXISTS',
+          message: 'Số điện thoại này đã có tài khoản trên hệ thống.',
+          details: { phone: trimmedPhone },
+        },
+      });
+      return;
+    }
     res.status(500).json({
       success: false,
       error: { code: 'SERVER_ERROR', message: (error as Error).message },
@@ -172,26 +209,142 @@ async function handleCustomerLogin(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const token = await signJwt(
-      {
-        sub: customer.id,
-        phone: customer.phone,
-        role: 'customer',
-        displayName: customer.displayName,
-      },
-      ENV.AUTH_SECRET
-    );
+    const session = await issueAuthSession({
+      actorType: AuthActorType.CUSTOMER,
+      actorId: customer.id,
+      phone: customer.phone,
+      displayName: customer.displayName,
+      role: 'customer',
+      ...getRequestSessionMeta(req),
+    });
 
     res.json({
       success: true,
       data: {
-        token,
+        token: session.token,
+        refreshToken: session.refreshToken,
+        expiresAt: session.expiresAt,
         customer: {
           id: customer.id,
           phone: customer.phone,
           displayName: customer.displayName,
           createdAt: customer.createdAt.toISOString(),
           updatedAt: customer.updatedAt.toISOString(),
+        },
+      },
+    });
+  } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') {
+      phoneBloomService.recordPhone(trimmedPhone);
+      res.status(409).json({
+        success: false,
+        error: {
+          code: 'PHONE_ALREADY_EXISTS',
+          message: 'Số điện thoại này đã có tài khoản trên hệ thống.',
+          details: { phone: trimmedPhone },
+        },
+      });
+      return;
+    }
+    res.status(500).json({
+      success: false,
+      error: { code: 'SERVER_ERROR', message: (error as Error).message },
+    });
+  }
+}
+
+async function handleStaffLogin(req: Request, res: Response): Promise<void> {
+  const { phone, role, intendedRole, password } = req.body;
+
+  if (!phone) {
+    res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Vui lòng nhập số điện thoại nhân sự.' },
+    });
+    return;
+  }
+
+  if (!password || String(password).length === 0) {
+    res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Vui lòng nhập mật khẩu nhân sự.' },
+    });
+    return;
+  }
+
+  const trimmedPhone = String(phone).trim();
+
+  try {
+    const staff = await prisma.staff.findUnique({ where: { phone: trimmedPhone } });
+    if (!staff) {
+      res.status(404).json({
+        success: false,
+        error: { code: 'STAFF_NOT_FOUND', message: 'Không tìm thấy tài khoản nhân sự với số điện thoại này.' },
+      });
+      return;
+    }
+
+    if (staff.status === 'INACTIVE') {
+      res.status(403).json({
+        success: false,
+        error: { code: 'STAFF_INACTIVE', message: 'Tài khoản nhân sự đã bị vô hiệu hóa.' },
+      });
+      return;
+    }
+
+    const requestedRole = (intendedRole || role || '').toString().toLowerCase();
+    const actualRole = staff.role.toLowerCase() as 'staff' | 'coordinator';
+
+    if (requestedRole && requestedRole !== actualRole) {
+      res.status(403).json({
+        success: false,
+        roleMismatch: true,
+        error: {
+          code: 'ROLE_MISMATCH',
+          message: `Tài khoản hiện tại không có quyền truy cập với vai trò ${
+            requestedRole === 'coordinator' ? 'Điều phối' : 'Nhân viên'
+          }.`,
+        },
+      });
+      return;
+    }
+
+    if (!staff.passwordHash || !(await verifyPassword(String(password), staff.passwordHash))) {
+      res.status(401).json({
+        success: false,
+        error: {
+          code: 'INVALID_CREDENTIALS',
+          message: 'Số điện thoại hoặc mật khẩu nhân sự không chính xác.',
+        },
+      });
+      return;
+    }
+
+    const session = await issueAuthSession({
+      actorType: AuthActorType.STAFF,
+      actorId: staff.id,
+      phone: staff.phone,
+      displayName: staff.displayName,
+      role: actualRole,
+      status: staff.status,
+      ...getRequestSessionMeta(req),
+    });
+
+    res.json({
+      success: true,
+      data: {
+        token: session.token,
+        refreshToken: session.refreshToken,
+        expiresAt: session.expiresAt,
+        role: actualRole,
+        user: {
+          id: staff.id,
+          phone: staff.phone,
+          displayName: staff.displayName,
+          role: staff.role,
+          status: staff.status,
+          createdAt: staff.createdAt.toISOString(),
+          updatedAt: staff.updatedAt.toISOString(),
         },
       },
     });
@@ -223,59 +376,14 @@ authRouter.post('/login', async (req: Request, res: Response<ApiResponse<AuthLog
     return;
   }
 
+  if (role === 'staff' || role === 'coordinator') {
+    await handleStaffLogin(req, res);
+    return;
+  }
+
   const trimmedPhone = String(phone).trim();
 
   try {
-    if (role === 'staff' || role === 'coordinator') {
-      const staff = await prisma.staff.findUnique({ where: { phone: trimmedPhone } });
-      if (!staff) {
-        res.status(404).json({
-          success: false,
-          error: { code: 'STAFF_NOT_FOUND', message: 'Staff with this phone number was not found' },
-        });
-        return;
-      }
-
-      if (staff.status === 'INACTIVE') {
-        res.status(403).json({
-          success: false,
-          error: { code: 'STAFF_INACTIVE', message: 'Tài khoản nhân sự đã bị vô hiệu hóa.' },
-        });
-        return;
-      }
-
-      const normalizedRole = staff.role.toLowerCase() as 'staff' | 'coordinator';
-
-      const token = await signJwt(
-        {
-          sub: staff.id,
-          phone: staff.phone,
-          role: normalizedRole,
-          displayName: staff.displayName,
-          status: staff.status,
-        },
-        ENV.AUTH_SECRET
-      );
-
-      res.json({
-        success: true,
-        data: {
-          token,
-          role: normalizedRole,
-          user: {
-            id: staff.id,
-            phone: staff.phone,
-            displayName: staff.displayName,
-            role: staff.role,
-            status: staff.status,
-            createdAt: staff.createdAt.toISOString(),
-            updatedAt: staff.updatedAt.toISOString(),
-          },
-        },
-      });
-      return;
-    }
-
     // Default: Customer
     let customer = await prisma.customer.findUnique({ where: { phone: trimmedPhone } });
     if (!customer) {
@@ -286,22 +394,24 @@ authRouter.post('/login', async (req: Request, res: Response<ApiResponse<AuthLog
           displayName: `Customer ${trimmedPhone.slice(-4)}`,
         },
       });
+      phoneBloomService.recordPhone(customer.phone);
     }
 
-    const token = await signJwt(
-      {
-        sub: customer.id,
-        phone: customer.phone,
-        role: 'customer',
-        displayName: customer.displayName,
-      },
-      ENV.AUTH_SECRET
-    );
+    const session = await issueAuthSession({
+      actorType: AuthActorType.CUSTOMER,
+      actorId: customer.id,
+      phone: customer.phone,
+      displayName: customer.displayName,
+      role: 'customer',
+      ...getRequestSessionMeta(req),
+    });
 
     res.json({
       success: true,
       data: {
-        token,
+        token: session.token,
+        refreshToken: session.refreshToken,
+        expiresAt: session.expiresAt,
         role: 'customer',
         user: {
           id: customer.id,
@@ -321,6 +431,46 @@ authRouter.post('/login', async (req: Request, res: Response<ApiResponse<AuthLog
 });
 
 /**
+ * GET /api/v1/auth/check-phone?phone=... (and /api/v1/auth/customer/check-phone)
+ * Fast phone availability check backed by Bloom filter + DB verification on positive hit.
+ */
+async function handleCheckPhoneAvailability(req: Request, res: Response): Promise<void> {
+  const rawPhone = typeof req.query.phone === 'string' ? req.query.phone : '';
+  const normalizedPhone = normalizeVietnamesePhone(rawPhone);
+
+  if (!isValidVietnamesePhone(normalizedPhone)) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Số điện thoại phải gồm 10 chữ số hợp lệ tại Việt Nam.',
+      },
+    });
+    return;
+  }
+
+  try {
+    const result = await phoneBloomService.checkPhoneAvailability(normalizedPhone);
+    res.json({
+      success: true,
+      data: {
+        phone: result.phone,
+        available: result.available,
+        registered: result.registered,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: { code: 'SERVER_ERROR', message: (error as Error).message },
+    });
+  }
+}
+
+authRouter.get('/check-phone', handleCheckPhoneAvailability);
+authRouter.get('/customer/check-phone', handleCheckPhoneAvailability);
+
+/**
  * POST /api/v1/auth/customer/signup & POST /api/auth/signup
  * Customer Registration with Vietnamese phone validation, password hashing, and JWT issuance.
  */
@@ -335,85 +485,43 @@ authRouter.post('/customer/login', handleCustomerLogin);
 
 /**
  * POST /api/v1/auth/staff/login
- * Authentication for Field Staff and Coordinator with role mismatch prevention and JWT generation.
+ * Authentication for Field Staff and Coordinator with password verification, role mismatch prevention and stateful session issuance.
  */
-authRouter.post('/staff/login', async (req: Request, res: Response) => {
-  const { phone, role, intendedRole, password } = req.body;
+authRouter.post('/staff/login', handleStaffLogin);
 
-  if (!phone) {
+/**
+ * POST /api/v1/auth/refresh
+ * Rotates refresh token and issues a new short-lived access JWT.
+ */
+authRouter.post('/refresh', async (req: Request, res: Response) => {
+  const { refreshToken } = req.body ?? {};
+  if (!refreshToken || typeof refreshToken !== 'string') {
     res.status(400).json({
       success: false,
-      error: { code: 'VALIDATION_ERROR', message: 'Phone number is required' },
+      error: { code: 'VALIDATION_ERROR', message: 'Thiếu refreshToken để làm mới phiên.' },
     });
     return;
   }
 
-  const trimmedPhone = String(phone).trim();
-
   try {
-    const staff = await prisma.staff.findUnique({ where: { phone: trimmedPhone } });
-    if (!staff) {
-      res.status(404).json({
-        success: false,
-        error: { code: 'STAFF_NOT_FOUND', message: 'Staff with this phone number was not found' },
-      });
-      return;
-    }
-
-    if (staff.status === 'INACTIVE') {
-      res.status(403).json({
-        success: false,
-        error: { code: 'STAFF_INACTIVE', message: 'Tài khoản nhân sự đã bị vô hiệu hóa.' },
-      });
-      return;
-    }
-
-    // Role mismatch verification
-    const requestedRole = (intendedRole || role || '').toString().toLowerCase();
-    const actualRole = staff.role.toLowerCase() as 'staff' | 'coordinator';
-
-    if (requestedRole && requestedRole !== actualRole) {
-      res.status(403).json({
-        success: false,
-        roleMismatch: true,
-        error: {
-          code: 'ROLE_MISMATCH',
-          message: `Tài khoản hiện tại không có quyền truy cập với vai trò ${
-            requestedRole === 'coordinator' ? 'Điều phối' : 'Nhân viên'
-          }.`,
-        },
-      });
-      return;
-    }
-
-    const token = await signJwt(
-      {
-        sub: staff.id,
-        phone: staff.phone,
-        role: actualRole,
-        displayName: staff.displayName,
-        status: staff.status,
-      },
-      ENV.AUTH_SECRET
-    );
-
+    const refreshed = await refreshAuthSession(refreshToken, getRequestSessionMeta(req));
     res.json({
       success: true,
       data: {
-        token,
-        role: actualRole,
-        user: {
-          id: staff.id,
-          phone: staff.phone,
-          displayName: staff.displayName,
-          role: staff.role,
-          status: staff.status,
-          createdAt: staff.createdAt.toISOString(),
-          updatedAt: staff.updatedAt.toISOString(),
-        },
+        token: refreshed.token,
+        refreshToken: refreshed.refreshToken,
+        expiresAt: refreshed.expiresAt,
+        role: refreshed.role,
       },
     });
   } catch (error) {
+    if (error instanceof SessionAuthError) {
+      res.status(error.statusCode).json({
+        success: false,
+        error: { code: error.code, message: error.message },
+      });
+      return;
+    }
     res.status(500).json({
       success: false,
       error: { code: 'SERVER_ERROR', message: (error as Error).message },
@@ -423,11 +531,48 @@ authRouter.post('/staff/login', async (req: Request, res: Response) => {
 
 /**
  * POST /api/v1/auth/logout
+ * Revokes the current AuthSession and optionally deactivates the device push token.
  */
-authRouter.post('/logout', (_req: Request, res: Response) => {
+authRouter.post('/logout', async (req: Request, res: Response) => {
+  const { refreshToken, devicePushToken } = req.body ?? {};
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : '';
+
+  try {
+    if (bearerToken && bearerToken.split('.').length === 3) {
+      const payload = await verifyJwt(bearerToken, ENV.AUTH_SECRET).catch(() => null);
+      if (payload?.sid) {
+        await revokeSessionById(payload.sid, 'LOGOUT', typeof devicePushToken === 'string' ? devicePushToken : null);
+      }
+    }
+    if (typeof refreshToken === 'string' && refreshToken.trim()) {
+      await revokeSessionByRefreshToken(
+        refreshToken.trim(),
+        'LOGOUT',
+        typeof devicePushToken === 'string' ? devicePushToken : null
+      );
+    }
+  } catch {
+    // Best-effort revocation; always confirm logout to client
+  }
+
   res.json({
     success: true,
     data: { message: 'Đăng xuất thành công.' },
+  });
+});
+
+/**
+ * POST /api/v1/auth/logout-all
+ * Revokes all active sessions of the currently authenticated user.
+ */
+authRouter.post('/logout-all', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user!;
+  const actorType = user.role === 'customer' ? AuthActorType.CUSTOMER : AuthActorType.STAFF;
+  await revokeAllActorSessions(actorType, user.id, 'LOGOUT_ALL');
+  res.json({
+    success: true,
+    data: { message: 'Đã đăng xuất khỏi tất cả thiết bị.' },
   });
 });
 

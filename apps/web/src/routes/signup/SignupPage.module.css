@@ -1,12 +1,10 @@
 /* Customer Auth (Login & Signup) - Design System Tokenized Styles */
 
 .pageWrapper {
-  min-height: calc(100vh - 160px);
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--ds-space-8) var(--ds-space-4);
-  background-color: var(--ds-color-bg-canvas);
 }
 
 .authCard {
@@ -55,24 +53,6 @@
   line-height: var(--ds-line-height-body-sm);
 }
 
-.policyCallout {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-2);
-  margin-top: var(--ds-space-3);
-  padding: var(--ds-space-2) var(--ds-space-3);
-  background-color: var(--ds-color-success-bg);
-  border: 1px solid var(--ds-color-success-border);
-  border-radius: var(--ds-radius-sm);
-  font-size: var(--ds-font-size-caption);
-  color: var(--ds-color-success);
-}
-
-.policyIcon {
-  flex-shrink: 0;
-  color: var(--ds-color-success);
-}
-
 .formContainer {
   margin-top: var(--ds-space-2);
 }
@@ -113,6 +93,12 @@
   font-size: var(--ds-font-size-body);
 }
 
+.loadingStatus {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--ds-space-3);
+}
+
 .switcherBox {
   display: flex;
   align-items: center;
@@ -150,11 +136,6 @@
 
 /* Mobile Responsive (< 768px) */
 @media (max-width: 768px) {
-  .pageWrapper {
-    padding: var(--ds-space-4) var(--ds-space-3);
-    align-items: flex-start;
-  }
-
   .authCard {
     max-width: 100%;
     padding: var(--ds-space-5) var(--ds-space-4);

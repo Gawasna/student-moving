@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react';
-import { ShieldCheck } from 'lucide-react';
 import { OfflineBanner } from '@/design-system';
 import { authService } from '../../services/auth.service';
 import { CustomerSignupForm } from './CustomerSignupForm';
@@ -40,12 +39,6 @@ export const SignupPage: React.FC<SignupPageProps> = ({
 
           <h1 className={styles.title}>TẠO TÀI KHOẢN</h1>
           <p className={styles.subtitle}>Tạo tài khoản để tiếp tục đặt dịch vụ.</p>
-
-          {/* No-OTP Policy Callout */}
-          <div className={styles.policyCallout}>
-            <ShieldCheck size={16} className={styles.policyIcon} aria-hidden="true" />
-            <span>Xác thực tức thì bằng mật khẩu. Không cần mã OTP.</span>
-          </div>
         </div>
 
         {/* Offline Warning Banner (AC-SU-12) */}

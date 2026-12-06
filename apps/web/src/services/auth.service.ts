@@ -26,6 +26,8 @@ export interface CustomerProfile {
 
 export interface CustomerSession {
   token: string;
+  refreshToken?: string;
+  expiresAt?: string;
   customer: CustomerProfile;
 }
 
@@ -39,6 +41,8 @@ export interface StaffProfile {
 
 export interface StaffSession {
   token: string;
+  refreshToken?: string;
+  expiresAt?: string;
   staff: StaffProfile;
 }
 
@@ -48,10 +52,38 @@ export interface AuthError {
   details?: Record<string, string>;
 }
 
+export interface PhoneAvailabilityResult {
+  phone: string;
+  available: boolean;
+  registered: boolean;
+}
+
 const SESSION_STORAGE_KEY = 'student_moving_customer_session';
 const STAFF_SESSION_STORAGE_KEY = 'student_moving_staff_session';
 
 class AuthService {
+  private customerLogoutInFlight: Promise<void> | null = null;
+  private staffLogoutInFlight: Promise<void> | null = null;
+  private customerRefreshInFlight: Promise<string | null> | null = null;
+  private staffRefreshInFlight: Promise<string | null> | null = null;
+
+  private async notifyServerLogout(token: string | undefined, refreshToken?: string): Promise<void> {
+    if ((!token && !refreshToken) || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      return;
+    }
+    try {
+      await fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(refreshToken ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(refreshToken ? { body: JSON.stringify({ refreshToken }) } : {}),
+      });
+    } catch {
+      // Best-effort server logout
+    }
+  }
   /**
    * Safely validate redirect target
    * AC-SU-11: Missing/invalid redirect safely falls back to /booking.
@@ -98,7 +130,7 @@ class AuthService {
   /**
    * Check whether a JWT token is expired based on its exp claim
    */
-  isTokenExpired(token: string | null | undefined): boolean {
+  isTokenExpired(token: string | null | undefined, leewayMs = 0): boolean {
     if (!token) return true;
     const parts = token.split('.');
     if (parts.length !== 3) return false;
@@ -107,12 +139,18 @@ class AuthService {
       const payloadJson = atob(base64);
       const payload = JSON.parse(payloadJson) as { exp?: number };
       if (typeof payload.exp === 'number') {
-        return Date.now() >= payload.exp * 1000;
+        return Date.now() + leewayMs >= payload.exp * 1000;
       }
       return false;
     } catch {
       return false;
     }
+  }
+
+  private isRefreshSessionExpired(expiresAt?: string): boolean {
+    if (!expiresAt) return false;
+    const ms = Date.parse(expiresAt);
+    return Number.isFinite(ms) && Date.now() >= ms;
   }
 
   /**
@@ -124,7 +162,11 @@ class AuthService {
       if (!stored) return null;
       const parsed = JSON.parse(stored) as CustomerSession;
       if (parsed && parsed.token && parsed.customer?.id) {
-        if (this.isTokenExpired(parsed.token)) {
+        if (this.isRefreshSessionExpired(parsed.expiresAt)) {
+          this.clearSession();
+          return null;
+        }
+        if (this.isTokenExpired(parsed.token) && !parsed.refreshToken) {
           this.clearSession();
           return null;
         }
@@ -151,21 +193,41 @@ class AuthService {
   }
 
   /**
-   * Customer Logout (best-effort API notification + local session clear)
+   * Customer Logout (best-effort API notification + local session clear, guarded against concurrent calls)
    */
   async logout(): Promise<void> {
-    const session = this.getSession();
-    if (session?.token && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-      try {
-        await fetch('/api/v1/auth/logout', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${session.token}` },
-        });
-      } catch {
-        // Best-effort server logout
-      }
+    if (this.customerLogoutInFlight) {
+      return this.customerLogoutInFlight;
     }
-    this.clearSession();
+    this.customerLogoutInFlight = (async () => {
+      try {
+        const session = this.getSession();
+        await this.notifyServerLogout(session?.token, session?.refreshToken);
+        this.clearSession();
+      } finally {
+        this.customerLogoutInFlight = null;
+      }
+    })();
+    return this.customerLogoutInFlight;
+  }
+
+  /**
+   * Staff / Coordinator Logout (best-effort API notification + local staff session clear, guarded against concurrent calls)
+   */
+  async staffLogout(): Promise<void> {
+    if (this.staffLogoutInFlight) {
+      return this.staffLogoutInFlight;
+    }
+    this.staffLogoutInFlight = (async () => {
+      try {
+        const session = this.getStaffSession();
+        await this.notifyServerLogout(session?.token, session?.refreshToken);
+        this.clearStaffSession();
+      } finally {
+        this.staffLogoutInFlight = null;
+      }
+    })();
+    return this.staffLogoutInFlight;
   }
 
   /**
@@ -173,6 +235,48 @@ class AuthService {
    */
   isAuthenticated(): boolean {
     return this.getSession() !== null;
+  }
+
+  /**
+   * Check whether a Vietnamese phone number is available for signup.
+   * Fail-safe: returns available=true on offline/error so signup is never blocked.
+   */
+  async checkPhoneAvailability(
+    phone: string,
+    signal?: AbortSignal
+  ): Promise<PhoneAvailabilityResult> {
+    const trimmed = phone.trim();
+    if (!this.validatePhone(trimmed)) {
+      return { phone: trimmed, available: true, registered: false };
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { phone: trimmed, available: true, registered: false };
+    }
+
+    try {
+      const res = await fetch(
+        `/api/v1/auth/check-phone?phone=${encodeURIComponent(trimmed)}`,
+        signal ? { signal } : undefined
+      );
+
+      if (!res.ok) {
+        return { phone: trimmed, available: true, registered: false };
+      }
+
+      const json = await res.json().catch(() => null);
+      if (json?.success && json?.data && typeof json.data.available === 'boolean') {
+        return {
+          phone: typeof json.data.phone === 'string' ? json.data.phone : trimmed,
+          available: json.data.available,
+          registered: Boolean(json.data.registered ?? !json.data.available),
+        };
+      }
+
+      return { phone: trimmed, available: true, registered: false };
+    } catch {
+      return { phone: trimmed, available: true, registered: false };
+    }
   }
 
   /**
@@ -203,6 +307,8 @@ class AuthService {
       if (res.status === 201 && json?.data?.token) {
         const session: CustomerSession = {
           token: json.data.token,
+          refreshToken: json.data.refreshToken,
+          expiresAt: json.data.expiresAt,
           customer: json.data.customer,
         };
         this.setSession(session);
@@ -285,6 +391,8 @@ class AuthService {
       if (res.status === 200 && json?.data?.token) {
         const session: CustomerSession = {
           token: json.data.token,
+          refreshToken: json.data.refreshToken,
+          expiresAt: json.data.expiresAt,
           customer: json.data.customer,
         };
         this.setSession(session);
@@ -328,6 +436,14 @@ class AuthService {
       if (!stored) return null;
       const parsed = JSON.parse(stored) as StaffSession;
       if (parsed && parsed.token && parsed.staff?.id) {
+        if (this.isRefreshSessionExpired(parsed.expiresAt)) {
+          this.clearStaffSession();
+          return null;
+        }
+        if (this.isTokenExpired(parsed.token) && !parsed.refreshToken) {
+          this.clearStaffSession();
+          return null;
+        }
         return parsed;
       }
       return null;
@@ -379,44 +495,148 @@ class AuthService {
     return null;
   }
 
+  private async performTokenRefresh(actor: 'customer' | 'staff'): Promise<string | null> {
+    const inFlight = actor === 'staff' ? this.staffRefreshInFlight : this.customerRefreshInFlight;
+    if (inFlight) return inFlight;
+
+    const promise = (async (): Promise<string | null> => {
+      const session = actor === 'staff' ? this.getStaffSession() : this.getSession();
+      if (!session?.refreshToken) return null;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return null;
+      }
+
+      try {
+        const res = await fetch('/api/v1/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: session.refreshToken }),
+        });
+
+        if (res.ok) {
+          const json = await res.json().catch(() => null);
+          if (json?.data?.token) {
+            if (actor === 'staff') {
+              const staffSession = session as StaffSession;
+              this.setStaffSession({
+                ...staffSession,
+                token: json.data.token,
+                refreshToken: json.data.refreshToken ?? staffSession.refreshToken,
+                expiresAt: json.data.expiresAt ?? staffSession.expiresAt,
+              });
+            } else {
+              const customerSession = session as CustomerSession;
+              this.setSession({
+                ...customerSession,
+                token: json.data.token,
+                refreshToken: json.data.refreshToken ?? customerSession.refreshToken,
+                expiresAt: json.data.expiresAt ?? customerSession.expiresAt,
+              });
+            }
+            return json.data.token as string;
+          }
+        }
+
+        if (res.status === 401 || res.status === 403) {
+          if (actor === 'staff') {
+            this.clearStaffSession();
+          } else {
+            this.clearSession();
+          }
+        }
+        return null;
+      } catch {
+        // Offline or transient network failure: keep existing session
+        return null;
+      } finally {
+        if (actor === 'staff') {
+          this.staffRefreshInFlight = null;
+        } else {
+          this.customerRefreshInFlight = null;
+        }
+      }
+    })();
+
+    if (actor === 'staff') {
+      this.staffRefreshInFlight = promise;
+    } else {
+      this.customerRefreshInFlight = promise;
+    }
+    return promise;
+  }
+
+  async ensureValidCustomerToken(): Promise<string | null> {
+    const session = this.getSession();
+    if (!session) return null;
+    if (!this.isTokenExpired(session.token, 60_000)) {
+      return session.token;
+    }
+    return this.performTokenRefresh('customer');
+  }
+
+  async ensureValidStaffToken(): Promise<string | null> {
+    const session = this.getStaffSession();
+    if (!session) return null;
+    if (!this.isTokenExpired(session.token, 60_000)) {
+      return session.token;
+    }
+    return this.performTokenRefresh('staff');
+  }
+
   /**
    * Verify and maintain active session against backend authority
-   * Automatically clears corrupted/expired session if unauthorized
+   * Automatically refreshes expired access tokens when a refresh token is present,
+   * and clears corrupted/revoked sessions if unauthorized.
    */
   async verifySession(): Promise<boolean> {
     const staffSession = this.getStaffSession();
     const customerSession = this.getSession();
-    const token = staffSession?.token || customerSession?.token;
-    if (!token) return false;
+    const actor: 'staff' | 'customer' | null = staffSession ? 'staff' : customerSession ? 'customer' : null;
+    let token = staffSession?.token || customerSession?.token;
+    if (!token || !actor) return false;
 
     if (this.isTokenExpired(token)) {
-      if (staffSession) this.clearStaffSession();
-      if (customerSession) this.clearSession();
-      return false;
+      const refreshed = await this.performTokenRefresh(actor);
+      if (!refreshed) {
+        if (actor === 'staff') this.clearStaffSession();
+        else this.clearSession();
+        return false;
+      }
+      token = refreshed;
     }
 
     try {
-      const res = await fetch('/api/v1/auth/me', {
+      let res = await fetch('/api/v1/auth/me', {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        const refreshed = await this.performTokenRefresh(actor);
+        if (refreshed) {
+          res = await fetch('/api/v1/auth/me', {
+            headers: { Authorization: `Bearer ${refreshed}` },
+          });
+        }
+      }
+
       if (res.ok) {
         const json = await res.json().catch(() => null);
-        if (json?.data?.role === 'customer' && json?.data?.user && customerSession) {
+        const latestCustomer = this.getSession();
+        if (json?.data?.role === 'customer' && json?.data?.user && latestCustomer) {
           this.setSession({
-            token: customerSession.token,
+            ...latestCustomer,
             customer: {
-              ...customerSession.customer,
-              id: json.data.user.id || customerSession.customer.id,
-              phone: json.data.user.phone || customerSession.customer.phone,
-              displayName: json.data.user.displayName || customerSession.customer.displayName,
+              ...latestCustomer.customer,
+              id: json.data.user.id || latestCustomer.customer.id,
+              phone: json.data.user.phone || latestCustomer.customer.phone,
+              displayName: json.data.user.displayName || latestCustomer.customer.displayName,
             },
           });
         }
         return true;
       }
-      if (res.status === 401) {
-        if (staffSession) this.clearStaffSession();
-        if (customerSession) this.clearSession();
+      if (res.status === 401 || res.status === 403) {
+        if (actor === 'staff') this.clearStaffSession();
+        else this.clearSession();
       }
       return false;
     } catch {
@@ -439,6 +659,16 @@ class AuthService {
     roleMismatch?: boolean;
     error?: AuthError;
   }> {
+    if (!payload.password || payload.password.length === 0) {
+      return {
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Vui lòng nhập mật khẩu nhân sự.',
+        },
+      };
+    }
+
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return {
         success: false,
@@ -480,6 +710,8 @@ class AuthService {
 
         const session: StaffSession = {
           token: json.data.token,
+          refreshToken: json.data.refreshToken,
+          expiresAt: json.data.expiresAt,
           staff: {
             id: json.data.user.id,
             phone: json.data.user.phone,

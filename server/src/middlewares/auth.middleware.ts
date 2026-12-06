@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { AuthPrincipal, verifyJwt } from '@student-moving/shared';
 import { prisma } from '../db/prisma';
 import { ENV } from '../config/env';
+import { isSessionActive, revokeAllActorSessions } from '../services/auth-session.service';
 
 export interface AuthenticatedRequest extends Request {
   user?: AuthPrincipal;
@@ -187,6 +188,20 @@ export async function authenticateToken(
       try {
         const payload = await verifyJwt(token, ENV.AUTH_SECRET);
         if (payload && payload.sub) {
+          if (payload.sid) {
+            const active = await isSessionActive(payload.sid);
+            if (!active) {
+              res.status(401).json({
+                success: false,
+                error: {
+                  code: 'AUTH_REVOKED',
+                  message: 'Phiên làm việc đã hết hạn hoặc bị thu hồi.',
+                },
+              });
+              return;
+            }
+          }
+
           const role = String(payload.role || '').toLowerCase();
           if (role === 'customer') {
             const customer = await prisma.customer.findUnique({ where: { id: payload.sub } });
@@ -206,6 +221,7 @@ export async function authenticateToken(
               phone: customer.phone,
               displayName: customer.displayName,
               role: 'customer',
+              sid: payload.sid,
             };
             next();
             return;
@@ -223,6 +239,7 @@ export async function authenticateToken(
             }
 
             if (staff.status === 'INACTIVE') {
+              await revokeAllActorSessions('STAFF', staff.id, 'STAFF_INACTIVE').catch(() => {});
               res.status(403).json({
                 success: false,
                 error: {
@@ -239,6 +256,7 @@ export async function authenticateToken(
               displayName: staff.displayName,
               role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
               status: staff.status,
+              sid: payload.sid,
             };
             next();
             return;

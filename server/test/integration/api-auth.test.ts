@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'http';
 import { createApp } from '../../src/app';
 import { prisma } from '../../src/db/prisma';
-import { signJwt } from '@student-moving/shared';
+import { signJwt, hashPassword } from '@student-moving/shared';
 import { ENV } from '../../src/config/env';
 
 /**
@@ -24,9 +24,13 @@ describe('API Integration: Authentication Pipeline', () => {
   const testName = 'Khách Hàng Integration Test';
   const testPassword = 'securePassword2026';
 
+  const testStaffPassword = process.env.SEED_STAFF_PASSWORD || 'Staff@2026';
+
   let createdCustomerId: string;
   let customerJwtToken: string;
+  let customerRefreshToken: string;
   let staffJwtToken: string;
+  let staffRefreshToken: string;
   let coordinatorJwtToken: string;
 
   before(async () => {
@@ -135,7 +139,10 @@ describe('API Integration: Authentication Pipeline', () => {
       assert.strictEqual(res.status, 201);
       const json = (await res.json()) as any;
       assert.ok(json.data?.token);
+      assert.ok(json.data?.refreshToken);
+      assert.ok(json.data?.expiresAt);
       customerJwtToken = json.data.token;
+      customerRefreshToken = json.data.refreshToken;
       assert.strictEqual(json.data?.customer?.phone, testPhone);
       assert.strictEqual(json.data?.customer?.displayName, testName);
       assert.ok(json.data?.customer?.id);
@@ -205,7 +212,10 @@ describe('API Integration: Authentication Pipeline', () => {
       assert.strictEqual(res.status, 200);
       const json = (await res.json()) as any;
       assert.ok(json.data?.token);
+      assert.ok(json.data?.refreshToken);
+      assert.ok(json.data?.expiresAt);
       customerJwtToken = json.data.token;
+      customerRefreshToken = json.data.refreshToken;
       assert.strictEqual(json.data?.customer?.id, createdCustomerId);
     });
   });
@@ -229,6 +239,7 @@ describe('API Integration: Authentication Pipeline', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: '0988000000',
+          password: testStaffPassword,
           role: 'staff',
         }),
       });
@@ -238,7 +249,7 @@ describe('API Integration: Authentication Pipeline', () => {
       assert.strictEqual(json.error?.code, 'STAFF_NOT_FOUND');
     });
 
-    it('should authenticate registered field staff and issue JWT token (HTTP 200)', async () => {
+    it('should reject staff login without password (HTTP 400 VALIDATION_ERROR)', async () => {
       const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
       assert.ok(staffList.length > 0, 'Database seed must contain at least 1 active staff');
       const sampleStaff = staffList[0];
@@ -252,13 +263,54 @@ describe('API Integration: Authentication Pipeline', () => {
         }),
       });
 
+      assert.strictEqual(res.status, 400);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'VALIDATION_ERROR');
+    });
+
+    it('should reject staff login with wrong password (HTTP 401 INVALID_CREDENTIALS)', async () => {
+      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
+      const sampleStaff = staffList[0];
+
+      const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: sampleStaff.phone,
+          password: 'wrong-password-123',
+          role: 'staff',
+        }),
+      });
+
+      assert.strictEqual(res.status, 401);
+      const json = (await res.json()) as any;
+      assert.strictEqual(json.error?.code, 'INVALID_CREDENTIALS');
+    });
+
+    it('should authenticate registered field staff and issue JWT token (HTTP 200)', async () => {
+      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
+      assert.ok(staffList.length > 0, 'Database seed must contain at least 1 active staff');
+      const sampleStaff = staffList[0];
+
+      const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: sampleStaff.phone,
+          password: testStaffPassword,
+          role: 'staff',
+        }),
+      });
+
       assert.strictEqual(res.status, 200);
       const json = (await res.json()) as any;
       assert.strictEqual(json.success, true);
       assert.strictEqual(json.data?.role, 'staff');
       assert.strictEqual(json.data?.user?.id, sampleStaff.id);
       assert.ok(json.data?.token);
+      assert.ok(json.data?.refreshToken);
       staffJwtToken = json.data.token;
+      staffRefreshToken = json.data.refreshToken;
     });
 
     it('should authenticate registered coordinator and issue JWT token (HTTP 200)', async () => {
@@ -271,6 +323,7 @@ describe('API Integration: Authentication Pipeline', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: sampleCoordinator.phone,
+          password: testStaffPassword,
           role: 'coordinator',
         }),
       });
@@ -294,6 +347,7 @@ describe('API Integration: Authentication Pipeline', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: sampleStaff.phone,
+          password: testStaffPassword,
           role: 'coordinator',
         }),
       });
@@ -313,6 +367,7 @@ describe('API Integration: Authentication Pipeline', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: sampleCoordinator.phone,
+          password: testStaffPassword,
           role: 'staff',
         }),
       });
@@ -328,6 +383,7 @@ describe('API Integration: Authentication Pipeline', () => {
         data: {
           phone: `0989${Date.now().toString().slice(-6)}`,
           displayName: 'Nhân Sự Bị Vô Hiệu',
+          passwordHash: await hashPassword(testStaffPassword),
           role: 'STAFF',
           status: 'INACTIVE',
         },
@@ -339,6 +395,7 @@ describe('API Integration: Authentication Pipeline', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: inactive.phone,
+          password: testStaffPassword,
           role: 'staff',
         }),
       });
@@ -350,7 +407,7 @@ describe('API Integration: Authentication Pipeline', () => {
   });
 
   describe('4. Legacy Login Endpoint Compatibility (POST /api/auth/login)', () => {
-    it('should authenticate registered field staff on /api/auth/login (HTTP 200)', async () => {
+    it('should authenticate registered field staff on /api/auth/login (HTTP 200) and revoke prior staff session', async () => {
       const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
       const sampleStaff = staffList[0];
 
@@ -359,6 +416,7 @@ describe('API Integration: Authentication Pipeline', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: sampleStaff.phone,
+          password: testStaffPassword,
           role: 'staff',
         }),
       });
@@ -368,6 +426,18 @@ describe('API Integration: Authentication Pipeline', () => {
       assert.strictEqual(json.success, true);
       assert.strictEqual(json.data?.role, 'staff');
       assert.strictEqual(json.data?.user?.id, sampleStaff.id);
+      assert.ok(json.data?.token);
+
+      // Previous staff token from section 3 should now be revoked (single active shift session)
+      const oldMeRes = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${staffJwtToken}` },
+      });
+      assert.strictEqual(oldMeRes.status, 401);
+      const oldMeJson = (await oldMeRes.json()) as any;
+      assert.strictEqual(oldMeJson.error?.code, 'AUTH_REVOKED');
+
+      staffJwtToken = json.data.token;
+      staffRefreshToken = json.data.refreshToken;
     });
 
     it('should authenticate registered coordinator on /api/auth/login (HTTP 200)', async () => {
@@ -379,6 +449,7 @@ describe('API Integration: Authentication Pipeline', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: sampleCoordinator.phone,
+          password: testStaffPassword,
           role: 'coordinator',
         }),
       });
@@ -388,6 +459,7 @@ describe('API Integration: Authentication Pipeline', () => {
       assert.strictEqual(json.success, true);
       assert.strictEqual(json.data?.role, 'coordinator');
       assert.strictEqual(json.data?.user?.id, sampleCoordinator.id);
+      coordinatorJwtToken = json.data.token;
     });
   });
 
@@ -477,6 +549,57 @@ describe('API Integration: Authentication Pipeline', () => {
       assert.strictEqual(res.status, 401);
       const json = (await res.json()) as any;
       assert.strictEqual(json.error?.code, 'AUTH_INVALID');
+    });
+  });
+
+  describe('6. Refresh Token Rotation & Logout Revocation', () => {
+    it('should rotate customer refresh token and reject reuse of old refresh token', async () => {
+      const refreshRes = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: customerRefreshToken }),
+      });
+
+      assert.strictEqual(refreshRes.status, 200);
+      const refreshJson = (await refreshRes.json()) as any;
+      assert.ok(refreshJson.data?.token);
+      assert.ok(refreshJson.data?.refreshToken);
+      assert.notStrictEqual(refreshJson.data.refreshToken, customerRefreshToken);
+
+      const newAccessToken = refreshJson.data.token;
+      const meRes = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${newAccessToken}` },
+      });
+      assert.strictEqual(meRes.status, 200);
+
+      // Reusing old refresh token must fail and revoke active sessions
+      const reuseRes = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: customerRefreshToken }),
+      });
+      assert.strictEqual(reuseRes.status, 401);
+      const reuseJson = (await reuseRes.json()) as any;
+      assert.strictEqual(reuseJson.error?.code, 'AUTH_REVOKED');
+    });
+
+    it('should revoke staff session immediately on POST /api/v1/auth/logout', async () => {
+      const logoutRes = await fetch(`${baseUrl}/api/v1/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${staffJwtToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ refreshToken: staffRefreshToken }),
+      });
+      assert.strictEqual(logoutRes.status, 200);
+
+      const meAfterLogout = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${staffJwtToken}` },
+      });
+      assert.strictEqual(meAfterLogout.status, 401);
+      const meJson = (await meAfterLogout.json()) as any;
+      assert.strictEqual(meJson.error?.code, 'AUTH_REVOKED');
     });
   });
 });

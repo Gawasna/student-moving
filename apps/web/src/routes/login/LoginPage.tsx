@@ -1,9 +1,9 @@
-import React, { useEffect } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
 import { OfflineBanner } from '@/design-system';
 import { authService } from '../../services/auth.service';
 import { CustomerLoginForm } from './CustomerLoginForm';
 import styles from '../signup/SignupPage.module.css';
+import loginStyles from './LoginPage.module.css';
 
 export interface LoginPageProps {
   redirect?: string;
@@ -22,7 +22,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onNavigateSignup,
   onNavigateStaff,
 }) => {
-  const validatedRedirect = authService.validateRedirect(redirect);
+  const validatedRedirect = redirect?.trim() ? authService.validateRedirect(redirect) : '/';
+  const resolvedPrefilledPhone = useMemo(() => {
+    if (prefilledPhone?.trim()) {
+      return prefilledPhone.trim();
+    }
+    if (typeof window === 'undefined') {
+      return '';
+    }
+    return new URLSearchParams(window.location.search).get('phone')?.trim() || '';
+  }, [prefilledPhone]);
 
   // Section 15: Existing Session Resolution (AC-LG-11)
   useEffect(() => {
@@ -32,7 +41,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   }, [validatedRedirect, onSuccess]);
 
   return (
-    <div className={styles.pageWrapper}>
+    <div className={loginStyles.pageWrapper}>
       <div className={styles.authCard}>
         {/* Header Section */}
         <div className={styles.headerSection}>
@@ -42,12 +51,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           <h1 className={styles.title}>ĐĂNG NHẬP</h1>
           <p className={styles.subtitle}>Đăng nhập để tiếp tục đặt dịch vụ.</p>
-
-          {/* No-OTP Policy Callout */}
-          <div className={styles.policyCallout}>
-            <ShieldCheck size={16} className={styles.policyIcon} aria-hidden="true" />
-            <span>Xác thực an toàn bằng mật khẩu. Không cần mã OTP.</span>
-          </div>
         </div>
 
         {/* Offline Warning Banner (AC-LG-10) */}
@@ -60,7 +63,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         {/* Customer Login Form */}
         <CustomerLoginForm
           redirect={validatedRedirect}
-          prefilledPhone={prefilledPhone}
+          prefilledPhone={resolvedPrefilledPhone}
           isOffline={isOffline}
           onSuccess={onSuccess}
           onNavigateSignup={onNavigateSignup}

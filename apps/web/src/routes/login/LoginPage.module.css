@@ -1,0 +1,8 @@
+/* Login Page Layout Override - relies on AuthEntryShell for 100dvh/100vh centering */
+
+.pageWrapper {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
