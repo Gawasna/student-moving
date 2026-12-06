@@ -10,7 +10,8 @@
     "server"
   ],
   "scripts": {
-    "dev": "concurrently -n \"SERVER,WEB\" -c \"blue,green\" \"npm run dev:server\" \"npm run dev:web\"",
+    "dev": "node scripts/dev.mjs",
+    "dev:preflight": "node scripts/dev-preflight.mjs",
     "dev:server": "npm --workspace=server run dev",
     "dev:web": "npm --workspace=apps/web run dev",
     "build:shared": "npm --workspace=packages/shared run build",
@@ -27,11 +28,25 @@
     "test:server": "npm --workspace=server test",
     "db:generate": "prisma generate --schema=./prisma/schema.prisma",
     "db:push": "prisma db push --schema=./prisma/schema.prisma",
-    "db:migrate": "prisma migrate dev --schema=./prisma/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema=./prisma/schema.prisma",
+    "db:migrate:dev": "prisma migrate dev --schema=./prisma/schema.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema=./prisma/schema.prisma",
+    "db:migrate:status": "prisma migrate status --schema=./prisma/schema.prisma",
     "db:seed": "tsx ./prisma/seed/seed.ts",
+    "db:seed:reset": "tsx ./prisma/seed/seed.ts --reset",
     "db:studio": "prisma studio --schema=./prisma/schema.prisma",
-    "docker:up": "docker compose up -d",
-    "docker:down": "docker compose down"
+    "db:backup": "node scripts/homelab.mjs backup",
+    "homelab:check": "node scripts/homelab.mjs check",
+    "homelab:pull": "node scripts/homelab.mjs pull",
+    "homelab:sync": "node scripts/homelab.mjs sync",
+    "homelab:up": "node scripts/homelab.mjs up",
+    "homelab:down": "node scripts/homelab.mjs down",
+    "homelab:logs": "node scripts/homelab.mjs logs",
+    "homelab:storage-smoke": "node scripts/homelab.mjs storage-smoke",
+    "cap:sync": "npm --workspace=apps/android run cap:sync",
+    "cap:open": "npm --workspace=apps/android run cap:open",
+    "docker:local:up": "docker compose up -d",
+    "docker:local:down": "docker compose down"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",

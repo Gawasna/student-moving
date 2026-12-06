@@ -46,6 +46,8 @@ uploads/*
 !uploads/.gitkeep
 storage/*
 !storage/.gitkeep
+backups/
+*.bak
 
 # Capacitor & Android build artifacts
 android/app/build/
@@ -69,12 +71,6 @@ contracts/
 specs/
 tasks/
 AGENTS.md
-DIRECTION.md
-ROUTER.md
-TRACE.md
-trace/
-# Bernstein Orchestrator Runtime
-.sdd/
-.sdd/runtime/
-templates/
-bernstein.yaml
+*.md
+.jubilant
+.scratchs

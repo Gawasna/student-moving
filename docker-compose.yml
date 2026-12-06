@@ -1,12 +1,16 @@
-# Infrastructure Runtime Compose Definition (PostgreSQL service per MIGRATION-002)
-# Designed to run on Homelab (or local development machine during transition)
-version: "3.8"
+# ==============================================================================
+# LOCAL-ONLY EMERGENCY FALLBACK (NOT USED IN STANDARD MSI -> HP WORKFLOW)
+# ==============================================================================
+# PostgreSQL, Storage (:5050), and Adminer (:8088) run on Homelab HP (gawasyu@hp).
+# Do NOT run `docker compose up` on MSI unless working strictly offline with
+# `.env` explicitly pointed to `localhost:5432` and `STORAGE_DRIVER=filesystem`.
+# Canonical Homelab Compose lives at: infra/homelab/docker-compose.yml (synced via `npm run homelab:sync`).
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: student_moving_postgres
-    restart: unless-stopped
+    container_name: student_moving_postgres_local_fallback
+    restart: on-failure:5
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
