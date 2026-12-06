@@ -1,0 +1,159 @@
+.triggerWrapper {
+  position: fixed;
+  right: 20px;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 1000;
+}
+
+.triggerButton {
+  width: 52px;
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
+}
+
+.dockPanel {
+  position: fixed;
+  right: 20px;
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 64px);
+  z-index: 1000;
+  width: min(390px, calc(100vw - 24px));
+  height: min(540px, calc(100vh - 108px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+}
+
+.dockHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-surface);
+  flex-shrink: 0;
+}
+
+.dockTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ds-color-text);
+  margin: 0;
+}
+
+.dockCloseButton {
+  min-width: 36px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.dockBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.coordTabs {
+  padding: 0 12px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.coordTabs :global(.ant-tabs-content-holder) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.coordTabs :global(.ant-tabs-content) {
+  height: 100%;
+}
+
+.coordTabs :global(.ant-tabs-tabpane) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.coordQueueScroll {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+.coordChatContainer {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+
+.jobActionsBar {
+  padding: 8px 10px;
+  background-color: var(--ds-color-bg-canvas);
+  border-radius: 8px;
+  border: 1px solid var(--ds-color-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.chatFlexFill {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.staffRoomList {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ds-color-border);
+  max-height: 120px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.stateBox {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .triggerWrapper {
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .dockPanel {
+    right: 12px;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px);
+    width: calc(100vw - 24px);
+    height: min(520px, calc(100vh - 92px));
+  }
+}
