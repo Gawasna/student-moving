@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Truck,
   User,
+  Users,
 } from 'lucide-react';
 import { JobStatus, StaffRole, StaffStatus } from '@student-moving/shared';
 import {
@@ -164,22 +165,10 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
     });
   }, [staffList, search, roleFilter, statusFilter, areaFilter]);
 
-  // KPI Calculations
-  const metrics = useMemo(() => {
-    const total = staffList.length;
-    const available = staffList.filter((s) => s.dutyStatus === StaffDutyStatus.AVAILABLE).length;
-    const onDuty = staffList.filter(
-      (s) => s.dutyStatus === StaffDutyStatus.ON_DUTY || s.dutyStatus === StaffDutyStatus.BUSY
-    ).length;
-    const offDuty = staffList.filter((s) => s.dutyStatus === StaffDutyStatus.OFF_DUTY).length;
-    const onLeave = staffList.filter((s) => s.dutyStatus === StaffDutyStatus.ON_LEAVE).length;
-    return { total, available, onDuty, offDuty, onLeave };
-  }, [staffList]);
-
   const getSkillTagColor = (skill: StaffSkillTag): string => {
     switch (skill) {
       case StaffSkillTag.HEAVY_LIFTING:
-        return 'orange';
+        return 'geekblue';
       case StaffSkillTag.FRAGILE_CARE:
         return 'purple';
       case StaffSkillTag.DISASSEMBLY:
@@ -189,7 +178,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
       case StaffSkillTag.MOTORBIKE_EXPRESS:
         return 'green';
       case StaffSkillTag.EXPEDITE:
-        return 'volcano';
+        return 'magenta';
       default:
         return 'default';
     }
@@ -233,118 +222,49 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
 
   return (
     <div className={styles.staffManagementContainer}>
-      {/* 1. Roster Summary KPI Bar */}
-      <div className={styles.rosterKpiWrapper}>
-        <div className={styles.rosterKpiHeader}>
-          <h3 className={styles.rosterKpiTitle}>
-            <ShieldCheck size={16} className={styles.rosterKpiTitleIcon} aria-hidden="true" />
-            <span>TỔNG QUAN TÌNH TRẠNG LỰC LƯỢNG NHÂN SỰ</span>
-          </h3>
-          <div className={styles.rosterHeaderActions}>
-            <Button
-              variant="secondary"
-              size="small"
-              icon={<RefreshCw size={14} aria-hidden="true" />}
-              onClick={() => {
-                loadStaffData();
-                onRefresh?.();
-              }}
-            >
-              Làm mới
-            </Button>
-            <Button
-              variant="primary"
-              size="small"
-              icon={<Plus size={14} aria-hidden="true" />}
-              onClick={() => {
-                setEditingStaff(null);
-                setIsModalOpen(true);
-              }}
-            >
-              Thêm nhân sự mới
-            </Button>
-          </div>
+      {/* 1. Primary Action Bar */}
+      <div className={styles.staffActionBar}>
+        <div className={styles.staffActionTitleGroup}>
+          <Users size={16} className={styles.rosterKpiTitleIcon} aria-hidden="true" />
+          <h3 className={styles.staffActionTitle}>Đội ngũ nhân sự vận chuyển</h3>
         </div>
-
-        <div className={styles.rosterKpiGrid}>
-          {/* Card 1: Tổng nhân sự */}
+        <div className={styles.rosterHeaderActions}>
           <Button
-            variant="ghost"
-            aria-pressed={statusFilter === 'ALL'}
-            className={`${styles.rosterKpiCard} ${
-              statusFilter === 'ALL' ? styles.rosterKpiCardActive : ''
-            }`.trim()}
-            onClick={() => setStatusFilter('ALL')}
+            variant="secondary"
+            size="small"
+            icon={<RefreshCw size={14} aria-hidden="true" />}
+            onClick={() => {
+              loadStaffData();
+              onRefresh?.();
+            }}
           >
-            <div className={styles.rosterKpiLabel}>Tổng nhân sự</div>
-            <div className={styles.rosterKpiValue}>{metrics.total}</div>
-            <div className={styles.rosterKpiSubtext}>Toàn bộ nhân sự trong hệ thống</div>
+            Làm mới
           </Button>
-
-          {/* Card 2: Sẵn sàng nhận việc */}
           <Button
-            variant="ghost"
-            aria-pressed={statusFilter === StaffDutyStatus.AVAILABLE}
-            className={`${styles.rosterKpiCard} ${styles.rosterKpiSuccess} ${
-              statusFilter === StaffDutyStatus.AVAILABLE ? styles.rosterKpiCardActive : ''
-            }`.trim()}
-            onClick={() => setStatusFilter(StaffDutyStatus.AVAILABLE)}
+            variant="primary"
+            size="small"
+            icon={<Plus size={14} aria-hidden="true" />}
+            onClick={() => {
+              setEditingStaff(null);
+              setIsModalOpen(true);
+            }}
           >
-            <div className={styles.rosterKpiLabel}>Sẵn sàng nhận việc</div>
-            <div className={styles.rosterKpiValue}>{metrics.available}</div>
-            <div className={styles.rosterKpiSubtext}>Có thể phân công đơn ngay</div>
-          </Button>
-
-          {/* Card 3: Đang trong ca trực */}
-          <Button
-            variant="ghost"
-            aria-pressed={statusFilter === StaffDutyStatus.ON_DUTY}
-            className={`${styles.rosterKpiCard} ${styles.rosterKpiInfo} ${
-              statusFilter === StaffDutyStatus.ON_DUTY ? styles.rosterKpiCardActive : ''
-            }`.trim()}
-            onClick={() => setStatusFilter(StaffDutyStatus.ON_DUTY)}
-          >
-            <div className={styles.rosterKpiLabel}>Đang làm việc</div>
-            <div className={styles.rosterKpiValue}>{metrics.onDuty}</div>
-            <div className={styles.rosterKpiSubtext}>Đang phụ trách vận chuyển sinh viên</div>
-          </Button>
-
-          {/* Card 4: Ngoài ca trực */}
-          <Button
-            variant="ghost"
-            aria-pressed={statusFilter === StaffDutyStatus.OFF_DUTY}
-            className={`${styles.rosterKpiCard} ${
-              statusFilter === StaffDutyStatus.OFF_DUTY ? styles.rosterKpiCardActive : ''
-            }`.trim()}
-            onClick={() => setStatusFilter(StaffDutyStatus.OFF_DUTY)}
-          >
-            <div className={styles.rosterKpiLabel}>Ngoài ca trực</div>
-            <div className={styles.rosterKpiValue}>{metrics.offDuty}</div>
-            <div className={styles.rosterKpiSubtext}>Chưa check-in nhận ca hôm nay</div>
-          </Button>
-
-          {/* Card 5: Nghỉ phép */}
-          <Button
-            variant="ghost"
-            aria-pressed={statusFilter === StaffDutyStatus.ON_LEAVE}
-            className={`${styles.rosterKpiCard} ${styles.rosterKpiDanger} ${
-              statusFilter === StaffDutyStatus.ON_LEAVE ? styles.rosterKpiCardActive : ''
-            }`.trim()}
-            onClick={() => setStatusFilter(StaffDutyStatus.ON_LEAVE)}
-          >
-            <div className={styles.rosterKpiLabel}>Nghỉ phép</div>
-            <div className={styles.rosterKpiValue}>{metrics.onLeave}</div>
-            <div className={styles.rosterKpiSubtext}>Tạm ngưng nhận đơn theo lịch</div>
+            Thêm nhân sự mới
           </Button>
         </div>
       </div>
 
       {/* 2. Filter Toolbar */}
-      <div className={styles.filterToolbarWrapper}>
+      <div
+        className={styles.filterToolbarWrapper}
+        role="search"
+        aria-label="Bộ lọc danh sách nhân sự"
+      >
         <div className={styles.filterRow}>
           <div className={styles.filterControls}>
             <Input
               className={styles.searchInput}
+              aria-label="Tìm kiếm nhân sự theo tên, SĐT, khu vực hoặc phương tiện"
               placeholder="Tìm theo tên, SĐT, khu vực, phương tiện..."
               prefix={<Search size={14} aria-hidden="true" />}
               value={search}
@@ -354,6 +274,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
 
             <Select
               className={styles.filterSelect}
+              aria-label="Lọc theo vai trò"
               value={roleFilter}
               onChange={(val) => setRoleFilter(String(val))}
               options={[
@@ -365,6 +286,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
 
             <Select
               className={styles.filterSelect}
+              aria-label="Lọc theo trạng thái trực"
               value={statusFilter}
               onChange={(val) => setStatusFilter(String(val))}
               options={[
@@ -379,6 +301,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
 
             <Select
               className={styles.filterSelect}
+              aria-label="Lọc theo khu vực"
               value={areaFilter}
               onChange={(val) => setAreaFilter(String(val))}
               options={[
@@ -398,6 +321,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
           <div className={styles.filterActions}>
             <Button
               variant="secondary"
+              aria-label="Xóa tất cả bộ lọc nhân sự"
               onClick={() => {
                 setSearch('');
                 setRoleFilter('ALL');
@@ -420,12 +344,13 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
           </h4>
         </div>
 
-        <Table<StaffProfile>
-          dataSource={filteredStaff}
-          rowKey="id"
-          pagination={{ pageSize: 8, showSizeChanger: true }}
-          loading={isLoading}
-          columns={[
+        <div className={styles.staffTableScrollArea}>
+          <Table<StaffProfile>
+            dataSource={filteredStaff}
+            rowKey="id"
+            pagination={{ pageSize: 8, showSizeChanger: true }}
+            loading={isLoading}
+            columns={[
             {
               title: 'Hồ sơ nhân sự',
               key: 'profile',
@@ -651,6 +576,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
             },
           ]}
         />
+        </div>
       </div>
 
       {/* 4. Edit / Create Modal */}

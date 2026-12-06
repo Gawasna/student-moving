@@ -3,38 +3,38 @@
 .staffManagementContainer {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-4);
+  gap: var(--ds-space-3);
   width: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
-/* Roster Summary KPI Bar */
-.rosterKpiWrapper {
-  background-color: var(--ds-color-bg-surface);
-  border: 1px solid var(--ds-color-border);
-  border-radius: var(--ds-radius-lg);
-  padding: var(--ds-space-4);
-  box-shadow: var(--ds-shadow-subtle);
-}
-
-.rosterKpiHeader {
+/* Primary Action Bar */
+.staffActionBar {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--ds-space-3);
-  margin-bottom: var(--ds-space-3);
+  gap: var(--ds-space-2);
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-2) var(--ds-space-3);
 }
 
-.rosterKpiTitle {
-  font-size: var(--ds-font-size-body);
-  font-weight: var(--ds-font-weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ds-color-text-secondary);
-  margin: 0;
+.staffActionTitleGroup {
   display: flex;
   align-items: center;
   gap: var(--ds-space-2);
+}
+
+.staffActionTitle {
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+  margin: 0;
 }
 
 .rosterKpiTitleIcon {
@@ -47,110 +47,13 @@
   gap: var(--ds-space-2);
 }
 
-.rosterKpiGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--ds-space-3);
-}
-
-.rosterKpiCard:global(.ant-btn) {
-  height: auto;
-  width: 100%;
-  background-color: var(--ds-color-bg-subtle);
-  border: 1px solid var(--ds-color-border);
-  border-radius: var(--ds-radius-md);
-  padding: var(--ds-space-3) var(--ds-space-4);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: var(--ds-space-1);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--ds-duration-fast) var(--ds-ease),
-    border-color var(--ds-duration-fast) var(--ds-ease),
-    box-shadow var(--ds-duration-fast) var(--ds-ease),
-    transform var(--ds-duration-fast) var(--ds-ease);
-  position: relative;
-  overflow: hidden;
-  white-space: normal;
-}
-
-.rosterKpiCard:global(.ant-btn:not(:disabled):hover) {
-  background-color: var(--ds-color-bg-surface);
-  border-color: var(--ds-color-primary);
-  transform: translateY(-1px);
-  box-shadow: var(--ds-shadow-sm);
-}
-
-.rosterKpiCard:global(.ant-btn:focus-visible) {
-  outline: 2px solid var(--ds-color-primary);
-  outline-offset: 2px;
-}
-
-.rosterKpiCardActive:global(.ant-btn) {
-  background-color: var(--ds-color-bg-surface);
-  border-color: var(--ds-color-primary);
-  box-shadow: 0 0 0 2px var(--ds-color-primary-border);
-}
-
-.rosterKpiCardActive:global(.ant-btn)::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background-color: var(--ds-color-primary);
-}
-
-.rosterKpiLabel {
-  font-size: var(--ds-font-size-caption);
-  font-weight: var(--ds-font-weight-semibold);
-  color: var(--ds-color-text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.rosterKpiValue {
-  font-size: var(--ds-font-size-h1);
-  font-weight: var(--ds-font-weight-bold);
-  color: var(--ds-color-text);
-  line-height: 1.1;
-  font-family: var(--ds-font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.rosterKpiSuccess .rosterKpiLabel,
-.rosterKpiSuccess .rosterKpiValue {
-  color: var(--ds-color-success);
-}
-
-.rosterKpiInfo .rosterKpiLabel,
-.rosterKpiInfo .rosterKpiValue {
-  color: var(--ds-color-info);
-}
-
-.rosterKpiDanger .rosterKpiLabel,
-.rosterKpiDanger .rosterKpiValue {
-  color: var(--ds-color-danger);
-}
-
-.rosterKpiSubtext {
-  font-size: 11px;
-  color: var(--ds-color-text-muted);
-}
-
 /* Filter Toolbar */
 .filterToolbarWrapper {
+  flex-shrink: 0;
   background-color: var(--ds-color-bg-surface);
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
-  padding: var(--ds-space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-3);
+  padding: var(--ds-space-2) var(--ds-space-3);
 }
 
 .filterRow {
@@ -158,47 +61,63 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ds-space-3);
+  gap: var(--ds-space-2);
 }
 
 .filterControls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ds-space-3);
-  flex: 1;
+  gap: var(--ds-space-2);
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .filterActions {
   display: flex;
   align-items: center;
   gap: var(--ds-space-2);
+  flex-shrink: 0;
 }
 
-.searchInput {
-  min-width: 260px;
-  max-width: 380px;
-  flex: 1;
+.filterControls .searchInput {
+  width: auto;
+  min-width: 180px;
+  max-width: 320px;
+  flex: 1 1 200px;
 }
 
-.filterSelect {
-  min-width: 150px;
+.filterControls .filterSelect:global(.ant-select) {
+  width: 164px;
+  min-width: 136px;
+  flex: 0 1 164px;
 }
 
 /* Staff Table Section */
 .staffTableSection {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background-color: var(--ds-color-bg-surface);
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
   padding: var(--ds-space-4);
-  overflow-x: auto;
+  overflow: hidden;
 }
 
 .staffTableHeader {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: var(--ds-space-3);
+}
+
+.staffTableScrollArea {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
 }
 
 .staffTableTitle {
@@ -484,6 +403,21 @@
 }
 
 @media (max-width: 640px) {
+  .filterControls .searchInput {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .filterControls .filterSelect:global(.ant-select) {
+    flex: 1 1 calc(50% - var(--ds-space-1));
+    width: auto;
+    min-width: 130px;
+  }
+
+  .filterActions {
+    margin-left: auto;
+  }
+
   .formGrid {
     grid-template-columns: 1fr;
   }

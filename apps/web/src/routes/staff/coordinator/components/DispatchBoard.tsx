@@ -31,10 +31,19 @@ import { AssignStaffModal } from './AssignStaffModal';
 import { CoordinatorJobDetailModal } from '../CoordinatorJobDetailModal';
 import styles from '../styles/DispatchBoard.module.css';
 
+export type DispatchMetricFilterKey =
+  | 'ALL'
+  | 'PENDING'
+  | 'IN_PROGRESS'
+  | 'INCIDENT'
+  | 'DUTY_STAFF';
+
 export interface DispatchBoardProps {
   initialJobs?: CoordinatorJobModel[];
   initialStaff?: StaffProfile[];
   initialMetrics?: DispatchOverviewMetrics;
+  showMetrics?: boolean;
+  initialMetricFilter?: DispatchMetricFilterKey;
   service?: CoordinatorMockService;
   onViewJob?: (job: CoordinatorJobModel) => void;
   onAssignStaff?: (request: JobAssignmentRequest) => Promise<void> | void;
@@ -62,10 +71,51 @@ interface PendingConfirmAction {
   kind: 'ABANDON' | 'UNASSIGN';
 }
 
+const buildFilterForMetric = (
+  prev: CoordinatorFilterState,
+  key: DispatchMetricFilterKey
+): CoordinatorFilterState => {
+  if (key === 'ALL') {
+    return {
+      ...prev,
+      status: 'ALL',
+      hasIncident: undefined,
+      hasSyncConflict: undefined,
+    };
+  }
+  if (key === 'PENDING') {
+    return {
+      ...prev,
+      status: CoordinatorJobStatus.PENDING,
+      hasIncident: undefined,
+      hasSyncConflict: undefined,
+    };
+  }
+  if (key === 'IN_PROGRESS') {
+    return {
+      ...prev,
+      status: CoordinatorJobStatus.IN_PROGRESS,
+      hasIncident: undefined,
+      hasSyncConflict: undefined,
+    };
+  }
+  if (key === 'INCIDENT') {
+    return {
+      ...prev,
+      status: 'ALL',
+      hasIncident: true,
+      hasSyncConflict: undefined,
+    };
+  }
+  return prev;
+};
+
 export const DispatchBoard: React.FC<DispatchBoardProps> = ({
   initialJobs,
   initialStaff,
   initialMetrics,
+  showMetrics = true,
+  initialMetricFilter = 'ALL',
   service = coordinatorMockService,
   onViewJob,
   onAssignStaff,
@@ -77,11 +127,11 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
   const [metrics, setMetrics] = useState<DispatchOverviewMetrics>(
     initialMetrics || DEFAULT_METRICS
   );
-  const [filterState, setFilterState] = useState<CoordinatorFilterState>({
-    status: 'ALL',
-    search: '',
-  });
-  const [activeMetricFilter, setActiveMetricFilter] = useState<string>('ALL');
+  const [filterState, setFilterState] = useState<CoordinatorFilterState>(() =>
+    buildFilterForMetric({ status: 'ALL', search: '' }, initialMetricFilter)
+  );
+  const [activeMetricFilter, setActiveMetricFilter] =
+    useState<string>(initialMetricFilter);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   // Modals state
@@ -119,42 +169,15 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
     }
   }, [loadData, initialJobs]);
 
+  useEffect(() => {
+    setActiveMetricFilter(initialMetricFilter);
+    setFilterState((prev) => buildFilterForMetric(prev, initialMetricFilter));
+  }, [initialMetricFilter]);
+
   // Handle metric card click to quick filter
-  const handleSelectMetric = (
-    key: 'ALL' | 'PENDING' | 'IN_PROGRESS' | 'INCIDENT' | 'DUTY_STAFF'
-  ) => {
+  const handleSelectMetric = (key: DispatchMetricFilterKey) => {
     setActiveMetricFilter(key);
-    if (key === 'ALL') {
-      setFilterState((prev) => ({
-        ...prev,
-        status: 'ALL',
-        hasIncident: undefined,
-        hasSyncConflict: undefined,
-      }));
-    } else if (key === 'PENDING') {
-      setFilterState((prev) => ({
-        ...prev,
-        status: CoordinatorJobStatus.PENDING,
-        hasIncident: undefined,
-        hasSyncConflict: undefined,
-      }));
-    } else if (key === 'IN_PROGRESS') {
-      setFilterState((prev) => ({
-        ...prev,
-        status: CoordinatorJobStatus.IN_PROGRESS,
-        hasIncident: undefined,
-        hasSyncConflict: undefined,
-      }));
-    } else if (key === 'INCIDENT') {
-      setFilterState((prev) => ({
-        ...prev,
-        status: 'ALL',
-        hasIncident: true,
-        hasSyncConflict: undefined,
-      }));
-    } else if (key === 'DUTY_STAFF') {
-      setActiveMetricFilter('DUTY_STAFF');
-    }
+    setFilterState((prev) => buildFilterForMetric(prev, key));
   };
 
   // Handle filter changes
@@ -475,12 +498,14 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
   return (
     <div className={styles.dispatchBoardContainer} data-testid="dispatch-board-root">
       {/* 1. KPI & Overview Metrics Bar */}
-      <DispatchMetricsBar
-        metrics={metrics}
-        activeFilter={activeMetricFilter}
-        onSelectMetric={handleSelectMetric}
-        isLoading={isLoading}
-      />
+      {showMetrics && (
+        <DispatchMetricsBar
+          metrics={metrics}
+          activeFilter={activeMetricFilter}
+          onSelectMetric={handleSelectMetric}
+          isLoading={isLoading}
+        />
+      )}
 
       {/* 2. Dispatch Filters */}
       <DispatchFilters
@@ -507,14 +532,16 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
           </span>
         </div>
 
-        <Table<CoordinatorJobModel>
-          rowKey="id"
-          columns={columns}
-          dataSource={jobs}
-          loading={isLoading}
-          pagination={{ pageSize: 10, showSizeChanger: true }}
-          locale={{ emptyText: 'Không tìm thấy đơn hàng nào phù hợp với điều kiện lọc' }}
-        />
+        <div className={styles.tableScrollArea}>
+          <Table<CoordinatorJobModel>
+            rowKey="id"
+            columns={columns}
+            dataSource={jobs}
+            loading={isLoading}
+            pagination={{ pageSize: 10, showSizeChanger: true }}
+            locale={{ emptyText: 'Không tìm thấy đơn hàng nào phù hợp với điều kiện lọc' }}
+          />
+        </div>
       </div>
 
       {/* 4. Assign Staff Modal */}

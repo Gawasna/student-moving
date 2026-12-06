@@ -5,10 +5,14 @@
   flex-direction: column;
   gap: var(--ds-space-4);
   width: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Metrics Bar */
 .metricsBarWrapper {
+  flex-shrink: 0;
   background-color: var(--ds-color-bg-surface);
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
@@ -163,6 +167,7 @@
 
 /* Filters Section */
 .filtersContainer {
+  flex-shrink: 0;
   background-color: var(--ds-color-bg-surface);
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
@@ -228,6 +233,11 @@
 
 /* Table Area */
 .tableWrapper {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background-color: var(--ds-color-bg-surface);
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
@@ -236,12 +246,19 @@
 }
 
 .tableHeader {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--ds-space-2);
   margin-bottom: var(--ds-space-3);
+}
+
+.tableScrollArea {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
 }
 
 .tableTitle {
@@ -444,6 +461,7 @@
 .staffListScroll {
   max-height: 280px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-md);
   padding: var(--ds-space-2);
