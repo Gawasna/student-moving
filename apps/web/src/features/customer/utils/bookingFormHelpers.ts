@@ -1,5 +1,20 @@
+import { isLikelyOutsideDaNangAddress } from '@student-moving/shared';
+
 export const MIN_LEAD_TIME_MS = 2 * 60 * 60 * 1000;
 export const LEAD_TIME_GRACE_MS = 60 * 1000;
+
+const SERVER_BOOKING_FIELD_MAP: Record<string, string> = {
+  pickupAddress: 'pickupStreet',
+  dropoffAddress: 'dropoffStreet',
+  estimatedVolume: 'volume',
+};
+
+/**
+ * Map server validation error field names to client booking form field keys.
+ */
+export function mapServerBookingErrorField(field: string): string {
+  return SERVER_BOOKING_FIELD_MAP[field] ?? field;
+}
 
 export interface BookingFormValidationInput {
   phone: string;
@@ -50,10 +65,14 @@ export function validateBookingFormInput(
 
   if (!input.pickupStreet.trim()) {
     errors.pickupStreet = 'Vui lòng nhập địa chỉ lấy đồ';
+  } else if (isLikelyOutsideDaNangAddress(input.pickupStreet)) {
+    errors.pickupStreet = 'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.';
   }
 
   if (!input.dropoffStreet.trim()) {
     errors.dropoffStreet = 'Vui lòng nhập địa chỉ giao đồ';
+  } else if (isLikelyOutsideDaNangAddress(input.dropoffStreet)) {
+    errors.dropoffStreet = 'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.';
   }
 
   const volNum = parseFloat(input.volume);

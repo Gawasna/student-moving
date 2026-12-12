@@ -22,7 +22,9 @@ export type NavKey =
   | 'customer'
   | 'bookings'
   | 'booking-detail'
+  | 'staff-login'
   | 'staff'
+  | 'coordinator'
   | 'sync'
   | 'signup'
   | 'login';
@@ -390,7 +392,7 @@ export const CustomerShell: React.FC<CustomerShellProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => handleNavClick('staff')}
+              onClick={() => handleNavClick('staff-login')}
               className={styles.footerLink}
             >
               Cổng nhân viên

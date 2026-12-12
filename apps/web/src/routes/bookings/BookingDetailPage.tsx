@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert } from 'antd';
 import {
   ArrowLeft,
+  Banknote,
   Calendar,
   MapPin,
   Package,
@@ -24,6 +25,7 @@ import {
   Text,
 } from '@/design-system';
 import { bookingService } from '../../services/booking.service';
+import { BookingDocumentSheet } from '../../features/booking-document/BookingDocumentSheet';
 import { BookingTimeline } from './components/BookingTimeline';
 import { CancelBookingModal } from './components/CancelBookingModal';
 import { CompletionReceiptCard } from './components/CompletionReceiptCard';
@@ -49,6 +51,8 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
     isAccessOrNotFound: boolean;
   } | null>(null);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [isDocSheetOpen, setIsDocSheetOpen] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
 
   const loadDetail = async () => {
     setIsLoading(true);
@@ -83,6 +87,21 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
     loadDetail();
   }, [bookingId]);
 
+  useEffect(() => {
+    const handleUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ bookingId?: string }>).detail;
+      if (!detail?.bookingId || detail.bookingId === bookingId) {
+        void loadDetail();
+      }
+    };
+    window.addEventListener('booking:updated', handleUpdated);
+    window.addEventListener('focus', handleUpdated);
+    return () => {
+      window.removeEventListener('booking:updated', handleUpdated);
+      window.removeEventListener('focus', handleUpdated);
+    };
+  }, [bookingId]);
+
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleString('vi-VN', {
       dateStyle: 'full',
@@ -90,7 +109,13 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
     });
 
   const canCancel =
-    booking && (booking.status === 'CREATED' || booking.status === 'CONFIRMED');
+    booking &&
+    (booking.status === 'CREATED' ||
+      booking.status === 'PENDING_CUSTOMER_CONFIRM' ||
+      booking.status === 'CONFIRMED');
+  const canEditDocument =
+    booking && booking.status !== 'CONVERTED' && booking.status !== 'CANCELLED';
+  const isPendingCustomerConfirm = booking?.status === 'PENDING_CUSTOMER_CONFIRM';
   const isConvertedActive =
     booking &&
     booking.status === 'CONVERTED' &&
@@ -205,6 +230,33 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
                   </Inline>
                   <Text weight="semibold">{booking.estimatedVolume} m³</Text>
                 </div>
+
+                <div className={styles.infoRow}>
+                  <Inline gap="xs" align="center">
+                    <Banknote size={15} className={styles.metaIcon} aria-hidden="true" />
+                    <Text variant="secondary">
+                      {booking.finalPrice != null ? 'Chi phí đã chốt' : 'Dự toán chi phí'}
+                    </Text>
+                  </Inline>
+                  <Text weight="semibold" className={styles.infoValueRight}>
+                    {booking.finalPrice != null || booking.estimatedPrice != null
+                      ? `${(booking.finalPrice ?? booking.estimatedPrice ?? 0).toLocaleString('vi-VN')}đ (Chặng 1: ${
+                          booking.approachDistanceKm && booking.approachDistanceKm > 0
+                            ? `${booking.approachDistanceKm} km`
+                            : 'Miễn phí'
+                        } | Chặng 2: ${booking.transitDistanceKm ?? 0} km)`
+                      : 'Chưa có tọa độ bản đồ — Điều phối viên sẽ tính phí và xác nhận lại sau'}
+                  </Text>
+                </div>
+
+                {booking.pricingNote && (
+                  <div className={styles.infoRow}>
+                    <Text variant="secondary">Ghi chú báo giá</Text>
+                    <Text weight="medium" className={styles.infoValueRight}>
+                      {booking.pricingNote}
+                    </Text>
+                  </div>
+                )}
               </Stack>
             </div>
           </Stack>
@@ -254,6 +306,49 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
                 <Heading level={3} className={styles.cardTitle}>
                   Thao tác đơn hàng
                 </Heading>
+
+                {isPendingCustomerConfirm && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    message="Điều phối viên đã gửi tờ đơn chờ bạn xác nhận"
+                    description="Vui lòng kiểm tra thông tin lộ trình & báo giá. Bạn có thể xác nhận chốt đơn hoặc tự chỉnh sửa lại."
+                  />
+                )}
+
+                {isPendingCustomerConfirm && (
+                  <Button
+                    variant="accent"
+                    loading={isConfirming}
+                    disabled={isOffline || isConfirming}
+                    onClick={async () => {
+                      setIsConfirming(true);
+                      const res = await bookingService.confirmBookingDocument(booking.id, undefined, 'customer');
+                      setIsConfirming(false);
+                      if (res.error?.unauthorized) {
+                        onUnauthorized();
+                        return;
+                      }
+                      if (res.success) {
+                        loadDetail();
+                      }
+                    }}
+                    className={styles.cancelButton}
+                  >
+                    Xác nhận chốt đơn
+                  </Button>
+                )}
+
+                {canEditDocument && (
+                  <Button
+                    variant="secondary"
+                    disabled={isOffline}
+                    onClick={() => setIsDocSheetOpen(true)}
+                    className={styles.cancelButton}
+                  >
+                    Mở &amp; Sửa tờ đơn
+                  </Button>
+                )}
 
                 {isConvertedActive && (
                   <Alert
@@ -310,6 +405,20 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
           onClose={() => setIsCancelModalOpen(false)}
           onSuccess={() => {
             setIsCancelModalOpen(false);
+            loadDetail();
+          }}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
+
+      {booking && (
+        <BookingDocumentSheet
+          open={isDocSheetOpen}
+          actorRole="customer"
+          bookingId={booking.id}
+          onClose={() => setIsDocSheetOpen(false)}
+          onSaved={() => {
+            setIsDocSheetOpen(false);
             loadDetail();
           }}
           onUnauthorized={onUnauthorized}

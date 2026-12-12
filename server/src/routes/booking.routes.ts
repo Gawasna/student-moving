@@ -1,30 +1,148 @@
 import { Router, Request, Response } from 'express';
 import {
   ApiResponse,
+  BookingActorRole,
+  BookingCompleteness,
   BookingModel,
   BookingStatus,
+  calculateEconomyQuote,
   CancelBookingRequest,
   CancelBookingResponse,
+  canTransitionBooking,
+  computeBookingCompleteness,
+  ConfirmBookingRequest,
   CustomerBookingDetailDto,
   CustomerBookingTrackingDto,
   CustomerBookingTrackingPhase,
+  DispatchBookingRequest,
+  DispatchBookingResponse,
+  EconomyBulkyItemInput,
+  EconomyLocationAccess,
+  EconomyQuoteBreakdown,
+  EconomyVehicleTier,
+  isLikelyOutsideDaNangAddress,
+  isWithinDaNangBounds,
   JobStatus,
   PricingSource,
+  UpdateBookingDocumentRequest,
   UpdateBookingPricingRequest,
 } from '@student-moving/shared';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma';
+import {
+  isCoordinatorAssignedToCustomer,
+  postBookingEventToCustomerChat,
+  submitCustomerBookingToChat,
+} from '../services/chat.service';
+import {
+  dispatchBookingToJob,
+  JobMutationError,
+} from '../services/job-mutation.service';
 import { phoneBloomService } from '../services/phone-bloom.service';
-import { parseGeoPoint, routingService } from '../services/routing.service';
+import {
+  OutOfServiceAreaError,
+  parseGeoPoint,
+  routingService,
+} from '../services/routing.service';
 import {
   AuthenticatedRequest,
   authenticateToken,
   requireRoles,
 } from '../middlewares/auth.middleware';
+import { sendRouteError } from '../middlewares/errorHandler';
+import { createLogger } from '../utils/logger';
+
+const bookingLogger = createLogger('Booking');
 
 export const bookingRouter = Router();
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const VALID_BOOKING_STATUSES: BookingStatus[] = ['CREATED', 'CONFIRMED', 'CANCELLED', 'CONVERTED'];
+const VALID_BOOKING_STATUSES: BookingStatus[] = [
+  'CREATED',
+  'PENDING_CUSTOMER_CONFIRM',
+  'CONFIRMED',
+  'CANCELLED',
+  'CONVERTED',
+];
+
+const VALID_VEHICLE_TIERS: EconomyVehicleTier[] = [
+  'MINI_TRUCK_350',
+  'VAN_500',
+  'TRUCK_1000',
+];
+
+function inferVehicleTier(
+  explicitTier: unknown,
+  estimatedVolume: number
+): EconomyVehicleTier {
+  if (typeof explicitTier === 'string' && VALID_VEHICLE_TIERS.includes(explicitTier as EconomyVehicleTier)) {
+    return explicitTier as EconomyVehicleTier;
+  }
+  if (estimatedVolume <= 2.5) return 'MINI_TRUCK_350';
+  if (estimatedVolume <= 6.0) return 'VAN_500';
+  return 'TRUCK_1000';
+}
+
+async function computeBookingRouteAndEconomy(params: {
+  pickupPoint: { latitude: number; longitude: number } | null;
+  dropoffPoint: { latitude: number; longitude: number } | null;
+  vehicleTier: EconomyVehicleTier;
+  laborHelperCount: number;
+  bulkyItems: EconomyBulkyItemInput[];
+  pickupAccess: Partial<EconomyLocationAccess> | null;
+  dropoffAccess: Partial<EconomyLocationAccess> | null;
+  isPreliminary: boolean;
+}) {
+  let approachDistanceKm: number | null = null;
+  let transitDistanceKm: number | null = null;
+  let approachPolyline: string | null = null;
+  let transitPolyline: string | null = null;
+  let estimatedPrice: number | null = null;
+  let pricingSource: PricingSource = PricingSource.PENDING_MANUAL;
+  let quoteBreakdown: EconomyQuoteBreakdown | null = null;
+  let pricingVersion: string | null = null;
+
+  if (params.pickupPoint && params.dropoffPoint) {
+    const computed = await routingService.tryComputeQuoteForBooking(
+      params.pickupPoint,
+      params.dropoffPoint
+    );
+    if (computed) {
+      approachDistanceKm = computed.quote.approachRouteDistanceKm ?? 0;
+      transitDistanceKm = computed.quote.transitRouteDistanceKm;
+      approachPolyline = computed.approachPolyline ?? null;
+      transitPolyline = computed.transitPolyline ?? null;
+
+      quoteBreakdown = calculateEconomyQuote({
+        vehicleTier: params.vehicleTier,
+        pickup: params.pickupPoint,
+        dropoff: params.dropoffPoint,
+        approachRouteKm: computed.quote.approachRouteDistanceKm,
+        transitRouteKm: computed.quote.transitRouteDistanceKm,
+        laborHelperCount: params.laborHelperCount,
+        bulkyItems: params.bulkyItems,
+        pickupAccess: params.pickupAccess,
+        dropoffAccess: params.dropoffAccess,
+        isPreliminary: params.isPreliminary,
+      });
+
+      estimatedPrice = quoteBreakdown.baseTotalVnd;
+      pricingVersion = quoteBreakdown.pricingVersion;
+      pricingSource = PricingSource.MAP_ESTIMATE;
+    }
+  }
+
+  return {
+    approachDistanceKm,
+    transitDistanceKm,
+    approachPolyline,
+    transitPolyline,
+    estimatedPrice,
+    pricingSource,
+    quoteBreakdown,
+    pricingVersion,
+  };
+}
 
 function resolveTracking(booking: {
   status: string;
@@ -55,6 +173,9 @@ function resolveTracking(booking: {
   if (booking.status === 'CANCELLED') {
     phase = 'CANCELLED';
     phaseLabel = 'Đã hủy lịch';
+  } else if (booking.status === 'PENDING_CUSTOMER_CONFIRM') {
+    phase = 'PENDING_CUSTOMER_CONFIRM';
+    phaseLabel = 'Chờ bạn kiểm tra & xác nhận';
   } else if (booking.status === 'CONFIRMED') {
     phase = 'CONFIRMED';
     phaseLabel = 'Đã xác nhận lịch';
@@ -109,12 +230,32 @@ function mapBookingBase(b: {
   dropoffLng: number | null;
   approachDistanceKm: unknown;
   transitDistanceKm: unknown;
+  approachPolyline: string | null;
+  transitPolyline: string | null;
   estimatedPrice: number | null;
   finalPrice: number | null;
   pricingSource: string;
   pricingNote: string | null;
   estimatedVolume: unknown;
   preferredTime: Date;
+  contactPhone?: string | null;
+  customerNote?: string | null;
+  packageId?: string | null;
+  vehicleTier?: string | null;
+  completeness?: string | null;
+  laborHelperCount?: number | null;
+  bulkyItems?: unknown;
+  pickupAccess?: unknown;
+  dropoffAccess?: unknown;
+  pricingVersion?: string | null;
+  isPreliminaryQuote?: boolean | null;
+  quoteBreakdown?: unknown;
+  createdByRole?: string | null;
+  createdByCoordinatorId?: string | null;
+  lastEditedByRole?: string | null;
+  lastEditedAt?: Date | null;
+  customerConfirmedAt?: Date | null;
+  coordinatorConfirmedAt?: Date | null;
   status: string;
   cancellationReason: string | null;
   cancelledAt: Date | null;
@@ -139,12 +280,32 @@ function mapBookingBase(b: {
     dropoffLng: b.dropoffLng ?? null,
     approachDistanceKm: b.approachDistanceKm != null ? Number(b.approachDistanceKm) : null,
     transitDistanceKm: b.transitDistanceKm != null ? Number(b.transitDistanceKm) : null,
+    approachPolyline: b.approachPolyline ?? null,
+    transitPolyline: b.transitPolyline ?? null,
     estimatedPrice: b.estimatedPrice ?? null,
     finalPrice: b.finalPrice ?? null,
     pricingSource: b.pricingSource as PricingSource,
     pricingNote: b.pricingNote ?? null,
     estimatedVolume: Number(b.estimatedVolume),
     preferredTime: b.preferredTime.toISOString(),
+    contactPhone: b.contactPhone ?? null,
+    customerNote: b.customerNote ?? null,
+    packageId: b.packageId ?? null,
+    vehicleTier: (b.vehicleTier as EconomyVehicleTier) ?? null,
+    completeness: (b.completeness as BookingCompleteness) ?? BookingCompleteness.INCOMPLETE,
+    laborHelperCount: b.laborHelperCount ?? 0,
+    bulkyItems: Array.isArray(b.bulkyItems) ? (b.bulkyItems as EconomyBulkyItemInput[]) : null,
+    pickupAccess: (b.pickupAccess as Partial<EconomyLocationAccess>) ?? null,
+    dropoffAccess: (b.dropoffAccess as Partial<EconomyLocationAccess>) ?? null,
+    pricingVersion: b.pricingVersion ?? null,
+    isPreliminaryQuote: b.isPreliminaryQuote ?? true,
+    quoteBreakdown: (b.quoteBreakdown as EconomyQuoteBreakdown) ?? null,
+    createdByRole: (b.createdByRole as BookingActorRole) ?? BookingActorRole.CUSTOMER,
+    createdByCoordinatorId: b.createdByCoordinatorId ?? null,
+    lastEditedByRole: (b.lastEditedByRole as BookingActorRole) ?? BookingActorRole.CUSTOMER,
+    lastEditedAt: b.lastEditedAt ? b.lastEditedAt.toISOString() : null,
+    customerConfirmedAt: b.customerConfirmedAt ? b.customerConfirmedAt.toISOString() : null,
+    coordinatorConfirmedAt: b.coordinatorConfirmedAt ? b.coordinatorConfirmedAt.toISOString() : null,
     status: b.status as BookingStatus,
     cancellationReason: b.cancellationReason ?? null,
     cancelledAt: b.cancelledAt ? b.cancelledAt.toISOString() : null,
@@ -223,10 +384,7 @@ bookingRouter.get(
         data: bookings.map(mapBookingDetail),
       });
     } catch (error) {
-      res.status(500).json({
-        success: false,
-        error: { code: 'FETCH_BOOKINGS_FAILED', message: (error as Error).message },
-      });
+      sendRouteError(req, res, error, 'FETCH_BOOKINGS_FAILED');
     }
   }
 );
@@ -278,10 +436,7 @@ bookingRouter.get(
         data: mapBookingDetail(booking),
       });
     } catch (error) {
-      res.status(500).json({
-        success: false,
-        error: { code: 'FETCH_BOOKING_FAILED', message: (error as Error).message },
-      });
+      sendRouteError(req, res, error, 'FETCH_BOOKING_FAILED');
     }
   }
 );
@@ -372,6 +527,8 @@ bookingRouter.post(
         },
       });
 
+      bookingLogger.info('Cancelled booking', { bookingId: updated.id, by: user.id, role: user.role });
+
       res.json({
         success: true,
         data: {
@@ -383,10 +540,7 @@ bookingRouter.post(
         },
       });
     } catch (error) {
-      res.status(500).json({
-        success: false,
-        error: { code: 'CANCEL_BOOKING_FAILED', message: (error as Error).message },
-      });
+      sendRouteError(req, res, error, 'CANCEL_BOOKING_FAILED');
     }
   }
 );
@@ -406,6 +560,7 @@ bookingRouter.post(
     const {
       customerId: inputCustomerId,
       phone,
+      contactPhone,
       pickupAddress,
       dropoffAddress,
       pickupLat,
@@ -415,17 +570,71 @@ bookingRouter.post(
       estimatedVolume,
       preferredTime,
       customerNote,
+      packageId,
+      vehicleTier: inputVehicleTier,
+      laborHelperCount,
+      bulkyItems,
+      pickupAccess,
+      dropoffAccess,
+      serviceAreaConfirmed,
+      roomId,
     } = req.body;
 
+    const isCoordinatorActor = req.user?.role === 'coordinator';
     const authenticatedCustomerId = req.user?.role === 'customer' ? req.user.id : undefined;
     const details: Array<{ field: string; message: string }> = [];
 
-    if (!pickupAddress || typeof pickupAddress !== 'string' || !pickupAddress.trim()) {
-      details.push({ field: 'pickupAddress', message: 'Pickup address is required' });
+    if (serviceAreaConfirmed === false) {
+      details.push({
+        field: 'pickupAddress',
+        message: 'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.',
+      });
     }
 
-    if (!dropoffAddress || typeof dropoffAddress !== 'string' || !dropoffAddress.trim()) {
+    const parsedPickupCoord = parseGeoPoint(pickupLat, pickupLng);
+    const parsedDropoffCoord = parseGeoPoint(dropoffLat, dropoffLng);
+    if (parsedPickupCoord && !isWithinDaNangBounds(parsedPickupCoord)) {
+      details.push({
+        field: 'pickupAddress',
+        message: 'Tọa độ điểm đón nằm ngoài khu vực TP. Đà Nẵng.',
+      });
+    }
+    if (parsedDropoffCoord && !isWithinDaNangBounds(parsedDropoffCoord)) {
+      details.push({
+        field: 'dropoffAddress',
+        message: 'Tọa độ điểm đến nằm ngoài khu vực TP. Đà Nẵng.',
+      });
+    }
+
+    const effectivePickupAddress =
+      typeof pickupAddress === 'string' && pickupAddress.trim()
+        ? pickupAddress.trim()
+        : parsedPickupCoord
+          ? `Vị trí đã ghim trên bản đồ (${parsedPickupCoord.latitude.toFixed(5)}, ${parsedPickupCoord.longitude.toFixed(5)})`
+          : '';
+    const effectiveDropoffAddress =
+      typeof dropoffAddress === 'string' && dropoffAddress.trim()
+        ? dropoffAddress.trim()
+        : parsedDropoffCoord
+          ? `Vị trí đã ghim trên bản đồ (${parsedDropoffCoord.latitude.toFixed(5)}, ${parsedDropoffCoord.longitude.toFixed(5)})`
+          : '';
+
+    if (!effectivePickupAddress) {
+      details.push({ field: 'pickupAddress', message: 'Pickup address is required' });
+    } else if (isLikelyOutsideDaNangAddress(effectivePickupAddress)) {
+      details.push({
+        field: 'pickupAddress',
+        message: 'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.',
+      });
+    }
+
+    if (!effectiveDropoffAddress) {
       details.push({ field: 'dropoffAddress', message: 'Dropoff address is required' });
+    } else if (isLikelyOutsideDaNangAddress(effectiveDropoffAddress)) {
+      details.push({
+        field: 'dropoffAddress',
+        message: 'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.',
+      });
     }
 
     const volumeNum = Number(estimatedVolume);
@@ -456,7 +665,15 @@ bookingRouter.post(
       }
     }
 
+    if (isCoordinatorActor && (!inputCustomerId || typeof inputCustomerId !== 'string')) {
+      details.push({
+        field: 'customerId',
+        message: 'Điều phối viên phải chọn khách hàng được gán để tạo đơn hộ.',
+      });
+    }
+
     if (
+      !isCoordinatorActor &&
       !authenticatedCustomerId &&
       !inputCustomerId &&
       (!phone || typeof phone !== 'string' || !phone.trim())
@@ -473,6 +690,13 @@ bookingRouter.post(
       details.push({
         field: 'phone',
         message: 'Phone number format is invalid (must be 9 to 15 digits)',
+      });
+    }
+
+    if (contactPhone && (typeof contactPhone !== 'string' || !/^[0-9+]{9,15}$/.test(contactPhone.trim()))) {
+      details.push({
+        field: 'contactPhone',
+        message: 'Số điện thoại liên hệ không hợp lệ (9 đến 15 chữ số).',
       });
     }
 
@@ -539,49 +763,172 @@ bookingRouter.post(
         }
       }
 
-      let finalPickupAddress = pickupAddress.trim();
-      if (customerNote && typeof customerNote === 'string' && customerNote.trim()) {
-        const trimmedNote = customerNote.trim();
-        if (!finalPickupAddress.includes(trimmedNote)) {
-          finalPickupAddress = `${finalPickupAddress} [Ghi chú: ${trimmedNote}]`;
+      // Coordinator can only create bookings for customers actively assigned to them
+      if (isCoordinatorActor && req.user) {
+        const allowed = await isCoordinatorAssignedToCustomer(req.user.id, resolvedCustomerId);
+        if (!allowed) {
+          res.status(403).json({
+            success: false,
+            error: {
+              code: 'FORBIDDEN',
+              message: 'Bạn chỉ có thể tạo và xử lý đơn cho khách hàng đang được gán với mình.',
+            },
+          });
+          return;
         }
       }
 
       const pickupPoint = parseGeoPoint(pickupLat, pickupLng);
       const dropoffPoint = parseGeoPoint(dropoffLat, dropoffLng);
 
-      let approachDistanceKm: number | null = null;
-      let transitDistanceKm: number | null = null;
-      let estimatedPrice: number | null = null;
-      let pricingSource: PricingSource = PricingSource.PENDING_MANUAL;
+      const resolvedVehicleTier = inferVehicleTier(inputVehicleTier, volumeNum);
+      const resolvedLaborCount =
+        typeof laborHelperCount === 'number' && Number.isFinite(laborHelperCount)
+          ? Math.max(0, Math.min(10, Math.floor(laborHelperCount)))
+          : 0;
+      const resolvedBulkyItems: EconomyBulkyItemInput[] = Array.isArray(bulkyItems)
+        ? bulkyItems.filter(
+            (item): item is EconomyBulkyItemInput =>
+              Boolean(item) && typeof item.type === 'string' && typeof item.quantity === 'number' && item.quantity > 0
+          )
+        : [];
+      const resolvedPickupAccess =
+        pickupAccess && typeof pickupAccess === 'object'
+          ? (pickupAccess as Partial<EconomyLocationAccess>)
+          : null;
+      const resolvedDropoffAccess =
+        dropoffAccess && typeof dropoffAccess === 'object'
+          ? (dropoffAccess as Partial<EconomyLocationAccess>)
+          : null;
 
-      if (pickupPoint && dropoffPoint) {
-        const computed = await routingService.tryComputeQuoteForBooking(pickupPoint, dropoffPoint);
-        if (computed) {
-          approachDistanceKm = computed.quote.approachRouteDistanceKm ?? 0;
-          transitDistanceKm = computed.quote.transitRouteDistanceKm;
-          estimatedPrice = computed.quote.estimatedTotalFee;
-          pricingSource = PricingSource.MAP_ESTIMATE;
-        }
-      }
+      const completeness = computeBookingCompleteness({
+        pickupLat: pickupPoint?.latitude ?? null,
+        pickupLng: pickupPoint?.longitude ?? null,
+        dropoffLat: dropoffPoint?.latitude ?? null,
+        dropoffLng: dropoffPoint?.longitude ?? null,
+        vehicleTier: resolvedVehicleTier,
+        pickupAccess: resolvedPickupAccess,
+        dropoffAccess: resolvedDropoffAccess,
+      });
+
+      const isPreliminary = completeness === BookingCompleteness.INCOMPLETE;
+
+      const pricing = await computeBookingRouteAndEconomy({
+        pickupPoint,
+        dropoffPoint,
+        vehicleTier: resolvedVehicleTier,
+        laborHelperCount: resolvedLaborCount,
+        bulkyItems: resolvedBulkyItems,
+        pickupAccess: resolvedPickupAccess,
+        dropoffAccess: resolvedDropoffAccess,
+        isPreliminary,
+      });
+
+      const createdByRole = isCoordinatorActor
+        ? BookingActorRole.COORDINATOR
+        : BookingActorRole.CUSTOMER;
+      const initialStatus = isCoordinatorActor
+        ? BookingStatus.PENDING_CUSTOMER_CONFIRM
+        : BookingStatus.CREATED;
+      const trimmedNote =
+        typeof customerNote === 'string' && customerNote.trim() ? customerNote.trim() : null;
+      const trimmedContactPhone =
+        typeof contactPhone === 'string' && contactPhone.trim()
+          ? contactPhone.trim()
+          : typeof phone === 'string' && phone.trim()
+            ? phone.trim()
+            : null;
 
       const booking = await prisma.booking.create({
         data: {
           customerId: resolvedCustomerId,
-          pickupAddress: finalPickupAddress,
-          dropoffAddress: dropoffAddress.trim(),
+          pickupAddress: effectivePickupAddress,
+          dropoffAddress: effectiveDropoffAddress,
           pickupLat: pickupPoint?.latitude ?? null,
           pickupLng: pickupPoint?.longitude ?? null,
           dropoffLat: dropoffPoint?.latitude ?? null,
           dropoffLng: dropoffPoint?.longitude ?? null,
-          approachDistanceKm,
-          transitDistanceKm,
-          estimatedPrice,
-          pricingSource,
+          approachDistanceKm: pricing.approachDistanceKm,
+          transitDistanceKm: pricing.transitDistanceKm,
+          approachPolyline: pricing.approachPolyline,
+          transitPolyline: pricing.transitPolyline,
+          estimatedPrice: pricing.estimatedPrice,
+          pricingSource: pricing.pricingSource,
           estimatedVolume: volumeNum,
           preferredTime: new Date(preferredTime),
+          contactPhone: trimmedContactPhone,
+          customerNote: trimmedNote,
+          packageId: typeof packageId === 'string' && packageId.trim() ? packageId.trim() : null,
+          vehicleTier: resolvedVehicleTier,
+          completeness,
+          laborHelperCount: resolvedLaborCount,
+          ...(resolvedBulkyItems.length > 0
+            ? { bulkyItems: resolvedBulkyItems as unknown as Prisma.InputJsonValue }
+            : {}),
+          ...(resolvedPickupAccess
+            ? { pickupAccess: resolvedPickupAccess as unknown as Prisma.InputJsonValue }
+            : {}),
+          ...(resolvedDropoffAccess
+            ? { dropoffAccess: resolvedDropoffAccess as unknown as Prisma.InputJsonValue }
+            : {}),
+          pricingVersion: pricing.pricingVersion,
+          isPreliminaryQuote: isPreliminary,
+          ...(pricing.quoteBreakdown
+            ? { quoteBreakdown: pricing.quoteBreakdown as unknown as Prisma.InputJsonValue }
+            : {}),
+          createdByRole,
+          createdByCoordinatorId: isCoordinatorActor && req.user ? req.user.id : null,
+          lastEditedByRole: createdByRole,
+          lastEditedAt: new Date(),
+          status: initialStatus,
         },
         include: { customer: true },
+      });
+
+      if (isCoordinatorActor) {
+        try {
+          const summaryText = `Điều phối viên đã tạo tờ đơn #${booking.id.slice(0, 8)} (${
+            completeness === BookingCompleteness.COMPLETE ? 'Đầy đủ thông tin' : 'Cơ bản — cần bổ sung'
+          }). Vui lòng kiểm tra và xác nhận trong mục Đơn của tôi.`;
+          await postBookingEventToCustomerChat({
+            customerId: booking.customerId,
+            bookingId: booking.id,
+            summaryText,
+            roomId: typeof roomId === 'string' ? roomId.trim() : undefined,
+          });
+        } catch (chatErr) {
+          bookingLogger.warn('Failed to post booking creation event to chat', {
+            bookingId: booking.id,
+            error: (chatErr as Error).message,
+          });
+        }
+      } else if (typeof roomId === 'string' && roomId.trim()) {
+        try {
+          const cardContent = `Mình vừa tạo tờ đơn #${booking.id.slice(0, 8)} (${
+            completeness === BookingCompleteness.COMPLETE ? 'Đầy đủ thông tin' : 'Cơ bản — cần tư vấn thêm'
+          }).`;
+          await submitCustomerBookingToChat({
+            customerId: booking.customerId,
+            customerPhone: booking.customer.phone,
+            customerName: booking.customer.displayName,
+            bookingId: booking.id,
+            content: cardContent,
+            roomId: roomId.trim(),
+          });
+        } catch (chatErr) {
+          bookingLogger.warn('Failed to submit customer booking to chat', {
+            bookingId: booking.id,
+            error: (chatErr as Error).message,
+          });
+        }
+      }
+
+      bookingLogger.info('Created booking', {
+        bookingId: booking.id,
+        customerId: booking.customerId,
+        pricingSource: pricing.pricingSource,
+        completeness,
+        status: booking.status,
       });
 
       res.status(201).json({
@@ -589,10 +936,7 @@ bookingRouter.post(
         data: mapBookingBase(booking),
       });
     } catch (error) {
-      res.status(500).json({
-        success: false,
-        error: { code: 'CREATE_BOOKING_FAILED', message: (error as Error).message },
-      });
+      sendRouteError(req, res, error, 'CREATE_BOOKING_FAILED');
     }
   }
 );
@@ -664,6 +1008,13 @@ bookingRouter.patch(
         try {
           preview = await routingService.previewRouteAndQuote(pickupPoint, dropoffPoint);
         } catch (err) {
+          if (err instanceof OutOfServiceAreaError) {
+            res.status(400).json({
+              success: false,
+              error: { code: 'OUT_OF_SERVICE_AREA', message: err.message },
+            });
+            return;
+          }
           res.status(502).json({
             success: false,
             error: {
@@ -693,6 +1044,8 @@ bookingRouter.patch(
                 : existing.dropoffAddress,
             approachDistanceKm: preview.quote.approachRouteDistanceKm ?? 0,
             transitDistanceKm: preview.quote.transitRouteDistanceKm,
+            approachPolyline: preview.approachPolyline ?? null,
+            transitPolyline: preview.transitPolyline ?? null,
             estimatedPrice: preview.quote.estimatedTotalFee,
             finalPrice: preview.quote.estimatedTotalFee,
             pricingSource: PricingSource.COORDINATOR_RECALCULATED,
@@ -728,12 +1081,448 @@ bookingRouter.patch(
         include: { customer: true },
       });
 
+      bookingLogger.info('Updated booking pricing', {
+        bookingId: updated.id,
+        finalPrice: updated.finalPrice,
+        pricingSource: updated.pricingSource,
+      });
+
       res.json({ success: true, data: mapBookingBase(updated) });
     } catch (error) {
-      res.status(500).json({
+      sendRouteError(req, res, error, 'UPDATE_PRICING_FAILED');
+    }
+  }
+);
+
+async function authorizeBookingDocumentAccess(
+  req: AuthenticatedRequest,
+  res: Response,
+  bookingId: string
+) {
+  if (!UUID_REGEX.test(bookingId)) {
+    res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Mã đơn đặt lịch không đúng định dạng UUID.' },
+    });
+    return null;
+  }
+
+  const existing = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { customer: true },
+  });
+
+  if (!existing) {
+    res.status(404).json({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Không tìm thấy đơn đặt lịch yêu cầu.' },
+    });
+    return null;
+  }
+
+  const user = req.user!;
+  if (user.role === 'customer' && existing.customerId !== user.id) {
+    res.status(403).json({
+      success: false,
+      error: {
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền thao tác trên đơn đặt lịch của khách hàng khác.',
+      },
+    });
+    return null;
+  }
+
+  if (user.role === 'coordinator') {
+    const assigned = await isCoordinatorAssignedToCustomer(user.id, existing.customerId);
+    if (!assigned) {
+      res.status(403).json({
         success: false,
-        error: { code: 'UPDATE_PRICING_FAILED', message: (error as Error).message },
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Bạn chỉ có quyền xử lý đơn của khách hàng đang được gán với mình.',
+        },
       });
+      return null;
+    }
+  }
+
+  return existing;
+}
+
+// PATCH /api/bookings/:id/document
+bookingRouter.patch(
+  '/:id/document',
+  authenticateToken,
+  requireRoles('customer', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<BookingModel>>) => {
+    try {
+      const existing = await authorizeBookingDocumentAccess(req, res, req.params.id);
+      if (!existing) return;
+
+      if (existing.status === 'CONVERTED' || existing.status === 'CANCELLED') {
+        res.status(409).json({
+          success: false,
+          error: {
+            code: 'STATE_TRANSITION_ERROR',
+            message: 'Không thể chỉnh sửa tờ đơn đã hủy hoặc đã chuyển thành công việc.',
+          },
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as UpdateBookingDocumentRequest;
+      const details: Array<{ field: string; message: string }> = [];
+
+      const nextPickupAddress =
+        typeof body.pickupAddress === 'string' ? body.pickupAddress.trim() : existing.pickupAddress;
+      const nextDropoffAddress =
+        typeof body.dropoffAddress === 'string' ? body.dropoffAddress.trim() : existing.dropoffAddress;
+
+      if (!nextPickupAddress) {
+        details.push({ field: 'pickupAddress', message: 'Pickup address is required' });
+      } else if (isLikelyOutsideDaNangAddress(nextPickupAddress)) {
+        details.push({
+          field: 'pickupAddress',
+          message: 'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.',
+        });
+      }
+
+      if (!nextDropoffAddress) {
+        details.push({ field: 'dropoffAddress', message: 'Dropoff address is required' });
+      } else if (isLikelyOutsideDaNangAddress(nextDropoffAddress)) {
+        details.push({
+          field: 'dropoffAddress',
+          message: 'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.',
+        });
+      }
+
+      const rawPickupLat = body.pickupLat !== undefined ? body.pickupLat : existing.pickupLat;
+      const rawPickupLng = body.pickupLng !== undefined ? body.pickupLng : existing.pickupLng;
+      const rawDropoffLat = body.dropoffLat !== undefined ? body.dropoffLat : existing.dropoffLat;
+      const rawDropoffLng = body.dropoffLng !== undefined ? body.dropoffLng : existing.dropoffLng;
+
+      const pickupPoint = parseGeoPoint(rawPickupLat, rawPickupLng);
+      const dropoffPoint = parseGeoPoint(rawDropoffLat, rawDropoffLng);
+
+      if (pickupPoint && !isWithinDaNangBounds(pickupPoint)) {
+        details.push({
+          field: 'pickupAddress',
+          message: 'Tọa độ điểm đón nằm ngoài khu vực TP. Đà Nẵng.',
+        });
+      }
+      if (dropoffPoint && !isWithinDaNangBounds(dropoffPoint)) {
+        details.push({
+          field: 'dropoffAddress',
+          message: 'Tọa độ điểm đến nằm ngoài khu vực TP. Đà Nẵng.',
+        });
+      }
+
+      const nextVolume =
+        body.estimatedVolume !== undefined ? Number(body.estimatedVolume) : Number(existing.estimatedVolume);
+      if (isNaN(nextVolume) || nextVolume <= 0) {
+        details.push({ field: 'estimatedVolume', message: 'Estimated volume must be greater than 0' });
+      } else if (nextVolume > 50) {
+        details.push({ field: 'estimatedVolume', message: 'Estimated volume cannot exceed 50 m³' });
+      }
+
+      let nextPreferredTime = existing.preferredTime;
+      if (body.preferredTime !== undefined) {
+        const parsedTime = new Date(body.preferredTime);
+        if (isNaN(parsedTime.getTime())) {
+          details.push({
+            field: 'preferredTime',
+            message: 'Preferred time must be a valid ISO 8601 date string',
+          });
+        } else {
+          const minAllowed = Date.now() + 2 * 60 * 60 * 1000 - 2 * 60 * 1000;
+          if (parsedTime.getTime() < minAllowed) {
+            details.push({
+              field: 'preferredTime',
+              message: 'Preferred time must be at least 2 hours in advance',
+            });
+          } else {
+            nextPreferredTime = parsedTime;
+          }
+        }
+      }
+
+      const nextContactPhone =
+        body.contactPhone !== undefined
+          ? body.contactPhone?.trim() || null
+          : existing.contactPhone;
+      if (nextContactPhone && !/^[0-9+]{9,15}$/.test(nextContactPhone)) {
+        details.push({
+          field: 'contactPhone',
+          message: 'Số điện thoại liên hệ không hợp lệ (9 đến 15 chữ số).',
+        });
+      }
+
+      if (details.length > 0) {
+        res.status(400).json({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'Invalid booking document input', details },
+        });
+        return;
+      }
+
+      const nextVehicleTier = inferVehicleTier(
+        body.vehicleTier !== undefined ? body.vehicleTier : existing.vehicleTier,
+        nextVolume
+      );
+      const nextLaborCount =
+        body.laborHelperCount !== undefined
+          ? Math.max(0, Math.min(10, Math.floor(Number(body.laborHelperCount) || 0)))
+          : existing.laborHelperCount;
+      const nextBulkyItems: EconomyBulkyItemInput[] =
+        body.bulkyItems !== undefined
+          ? Array.isArray(body.bulkyItems)
+            ? body.bulkyItems.filter(
+                (i): i is EconomyBulkyItemInput =>
+                  Boolean(i) && typeof i.type === 'string' && typeof i.quantity === 'number' && i.quantity > 0
+              )
+            : []
+          : Array.isArray(existing.bulkyItems)
+            ? (existing.bulkyItems as unknown as EconomyBulkyItemInput[])
+            : [];
+      const nextPickupAccess =
+        body.pickupAccess !== undefined
+          ? (body.pickupAccess as Partial<EconomyLocationAccess> | null)
+          : (existing.pickupAccess as Partial<EconomyLocationAccess> | null);
+      const nextDropoffAccess =
+        body.dropoffAccess !== undefined
+          ? (body.dropoffAccess as Partial<EconomyLocationAccess> | null)
+          : (existing.dropoffAccess as Partial<EconomyLocationAccess> | null);
+
+      const completeness = computeBookingCompleteness({
+        pickupLat: pickupPoint?.latitude ?? null,
+        pickupLng: pickupPoint?.longitude ?? null,
+        dropoffLat: dropoffPoint?.latitude ?? null,
+        dropoffLng: dropoffPoint?.longitude ?? null,
+        vehicleTier: nextVehicleTier,
+        pickupAccess: nextPickupAccess,
+        dropoffAccess: nextDropoffAccess,
+      });
+
+      const isPreliminary = completeness === BookingCompleteness.INCOMPLETE;
+
+      const pricing = await computeBookingRouteAndEconomy({
+        pickupPoint,
+        dropoffPoint,
+        vehicleTier: nextVehicleTier,
+        laborHelperCount: nextLaborCount,
+        bulkyItems: nextBulkyItems,
+        pickupAccess: nextPickupAccess,
+        dropoffAccess: nextDropoffAccess,
+        isPreliminary,
+      });
+
+      const user = req.user!;
+      const actorRole =
+        user.role === 'coordinator' ? BookingActorRole.COORDINATOR : BookingActorRole.CUSTOMER;
+      const currentStatus = existing.status as BookingStatus;
+      let nextStatus = currentStatus;
+
+      if (actorRole === BookingActorRole.COORDINATOR && currentStatus !== BookingStatus.PENDING_CUSTOMER_CONFIRM) {
+        const check = canTransitionBooking(
+          currentStatus,
+          BookingStatus.PENDING_CUSTOMER_CONFIRM,
+          actorRole
+        );
+        if (check.allowed) nextStatus = BookingStatus.PENDING_CUSTOMER_CONFIRM;
+      } else if (actorRole === BookingActorRole.CUSTOMER && currentStatus !== BookingStatus.CREATED) {
+        const check = canTransitionBooking(currentStatus, BookingStatus.CREATED, actorRole);
+        if (check.allowed) nextStatus = BookingStatus.CREATED;
+      }
+
+      const nextNote =
+        body.customerNote !== undefined ? body.customerNote?.trim() || null : existing.customerNote;
+      const nextPackageId =
+        body.packageId !== undefined ? body.packageId?.trim() || null : existing.packageId;
+
+      const updated = await prisma.booking.update({
+        where: { id: existing.id },
+        data: {
+          pickupAddress: nextPickupAddress,
+          dropoffAddress: nextDropoffAddress,
+          pickupLat: pickupPoint?.latitude ?? null,
+          pickupLng: pickupPoint?.longitude ?? null,
+          dropoffLat: dropoffPoint?.latitude ?? null,
+          dropoffLng: dropoffPoint?.longitude ?? null,
+          approachDistanceKm: pricing.approachDistanceKm,
+          transitDistanceKm: pricing.transitDistanceKm,
+          approachPolyline: pricing.approachPolyline,
+          transitPolyline: pricing.transitPolyline,
+          estimatedPrice: pricing.estimatedPrice,
+          pricingSource: pricing.pricingSource,
+          estimatedVolume: nextVolume,
+          preferredTime: nextPreferredTime,
+          contactPhone: nextContactPhone,
+          customerNote: nextNote,
+          packageId: nextPackageId,
+          vehicleTier: nextVehicleTier,
+          completeness,
+          laborHelperCount: nextLaborCount,
+          bulkyItems:
+            nextBulkyItems.length > 0
+              ? (nextBulkyItems as unknown as Prisma.InputJsonValue)
+              : Prisma.DbNull,
+          pickupAccess: nextPickupAccess
+            ? (nextPickupAccess as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+          dropoffAccess: nextDropoffAccess
+            ? (nextDropoffAccess as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+          pricingVersion: pricing.pricingVersion,
+          isPreliminaryQuote: isPreliminary,
+          quoteBreakdown: pricing.quoteBreakdown
+            ? (pricing.quoteBreakdown as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+          lastEditedByRole: actorRole,
+          lastEditedAt: new Date(),
+          status: nextStatus,
+        },
+        include: { customer: true },
+      });
+
+      try {
+        const actorLabel =
+          actorRole === BookingActorRole.COORDINATOR ? 'Điều phối viên' : 'Khách hàng';
+        const statusHint =
+          nextStatus === BookingStatus.PENDING_CUSTOMER_CONFIRM
+            ? 'Đang chờ khách hàng kiểm tra và xác nhận.'
+            : 'Đang chờ điều phối viên kiểm tra và xác nhận.';
+        await postBookingEventToCustomerChat({
+          customerId: updated.customerId,
+          bookingId: updated.id,
+          summaryText: `${actorLabel} đã cập nhật tờ đơn #${updated.id.slice(0, 8)} (${
+            completeness === BookingCompleteness.COMPLETE ? 'Đầy đủ thông tin' : 'Cơ bản — cần bổ sung'
+          }). ${statusHint}`,
+          roomId: body.roomId,
+          ensureQueue: actorRole === BookingActorRole.CUSTOMER,
+        });
+      } catch (chatErr) {
+        bookingLogger.warn('Failed to post booking update event to chat', {
+          bookingId: updated.id,
+          error: (chatErr as Error).message,
+        });
+      }
+
+      res.json({ success: true, data: mapBookingBase(updated) });
+    } catch (error) {
+      sendRouteError(req, res, error, 'UPDATE_BOOKING_DOCUMENT_FAILED');
+    }
+  }
+);
+
+// POST /api/bookings/:id/confirm
+bookingRouter.post(
+  '/:id/confirm',
+  authenticateToken,
+  requireRoles('customer', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<BookingModel>>) => {
+    try {
+      const existing = await authorizeBookingDocumentAccess(req, res, req.params.id);
+      if (!existing) return;
+
+      const user = req.user!;
+      const actorRole =
+        user.role === 'coordinator' ? BookingActorRole.COORDINATOR : BookingActorRole.CUSTOMER;
+      const transition = canTransitionBooking(
+        existing.status as BookingStatus,
+        BookingStatus.CONFIRMED,
+        actorRole
+      );
+
+      if (!transition.allowed) {
+        res.status(409).json({
+          success: false,
+          error: {
+            code: 'STATE_TRANSITION_ERROR',
+            message:
+              transition.reason ||
+              'Không thể xác nhận đơn ở trạng thái hiện tại với vai trò của bạn.',
+          },
+        });
+        return;
+      }
+
+      const now = new Date();
+      const body = (req.body || {}) as ConfirmBookingRequest;
+      const lockedFinalPrice = existing.finalPrice ?? existing.estimatedPrice ?? null;
+      const updated = await prisma.booking.update({
+        where: { id: existing.id },
+        data: {
+          status: BookingStatus.CONFIRMED,
+          ...(lockedFinalPrice != null ? { finalPrice: lockedFinalPrice } : {}),
+          ...(actorRole === BookingActorRole.CUSTOMER
+            ? { customerConfirmedAt: now }
+            : { coordinatorConfirmedAt: now }),
+        },
+        include: { customer: true },
+      });
+
+      try {
+        const actorLabel =
+          actorRole === BookingActorRole.COORDINATOR ? 'Điều phối viên' : 'Khách hàng';
+        await postBookingEventToCustomerChat({
+          customerId: updated.customerId,
+          bookingId: updated.id,
+          summaryText: `${actorLabel} đã xác nhận chốt tờ đơn #${updated.id.slice(0, 8)}. Đơn sẵn sàng điều phối.`,
+          roomId: body.roomId,
+        });
+      } catch (chatErr) {
+        bookingLogger.warn('Failed to post booking confirmation event to chat', {
+          bookingId: updated.id,
+          error: (chatErr as Error).message,
+        });
+      }
+
+      res.json({ success: true, data: mapBookingBase(updated) });
+    } catch (error) {
+      sendRouteError(req, res, error, 'CONFIRM_BOOKING_FAILED');
+    }
+  }
+);
+
+// POST /api/bookings/:id/dispatch
+bookingRouter.post(
+  '/:id/dispatch',
+  authenticateToken,
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<DispatchBookingResponse>>) => {
+    const { id } = req.params;
+    if (!UUID_REGEX.test(id)) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Mã đơn đặt lịch không đúng định dạng UUID.' },
+      });
+      return;
+    }
+
+    try {
+      const body = (req.body || {}) as DispatchBookingRequest;
+      const job = await dispatchBookingToJob(id, body);
+      const updatedBooking = await prisma.booking.findUnique({
+        where: { id },
+        include: { customer: true },
+      });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          booking: mapBookingBase(updatedBooking!),
+          job,
+        },
+      });
+    } catch (error) {
+      if (error instanceof JobMutationError) {
+        res.status(error.statusCode).json({
+          success: false,
+          error: { code: error.code, message: error.message },
+        });
+        return;
+      }
+      sendRouteError(req, res, error, 'DISPATCH_BOOKING_FAILED');
     }
   }
 );

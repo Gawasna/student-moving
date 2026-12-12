@@ -557,3 +557,161 @@
     min-width: 0;
   }
 }
+
+/* ==========================================================================
+   Multi-step Mobile Wizard
+   ========================================================================== */
+.wizardProgressCard {
+  padding: var(--ds-space-3, 12px) var(--ds-space-4, 16px);
+}
+
+.wizardProgressHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2, 8px);
+  margin-bottom: var(--ds-space-2, 8px);
+}
+
+.wizardStepCount {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-color-accent);
+}
+
+.wizardStepTrack {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.wizardStepBar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ds-color-bg-subtle);
+  transition: background-color 0.2s ease;
+}
+
+.wizardStepBarActive {
+  background: var(--ds-color-accent);
+}
+
+.wizardStepPanel {
+  animation: wizardFadeIn 0.2s ease-out;
+}
+
+@keyframes wizardFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wizardStepPanel {
+    animation: none;
+  }
+}
+
+.gateOptionGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 560px) {
+  .gateOptionGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.gateOptionCard:global(.ant-btn) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 64px;
+  padding: 14px 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--ds-radius-md, 10px);
+  border: 1.5px solid var(--ds-color-border);
+  background: var(--ds-color-bg-surface);
+  color: var(--ds-color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gateOptionCardSelected:global(.ant-btn),
+.gateOptionCardSelected:global(.ant-btn:not(:disabled):hover) {
+  border-color: var(--ds-color-accent);
+  background: var(--ds-color-accent-subtle);
+  color: var(--ds-color-text);
+}
+
+.gateOptionCardDanger:global(.ant-btn),
+.gateOptionCardDanger:global(.ant-btn:not(:disabled):hover) {
+  border-color: var(--ds-color-danger);
+  background: var(--ds-color-danger-bg);
+  color: var(--ds-color-text);
+}
+
+.gateUnavailableBox {
+  padding: 16px;
+  border-radius: var(--ds-radius-md, 10px);
+  border: 1px solid var(--ds-color-danger-border);
+  background: var(--ds-color-danger-bg);
+  color: var(--ds-color-danger);
+}
+
+.wizardStickyFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  padding: 12px 16px;
+  border-radius: var(--ds-radius-md, 10px);
+  border: 1px solid var(--ds-color-border);
+  background: var(--ds-color-bg-surface);
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.wizardFooterActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.wizardPrimaryAction {
+  min-height: 48px;
+  flex: 1 1 200px;
+}
+
+.wizardSecondaryAction {
+  min-height: 48px;
+}
+
+.summaryListRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ds-color-divider);
+  font-size: 14px;
+}
+
+.summaryListRow:last-child {
+  border-bottom: none;
+}

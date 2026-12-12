@@ -12,6 +12,11 @@ import {
   PricingConfig,
   RouteQuoteBreakdown,
 } from './pricing.js';
+import type {
+  EconomyBulkyItemInput,
+  EconomyLocationAccess,
+  EconomyVehicleTier,
+} from './economy/economy.types.js';
 import {
   BookingModel,
   CompletionReceiptModel,
@@ -133,17 +138,70 @@ export interface CreateBookingRequest {
   estimatedVolume: number;
   preferredTime: string; // ISO 8601 string
   phone?: string;
+  contactPhone?: string;
   customerId?: string;
   customerNote?: string;
   packageId?: string;
+  vehicleTier?: EconomyVehicleTier;
+  laborHelperCount?: number;
+  bulkyItems?: EconomyBulkyItemInput[];
+  pickupAccess?: Partial<EconomyLocationAccess> | null;
+  dropoffAccess?: Partial<EconomyLocationAccess> | null;
+  serviceAreaConfirmed?: boolean;
+  roomId?: string;
 }
 
-export interface MapConfigResponse extends PricingConfig {}
+export interface UpdateBookingDocumentRequest {
+  pickupAddress?: string;
+  dropoffAddress?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  dropoffLat?: number | null;
+  dropoffLng?: number | null;
+  estimatedVolume?: number;
+  preferredTime?: string;
+  contactPhone?: string | null;
+  customerNote?: string | null;
+  packageId?: string | null;
+  vehicleTier?: EconomyVehicleTier | null;
+  laborHelperCount?: number;
+  bulkyItems?: EconomyBulkyItemInput[] | null;
+  pickupAccess?: Partial<EconomyLocationAccess> | null;
+  dropoffAccess?: Partial<EconomyLocationAccess> | null;
+  roomId?: string;
+}
+
+export interface ConfirmBookingRequest {
+  roomId?: string;
+}
+
+export interface DispatchBookingRequest {
+  staffId: string;
+  scheduledAt?: string;
+}
+
+export interface DispatchBookingResponse {
+  booking: BookingModel;
+  job: JobModel;
+}
+
+export interface StaffCandidateDto {
+  id: string;
+  phone: string;
+  displayName: string;
+  status: StaffStatus;
+  activeJobCount: number;
+}
+
+export interface MapConfigResponse extends PricingConfig {
+  maptilesKey?: string;
+}
 
 export interface GeocodeCandidate {
   displayName: string;
-  latitude: number;
-  longitude: number;
+  latitude?: number;
+  longitude?: number;
+  placeId?: string;
 }
 
 export interface RoutePreviewRequest {
@@ -155,6 +213,27 @@ export interface RoutePreviewResponse {
   quote: RouteQuoteBreakdown;
   approachGeometry: [number, number][] | null; // [lat, lng] polyline
   transitGeometry: [number, number][]; // [lat, lng] polyline
+  approachPolyline?: string | null;
+  transitPolyline?: string | null;
+}
+
+export interface RouteAlternative {
+  id: string;
+  distanceKm: number;
+  durationMinutes: number;
+  summary?: string;
+  geometry: [number, number][]; // [lat, lng] polyline
+  encodedPolyline?: string | null;
+}
+
+export interface DirectionsRequest {
+  origin: GeoPoint;
+  destination: GeoPoint;
+}
+
+export interface DirectionsResponse {
+  routes: RouteAlternative[];
+  straightLineDistanceKm: number;
 }
 
 export type CoordinatorPricingMode = 'RECALCULATE' | 'MANUAL_OVERRIDE';
@@ -231,6 +310,7 @@ export interface CompleteJobResponse {
 
 export type CustomerBookingTrackingPhase =
   | 'CREATED'
+  | 'PENDING_CUSTOMER_CONFIRM'
   | 'CONFIRMED'
   | 'IN_PROGRESS'
   | 'IN_TRANSIT'

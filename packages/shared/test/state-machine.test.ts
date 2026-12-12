@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BookingActorRole,
+  BookingCompleteness,
+  BookingStatus,
   JobStatus,
   StaffRole,
   canTransitionJob,
@@ -8,6 +11,8 @@ import {
   canAssignStaffToJob,
   applyOccMutation,
   isStaffChatAllowedForJobStatus,
+  canTransitionBooking,
+  computeBookingCompleteness,
 } from '../src/index.js';
 
 /**
@@ -258,6 +263,72 @@ describe('Shared Domain: State Machine & OCC Invariants', () => {
 
       assert.strictEqual(currentJob.status, JobStatus.IN_PROGRESS);
       assert.strictEqual(currentJob.version, 3);
+    });
+  });
+
+  describe('4. Booking Completeness & Symmetric 2-Way Confirmation', () => {
+    it('should evaluate INCOMPLETE when coords, vehicleTier, or access details are missing', () => {
+      assert.strictEqual(
+        computeBookingCompleteness({
+          pickupLat: 16.05,
+          pickupLng: 108.2,
+          dropoffLat: 16.06,
+          dropoffLng: 108.21,
+          vehicleTier: 'VAN_500',
+        }),
+        BookingCompleteness.INCOMPLETE
+      );
+
+      assert.strictEqual(
+        computeBookingCompleteness({
+          pickupLat: 16.05,
+          pickupLng: 108.2,
+          dropoffLat: 16.06,
+          dropoffLng: 108.21,
+          vehicleTier: 'VAN_500',
+          pickupAccess: { stairFloors: 2, hasElevator: false, alleyDistanceMeters: 10 },
+          dropoffAccess: { stairFloors: 1, hasElevator: true, alleyDistanceMeters: 0 },
+        }),
+        BookingCompleteness.COMPLETE
+      );
+    });
+
+    it('should enforce symmetric 2-way transitions between Customer and Coordinator', () => {
+      // Customer created -> Coordinator confirms
+      assert.strictEqual(
+        canTransitionBooking(BookingStatus.CREATED, BookingStatus.CONFIRMED, BookingActorRole.COORDINATOR).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionBooking(BookingStatus.CREATED, BookingStatus.CONFIRMED, BookingActorRole.CUSTOMER).allowed,
+        false
+      );
+
+      // Coordinator submitted on behalf -> Customer confirms or edits back to CREATED
+      assert.strictEqual(
+        canTransitionBooking(
+          BookingStatus.PENDING_CUSTOMER_CONFIRM,
+          BookingStatus.CONFIRMED,
+          BookingActorRole.CUSTOMER
+        ).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionBooking(
+          BookingStatus.PENDING_CUSTOMER_CONFIRM,
+          BookingStatus.CONFIRMED,
+          BookingActorRole.COORDINATOR
+        ).allowed,
+        false
+      );
+      assert.strictEqual(
+        canTransitionBooking(
+          BookingStatus.PENDING_CUSTOMER_CONFIRM,
+          BookingStatus.CREATED,
+          BookingActorRole.CUSTOMER
+        ).allowed,
+        true
+      );
     });
   });
 });

@@ -134,7 +134,7 @@ describe('API Integration: Booking Routes (TASK-SDLC-20261124-customer-h)', () =
     assert.equal(body.data.estimatedVolume, 3.2);
     assert.ok(body.data.customer?.id);
     assert.equal(body.data.customer?.phone, testPhone);
-    assert.ok(body.data.pickupAddress.includes('Co tu lanh va gia sach can xe van'));
+    assert.equal(body.data.customerNote, 'Co tu lanh va gia sach can xe van');
   });
 
   it('TC-01.5: should successfully create booking with existing customerId', async () => {

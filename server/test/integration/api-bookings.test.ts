@@ -159,8 +159,8 @@ describe('API Integration: Customer Auth & Bookings Tracking (TASK-SDLC-20261124
       },
       body: JSON.stringify({
         customerId: customerBId, // Attempted spoofing should be ignored in favor of JWT sub
-        pickupAddress: 'KTX Khu B, Thu Duc',
-        dropoffAddress: '45 Ung Van Khiem, Binh Thanh',
+        pickupAddress: 'KTX Khu Tay, Hoa Khanh, Lien Chieu, Da Nang',
+        dropoffAddress: '45 Nguyen Van Linh, Hai Chau, Da Nang',
         estimatedVolume: 2.5,
         preferredTime: futureTime,
       }),

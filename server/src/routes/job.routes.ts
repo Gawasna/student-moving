@@ -7,9 +7,11 @@ import {
   ItemModel,
   JobModel,
   JobStatus,
+  StaffCandidateDto,
 } from '@student-moving/shared';
 import { prisma } from '../db/prisma';
 import { authenticateToken, AuthenticatedRequest, requireRoles } from '../middlewares/auth.middleware';
+import { logClassifiedError, sendRouteError } from '../middlewares/errorHandler';
 import {
   JOB_FULL_INCLUDE,
   JobMutationError,
@@ -21,6 +23,7 @@ import {
   completeJobAtomic,
   confirmJobByCustomer,
   createJobItem,
+  listDispatchStaffCandidates,
   mapJobToModel,
   reopenJobByCoordinator,
   updateJobStatus,
@@ -33,16 +36,14 @@ jobRouter.use(authenticateToken);
 
 function handleJobError(res: Response, error: unknown, fallbackCode: string): void {
   if (error instanceof JobMutationError) {
+    logClassifiedError(res.req, res, error, error.statusCode);
     res.status(error.statusCode).json({
       success: false,
       error: { code: error.code, message: error.message },
     });
     return;
   }
-  res.status(500).json({
-    success: false,
-    error: { code: fallbackCode, message: (error as Error).message },
-  });
+  sendRouteError(res.req, res, error, fallbackCode);
 }
 
 // GET /api/jobs
@@ -68,6 +69,20 @@ jobRouter.get(
       res.json({ success: true, data: jobs.map(mapJobToModel) });
     } catch (error) {
       handleJobError(res, error, 'FETCH_JOBS_FAILED');
+    }
+  }
+);
+
+// GET /api/jobs/staff-candidates
+jobRouter.get(
+  '/staff-candidates',
+  requireRoles('coordinator'),
+  async (_req: AuthenticatedRequest, res: Response<ApiResponse<StaffCandidateDto[]>>) => {
+    try {
+      const candidates = await listDispatchStaffCandidates();
+      res.json({ success: true, data: candidates });
+    } catch (error) {
+      handleJobError(res, error, 'FETCH_STAFF_CANDIDATES_FAILED');
     }
   }
 );

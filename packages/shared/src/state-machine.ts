@@ -1,4 +1,12 @@
-import { ItemCondition, JobStatus, StaffRole } from './enums.js';
+import {
+  BookingActorRole,
+  BookingCompleteness,
+  BookingStatus,
+  ItemCondition,
+  JobStatus,
+  StaffRole,
+} from './enums.js';
+import type { EconomyLocationAccess } from './economy/economy.types.js';
 
 /**
  * Valid canonical transitions for JobStatus per DOMAIN.md Section 3
@@ -245,4 +253,121 @@ export function isConditionDegraded(
     return false;
   }
   return CONDITION_SEVERITY[deliveryCondition] > CONDITION_SEVERITY[pickupCondition];
+}
+
+export interface BookingCompletenessInput {
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  dropoffLat?: number | null;
+  dropoffLng?: number | null;
+  vehicleTier?: string | null;
+  pickupAccess?: Partial<EconomyLocationAccess> | null;
+  dropoffAccess?: Partial<EconomyLocationAccess> | null;
+}
+
+function hasAccessDetails(access?: Partial<EconomyLocationAccess> | null): boolean {
+  if (!access) return false;
+  return (
+    typeof access.stairFloors === 'number' &&
+    typeof access.hasElevator === 'boolean' &&
+    typeof access.alleyDistanceMeters === 'number'
+  );
+}
+
+/**
+ * Evaluates whether a booking document has full operational & pricing details
+ * (coordinates, vehicle tier, and access details at both endpoints).
+ */
+export function computeBookingCompleteness(input: BookingCompletenessInput): BookingCompleteness {
+  const hasCoords =
+    typeof input.pickupLat === 'number' &&
+    typeof input.pickupLng === 'number' &&
+    typeof input.dropoffLat === 'number' &&
+    typeof input.dropoffLng === 'number';
+
+  if (
+    hasCoords &&
+    Boolean(input.vehicleTier) &&
+    hasAccessDetails(input.pickupAccess) &&
+    hasAccessDetails(input.dropoffAccess)
+  ) {
+    return BookingCompleteness.COMPLETE;
+  }
+
+  return BookingCompleteness.INCOMPLETE;
+}
+
+/**
+ * Validates symmetric 2-way BookingStatus transitions between Customer and Coordinator.
+ * - Customer creates -> CREATED; Coordinator confirms -> CONFIRMED.
+ * - Coordinator creates/submits on behalf -> PENDING_CUSTOMER_CONFIRM; Customer confirms -> CONFIRMED.
+ * - Customer edits a PENDING_CUSTOMER_CONFIRM booking -> CREATED (requires Coordinator re-confirm).
+ * - Coordinator edits a CREATED booking -> PENDING_CUSTOMER_CONFIRM (requires Customer confirm).
+ */
+export function canTransitionBooking(
+  currentStatus: BookingStatus,
+  targetStatus: BookingStatus,
+  actorRole: BookingActorRole
+): TransitionValidationResult {
+  if (currentStatus === targetStatus) {
+    return { allowed: false, reason: `Booking is already in state ${currentStatus}` };
+  }
+
+  if (currentStatus === BookingStatus.CANCELLED || currentStatus === BookingStatus.CONVERTED) {
+    return { allowed: false, reason: `Cannot transition booking from terminal state ${currentStatus}` };
+  }
+
+  if (targetStatus === BookingStatus.CANCELLED) {
+    return { allowed: true };
+  }
+
+  if (currentStatus === BookingStatus.CREATED) {
+    if (targetStatus === BookingStatus.CONFIRMED && actorRole === BookingActorRole.COORDINATOR) {
+      return { allowed: true };
+    }
+    if (
+      targetStatus === BookingStatus.PENDING_CUSTOMER_CONFIRM &&
+      actorRole === BookingActorRole.COORDINATOR
+    ) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Transition from CREATED to ${targetStatus} is not allowed for ${actorRole}`,
+    };
+  }
+
+  if (currentStatus === BookingStatus.PENDING_CUSTOMER_CONFIRM) {
+    if (targetStatus === BookingStatus.CONFIRMED && actorRole === BookingActorRole.CUSTOMER) {
+      return { allowed: true };
+    }
+    if (targetStatus === BookingStatus.CREATED && actorRole === BookingActorRole.CUSTOMER) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Transition from PENDING_CUSTOMER_CONFIRM to ${targetStatus} is not allowed for ${actorRole}`,
+    };
+  }
+
+  if (currentStatus === BookingStatus.CONFIRMED) {
+    if (targetStatus === BookingStatus.CONVERTED && actorRole === BookingActorRole.COORDINATOR) {
+      return { allowed: true };
+    }
+    if (targetStatus === BookingStatus.CREATED && actorRole === BookingActorRole.CUSTOMER) {
+      return { allowed: true };
+    }
+    if (
+      targetStatus === BookingStatus.PENDING_CUSTOMER_CONFIRM &&
+      actorRole === BookingActorRole.COORDINATOR
+    ) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Transition from CONFIRMED to ${targetStatus} is not allowed for ${actorRole}`,
+    };
+  }
+
+  return { allowed: false, reason: `Unhandled booking state ${currentStatus}` };
 }

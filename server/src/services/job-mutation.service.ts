@@ -1,11 +1,16 @@
 import crypto from 'crypto';
+import { createLogger } from '../utils/logger';
+
+const jobLogger = createLogger('JobLifecycle');
 import {
   AttachEvidenceRequest,
   AuthPrincipal,
+  BookingStatus,
   CompleteJobRequest,
   CompleteJobResponse,
   CompletionReceiptModel,
   CreateItemRequest,
+  DispatchBookingRequest,
   EvidenceModel,
   EvidenceType,
   InspectItemRequest,
@@ -15,7 +20,11 @@ import {
   ItemModel,
   JobModel,
   JobStatus,
+  NotificationRecipientType,
+  NotificationType,
+  StaffCandidateDto,
   StaffRole,
+  StaffStatus,
   SyncErrorCode,
   UpdateItemRequest,
   canAssignStaffToJob,
@@ -26,9 +35,11 @@ import { prisma } from '../db/prisma';
 import { ENV } from '../config/env';
 import { getStorage } from '../storage';
 import {
+  postJobAssignedToCustomerChat,
   syncStaffChatOnJobAssignment,
   syncStaffChatOnJobStatusChange,
 } from './chat.service';
+import { createAndDispatchNotification } from './notification.service';
 
 export class JobMutationError extends Error {
   readonly statusCode: number;
@@ -296,28 +307,25 @@ export async function updateJobStatus(
     newStatus: updated.status as JobStatus,
   });
 
+  jobLogger.info('Status transitioned', {
+    jobId: updated.id,
+    from: job.status,
+    to: updated.status,
+    actorId: actor.id,
+    version: updated.version,
+  });
+
   return { status: updated.status as JobStatus, version: updated.version };
 }
 
-export async function assignJobStaff(
-  jobId: string,
-  dto: { staffId: string; expectedVersion?: number }
-): Promise<{ assignedStaffId: string; version: number }> {
-  if (!dto.staffId) {
+async function validateAssignableStaff(staffId: string) {
+  if (!staffId || typeof staffId !== 'string') {
     throw new JobMutationError(400, 'VALIDATION_ERROR', 'staffId is required');
   }
 
-  const job = await prisma.job.findUnique({
-    where: { id: jobId },
-    include: { booking: { select: { customerId: true } } },
-  });
-  if (!job) {
-    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
-  }
-
-  const staff = await prisma.staff.findUnique({ where: { id: dto.staffId } });
+  const staff = await prisma.staff.findUnique({ where: { id: staffId } });
   if (!staff) {
-    throw new JobMutationError(404, 'NOT_FOUND', `Staff ${dto.staffId} not found`);
+    throw new JobMutationError(404, 'NOT_FOUND', `Staff ${staffId} not found`);
   }
 
   const assignCheck = canAssignStaffToJob(staff.role as StaffRole);
@@ -327,6 +335,185 @@ export async function assignJobStaff(
       'ASSIGNMENT_ROLE_VIOLATION',
       assignCheck.reason || 'Assignment forbidden'
     );
+  }
+
+  if (staff.status !== StaffStatus.ACTIVE) {
+    throw new JobMutationError(
+      409,
+      'STAFF_INACTIVE',
+      `Nhân viên ${staff.displayName} hiện không hoạt động (INACTIVE), không thể phân công.`
+    );
+  }
+
+  return staff;
+}
+
+export async function listDispatchStaffCandidates(): Promise<StaffCandidateDto[]> {
+  const [staffList, activeCounts] = await Promise.all([
+    prisma.staff.findMany({
+      where: {
+        role: StaffRole.STAFF,
+        status: StaffStatus.ACTIVE,
+      },
+      orderBy: { displayName: 'asc' },
+      select: {
+        id: true,
+        phone: true,
+        displayName: true,
+        status: true,
+      },
+    }),
+    prisma.job.groupBy({
+      by: ['assignedStaffId'],
+      where: {
+        status: {
+          notIn: [
+            JobStatus.COMPLETED,
+            JobStatus.CLIENT_CONFIRMED,
+            JobStatus.CLOSED,
+            JobStatus.ABANDONED,
+          ],
+        },
+      },
+      _count: { id: true },
+    }),
+  ]);
+
+  const countMap = new Map<string, number>();
+  for (const row of activeCounts) {
+    countMap.set(row.assignedStaffId, row._count.id);
+  }
+
+  return staffList.map((s) => ({
+    id: s.id,
+    phone: s.phone,
+    displayName: s.displayName,
+    status: s.status as StaffStatus,
+    activeJobCount: countMap.get(s.id) ?? 0,
+  }));
+}
+
+export async function dispatchBookingToJob(
+  bookingId: string,
+  dto: DispatchBookingRequest
+): Promise<JobModel> {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { job: true },
+  });
+
+  if (!booking) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Booking ${bookingId} not found`);
+  }
+
+  if (booking.status !== BookingStatus.CONFIRMED) {
+    throw new JobMutationError(
+      409,
+      'STATE_TRANSITION_ERROR',
+      `Chỉ có thể điều phối đơn đã xác nhận (CONFIRMED). Trạng thái hiện tại: ${booking.status}`
+    );
+  }
+
+  if (booking.job) {
+    throw new JobMutationError(
+      409,
+      'STATE_TRANSITION_ERROR',
+      `Đơn #${bookingId.slice(0, 8)} đã được chuyển thành công việc trước đó.`
+    );
+  }
+
+  const staff = await validateAssignableStaff(dto.staffId);
+
+  let scheduledAt = booking.preferredTime;
+  if (dto.scheduledAt) {
+    const parsed = new Date(dto.scheduledAt);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new JobMutationError(400, 'VALIDATION_ERROR', 'scheduledAt must be a valid ISO date string');
+    }
+    scheduledAt = parsed;
+  }
+
+  const lockedFinalPrice = booking.finalPrice ?? booking.estimatedPrice ?? null;
+
+  const createdJob = await prisma.$transaction(async (tx) => {
+    const job = await tx.job.create({
+      data: {
+        bookingId: booking.id,
+        assignedStaffId: staff.id,
+        scheduledAt,
+        status: JobStatus.ASSIGNED,
+        version: 1,
+      },
+    });
+
+    await tx.booking.update({
+      where: { id: booking.id },
+      data: {
+        status: BookingStatus.CONVERTED,
+        ...(lockedFinalPrice != null ? { finalPrice: lockedFinalPrice } : {}),
+      },
+    });
+
+    return job;
+  });
+
+  try {
+    await syncStaffChatOnJobAssignment({
+      jobId: createdJob.id,
+      customerId: booking.customerId,
+      newStaffId: staff.id,
+    });
+    await postJobAssignedToCustomerChat({
+      customerId: booking.customerId,
+      jobId: createdJob.id,
+      bookingId: booking.id,
+      staffDisplayName: staff.displayName,
+      staffPhone: staff.phone,
+    });
+    await createAndDispatchNotification({
+      recipientType: NotificationRecipientType.STAFF,
+      recipientId: staff.id,
+      type: NotificationType.ROOM_CLAIMED,
+      title: 'Bạn được phân công chuyến mới',
+      body: `Đơn #${booking.id.slice(0, 8)}: ${booking.pickupAddress} → ${booking.dropoffAddress}`,
+      data: { jobId: createdJob.id, bookingId: booking.id },
+      skipPushIfOnline: true,
+    });
+  } catch (sideEffectErr) {
+    jobLogger.warn('Post-dispatch side effects failed partially', {
+      jobId: createdJob.id,
+      bookingId: booking.id,
+      error: (sideEffectErr as Error).message,
+    });
+  }
+
+  jobLogger.info('Dispatched booking to job', {
+    bookingId: booking.id,
+    jobId: createdJob.id,
+    staffId: staff.id,
+    finalPrice: lockedFinalPrice,
+  });
+
+  const fullJob = await prisma.job.findUniqueOrThrow({
+    where: { id: createdJob.id },
+    include: JOB_FULL_INCLUDE,
+  });
+
+  return mapJobToModel(fullJob);
+}
+
+export async function assignJobStaff(
+  jobId: string,
+  dto: { staffId: string; expectedVersion?: number }
+): Promise<{ assignedStaffId: string; version: number }> {
+  const staff = await validateAssignableStaff(dto.staffId);
+
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: { booking: { select: { customerId: true } } },
+  });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
   }
 
   if (dto.expectedVersion !== undefined && Number(dto.expectedVersion) !== job.version) {
@@ -354,6 +541,12 @@ export async function assignJobStaff(
       oldStaffId: job.assignedStaffId,
     });
   }
+
+  jobLogger.info('Assigned staff', {
+    jobId: updated.id,
+    staffId: staff.id,
+    version: updated.version,
+  });
 
   return { assignedStaffId: updated.assignedStaffId, version: updated.version };
 }
@@ -758,6 +951,11 @@ export async function completeJobAtomic(
   });
 
   const mappedJob = mapJobToModel(updatedJob);
+  jobLogger.info('Completed job atomically', {
+    jobId,
+    actorId: actor.id,
+    version: mappedJob.version,
+  });
   return {
     job: mappedJob,
     completionReceipt: mappedJob.completionReceipt!,
@@ -796,6 +994,12 @@ export async function confirmJobByCustomer(
       status: JobStatus.CLIENT_CONFIRMED,
       version: { increment: 1 },
     },
+  });
+
+  jobLogger.info('Customer confirmed job', {
+    jobId: updated.id,
+    customerId: actor.id,
+    version: updated.version,
   });
 
   return { status: updated.status as JobStatus, version: updated.version };
@@ -837,6 +1041,12 @@ export async function closeJobByCoordinator(
     customerId: job.booking.customerId,
     assignedStaffId: updated.assignedStaffId,
     newStatus: JobStatus.CLOSED,
+  });
+
+  jobLogger.info('Coordinator closed job', {
+    jobId: updated.id,
+    coordinatorId: actor.id,
+    version: updated.version,
   });
 
   return { status: updated.status as JobStatus, version: updated.version };
@@ -884,6 +1094,13 @@ export async function reopenJobByCoordinator(
     assignedStaffId: updated.assignedStaffId,
     newStatus: targetStatus,
     reopened: true,
+  });
+
+  jobLogger.info('Coordinator reopened job', {
+    jobId: updated.id,
+    to: targetStatus,
+    coordinatorId: actor.id,
+    version: updated.version,
   });
 
   return { status: updated.status as JobStatus, version: updated.version };

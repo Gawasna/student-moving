@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useRef, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import {
   PageShell,
   PageHeader,
@@ -14,212 +14,266 @@ import {
   OfflineBanner,
   ErrorSummary,
   ErrorSummaryItem,
+  StatusBadge,
 } from '@/design-system';
 import {
   BookingModel,
-  SERVICE_PACKAGES,
-  ServicePackage,
+  calculateEconomyQuote,
   CreateBookingRequest,
+  EconomyBulkyItemInput,
+  EconomyVehicleTier,
   GeoPoint,
+  isLikelyOutsideDaNangAddress,
+  RoutePreviewResponse,
 } from '@student-moving/shared';
 import { authService } from '../../services/auth.service';
 import { bookingService } from '../../services/booking.service';
+import { BookingSuccessCard } from './components/BookingSuccessCard';
+import {
+  isLeadTimeValid,
+  mapServerBookingErrorField,
+} from './utils/bookingFormHelpers';
+import {
+  BULKY_ITEM_OPTIONS,
+  getBulkyItemQuantity,
+  normalizeAccessPayload,
+  toDatetimeLocalValue,
+  updateBulkyItemQuantity,
+  VEHICLE_TIER_OPTIONS,
+} from '../booking-document/bookingDocumentHelpers';
+import { EconomyQuoteSummaryCard } from '../booking-document/EconomyQuoteSummaryCard';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Lock,
+  MessageSquare,
+  Minus,
+  Plus,
+  ShieldAlert,
+  Truck,
+} from 'lucide-react';
+import styles from './CustomerBookingPage.module.css';
 
 const BookingRouteMap = lazy(() =>
   import('../../components/map/BookingRouteMap').then((m) => ({
     default: m.BookingRouteMap,
-  }))
+  })),
 );
-import { PackageSelector } from './components/PackageSelector';
-import { VolumeEstimator } from './components/VolumeEstimator';
-import { BookingSuccessCard } from './components/BookingSuccessCard';
-import {
-  formatAccessAddress,
-  validateBookingFormInput,
-} from './utils/bookingFormHelpers';
-import {
-  MapPin,
-  ChevronDown,
-  ChevronUp,
-  AlertCircle,
-  Lock,
-  Sparkles,
-} from 'lucide-react';
-import styles from './CustomerBookingPage.module.css';
 
 export interface CustomerBookingPageProps {
   isOffline: boolean;
   onNavigateBookings?: () => void;
   onNavigateLogin?: () => void;
   onUnauthorized?: () => void;
+  onOpenChatWithBooking?: (booking: BookingModel) => void;
 }
 
-const BOOKING_FIELD_IDS = {
-  volume: 'booking-volume',
-  pickupStreet: 'booking-pickup-street',
-  dropoffStreet: 'booking-dropoff-street',
-  phone: 'booking-phone',
-  preferredTime: 'booking-preferred-time',
-} as const;
+type WizardStep = 1 | 2 | 3 | 4;
 
-const FIELD_LABELS: Record<string, string> = {
-  volume: 'Thể tích xác nhận (m³)',
-  pickupStreet: 'Địa chỉ đón (Nơi ở cũ)',
-  dropoffStreet: 'Địa chỉ giao (Nơi ở mới)',
-  phone: 'Số điện thoại sinh viên',
-  preferredTime: 'Thời gian mong muốn đón đồ',
+const STEP_TITLES: Record<WizardStep, string> = {
+  1: 'Kiểm tra khu vực phục vụ',
+  2: 'Thông tin bắt buộc (Must-have)',
+  3: 'Thông tin bổ sung (Tùy chọn)',
+  4: 'Xem báo giá & Gửi đơn',
 };
 
-function buildSummaryItems(errorMap: Record<string, string>): ErrorSummaryItem[] {
-  return Object.entries(errorMap)
-    .filter(([key, msg]) => key !== 'form' && Boolean(msg))
-    .map(([key, message]) => ({
-      field: FIELD_LABELS[key] || key,
-      fieldId: BOOKING_FIELD_IDS[key as keyof typeof BOOKING_FIELD_IDS],
-      message,
-    }));
-}
+const FIELD_IDS = {
+  pickupStreet: 'booking-pickup-street',
+  dropoffStreet: 'booking-dropoff-street',
+  preferredTime: 'booking-preferred-time',
+  contactPhone: 'booking-phone',
+} as const;
 
 export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
   isOffline,
   onNavigateBookings,
   onNavigateLogin,
   onUnauthorized,
+  onOpenChatWithBooking,
 }) => {
-  // Read query params from URL if navigated from /services or /pricing
-  const getInitialParams = () => {
-    const params = new URLSearchParams(window.location.search);
-    const pkgParam = params.get('package');
-    const volParam = params.get('volume');
-    return {
-      packageId: pkgParam || null,
-      volume: volParam ? parseFloat(volParam) : null,
-    };
-  };
-
-  const initialParams = getInitialParams();
-
-  // Require authenticated customer session
   const customerSession = authService.getSession();
-  const [phone, setPhone] = useState(customerSession?.customer.phone || '');
 
-  // Package & Volume
-  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(initialParams.packageId);
-  const [volume, setVolume] = useState<string>(() => {
-    if (initialParams.volume && initialParams.volume > 0) return String(initialParams.volume);
-    if (initialParams.packageId) {
-      const found = SERVICE_PACKAGES.find((p) => p.id === initialParams.packageId);
-      if (found) return String(found.defaultBaseVolume);
-    }
-    return '3.5';
-  });
+  const [step, setStep] = useState<WizardStep>(1);
+  const [inDaNang, setInDaNang] = useState<boolean | null>(true);
 
-  const [showEstimator, setShowEstimator] = useState(false);
-
-  // Addresses and accessibility metadata
-  const [pickupStreet, setPickupStreet] = useState('KTX Khu A, DHQG TP.HCM, Linh Trung, Thu Duc');
-  const [pickupFloor, setPickupFloor] = useState('4');
-  const [pickupElevator, setPickupElevator] = useState<'yes' | 'no'>('no');
-  const [pickupAlley, setPickupAlley] = useState<'truck' | 'walk'>('truck');
-
-  const [dropoffStreet, setDropoffStreet] = useState('123 Vo Van Ngan, Linh Chieu, Thu Duc');
-  const [dropoffFloor, setDropoffFloor] = useState('1');
-  const [dropoffElevator, setDropoffElevator] = useState<'yes' | 'no'>('no');
+  // Step 2: Must-have
+  const [vehicleTier, setVehicleTier] = useState<EconomyVehicleTier>('VAN_500');
+  const [pickupStreet, setPickupStreet] = useState('');
+  const [dropoffStreet, setDropoffStreet] = useState('');
   const [pickupCoords, setPickupCoords] = useState<GeoPoint | null>(null);
   const [dropoffCoords, setDropoffCoords] = useState<GeoPoint | null>(null);
-  const [dropoffAlley, setDropoffAlley] = useState<'truck' | 'walk'>('truck');
+  const [routePreview, setRoutePreview] = useState<RoutePreviewResponse | null>(null);
+  const [preferredTime, setPreferredTime] = useState(() => toDatetimeLocalValue());
 
-  // Preferred time (default: 3 hours in future)
-  const getDefaultTime = () => {
-    const d = new Date(Date.now() + 3 * 60 * 60 * 1000);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  };
-
-  const [preferredTime, setPreferredTime] = useState(getDefaultTime);
+  // Step 3: Supplementary (Optional)
+  const [pickupFloors, setPickupFloors] = useState('');
+  const [pickupElevator, setPickupElevator] = useState<'yes' | 'no'>('no');
+  const [pickupAlleyMeters, setPickupAlleyMeters] = useState('');
+  const [dropoffFloors, setDropoffFloors] = useState('');
+  const [dropoffElevator, setDropoffElevator] = useState<'yes' | 'no'>('no');
+  const [dropoffAlleyMeters, setDropoffAlleyMeters] = useState('');
+  const [laborHelperCount, setLaborHelperCount] = useState(0);
+  const [bulkyItems, setBulkyItems] = useState<EconomyBulkyItemInput[]>([]);
+  const [contactPhone, setContactPhone] = useState(customerSession?.customer.phone || '');
   const [customerNote, setCustomerNote] = useState('');
 
-  // UI State
+  // Submission & Errors
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [summaryErrors, setSummaryErrors] = useState<ErrorSummaryItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdBooking, setCreatedBooking] = useState<BookingModel | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
 
-  const handleSelectPackage = (pkg: ServicePackage) => {
-    setSelectedPackageId(pkg.id);
-    setVolume(String(pkg.defaultBaseVolume));
-    setErrors((prev) => {
-      const copy = { ...prev };
-      delete copy.volume;
-      return copy;
-    });
-  };
+  const selectedVehicle =
+    VEHICLE_TIER_OPTIONS.find((v) => v.tier === vehicleTier) ?? VEHICLE_TIER_OPTIONS[1];
 
-  const handleApplyEstimatorVolume = (calculatedVol: number) => {
-    setVolume(String(calculatedVol));
-    setShowEstimator(false);
-    setErrors((prev) => {
-      const copy = { ...prev };
-      delete copy.volume;
-      return copy;
-    });
-  };
+  const pickupAccessPayload = useMemo(
+    () => normalizeAccessPayload(pickupFloors, pickupElevator === 'yes', pickupAlleyMeters),
+    [pickupFloors, pickupElevator, pickupAlleyMeters],
+  );
+  const dropoffAccessPayload = useMemo(
+    () => normalizeAccessPayload(dropoffFloors, dropoffElevator === 'yes', dropoffAlleyMeters),
+    [dropoffFloors, dropoffElevator, dropoffAlleyMeters],
+  );
 
-  const validateForm = (): boolean => {
-    const newErrors = validateBookingFormInput({
-      phone,
-      pickupStreet,
-      dropoffStreet,
-      volume,
-      preferredTime,
+  const isCompleteDetails = Boolean(
+    pickupCoords && dropoffCoords && pickupAccessPayload && dropoffAccessPayload,
+  );
+
+  const clientEconomyPreview = useMemo(() => {
+    if (!pickupCoords || !dropoffCoords || !routePreview) return null;
+    return calculateEconomyQuote({
+      vehicleTier,
+      pickup: pickupCoords,
+      dropoff: dropoffCoords,
+      approachRouteKm: routePreview.quote.approachRouteDistanceKm,
+      transitRouteKm: routePreview.quote.transitRouteDistanceKm,
+      laborHelperCount,
+      bulkyItems,
+      pickupAccess: pickupAccessPayload,
+      dropoffAccess: dropoffAccessPayload,
+      isPreliminary: !isCompleteDetails,
     });
-    setErrors(newErrors);
-    const items = buildSummaryItems(newErrors);
+  }, [
+    pickupCoords,
+    dropoffCoords,
+    routePreview,
+    vehicleTier,
+    laborHelperCount,
+    bulkyItems,
+    pickupAccessPayload,
+    dropoffAccessPayload,
+    isCompleteDetails,
+  ]);
+
+  const setFieldErrors = (next: Record<string, string>) => {
+    setErrors(next);
+    const items: ErrorSummaryItem[] = Object.entries(next)
+      .filter(([k, msg]) => k !== 'form' && Boolean(msg))
+      .map(([k, message]) => ({
+        field: k,
+        fieldId: FIELD_IDS[k as keyof typeof FIELD_IDS],
+        message,
+      }));
     setSummaryErrors(items);
     if (items.length > 0) {
       requestAnimationFrame(() => summaryRef.current?.focus());
     }
-    return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const validateMustHave = (): boolean => {
+    const next: Record<string, string> = {};
+    if (!pickupStreet.trim() && !pickupCoords) {
+      next.pickupStreet = 'Vui lòng nhập địa chỉ hoặc ghim điểm đón trên bản đồ';
+    } else if (pickupStreet.trim() && isLikelyOutsideDaNangAddress(pickupStreet)) {
+      next.pickupStreet = 'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.';
+    }
+
+    if (!dropoffStreet.trim() && !dropoffCoords) {
+      next.dropoffStreet = 'Vui lòng nhập địa chỉ hoặc ghim điểm giao trên bản đồ';
+    } else if (dropoffStreet.trim() && isLikelyOutsideDaNangAddress(dropoffStreet)) {
+      next.dropoffStreet = 'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.';
+    }
+
+    if (!preferredTime || !isLeadTimeValid(preferredTime)) {
+      next.preferredTime = 'Thời gian hẹn phải trước thời điểm hiện tại tối thiểu 2 giờ';
+    }
+
+    setFieldErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const validateSupplementary = (): boolean => {
+    const next: Record<string, string> = {};
+    if (contactPhone.trim() && !/^[0-9+]{9,15}$/.test(contactPhone.trim())) {
+      next.contactPhone = 'Số điện thoại liên hệ phải từ 9 đến 15 chữ số';
+    }
+    setFieldErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const submitBooking = async (mode: 'chat-draft' | 'full') => {
     const activeSession = authService.getSession();
     if (!activeSession) {
-      setErrors({ form: 'Vui lòng đăng nhập tài khoản khách hàng để gửi yêu cầu đặt dịch vụ.' });
+      setErrors({ form: 'Vui lòng đăng nhập tài khoản khách hàng để gửi yêu cầu.' });
       onUnauthorized?.();
       return;
     }
-    if (!validateForm()) return;
+
+    if (!validateMustHave()) {
+      setStep(2);
+      return;
+    }
+    if (mode === 'full' && !validateSupplementary()) {
+      setStep(3);
+      return;
+    }
 
     setIsSubmitting(true);
-    setErrors({});
-    setSummaryErrors([]);
+    setFieldErrors({});
 
-    // Standardize access parameters into address according to FR-01.3
-    const finalPickup = formatAccessAddress(pickupStreet, pickupFloor, pickupElevator, pickupAlley);
-    const finalDropoff = formatAccessAddress(dropoffStreet, dropoffFloor, dropoffElevator, dropoffAlley);
+    const resolvedPickupAddress =
+      pickupStreet.trim() ||
+      (pickupCoords
+        ? `Vị trí đã ghim trên bản đồ (${pickupCoords.latitude.toFixed(5)}, ${pickupCoords.longitude.toFixed(5)})`
+        : '');
+    const resolvedDropoffAddress =
+      dropoffStreet.trim() ||
+      (dropoffCoords
+        ? `Vị trí đã ghim trên bản đồ (${dropoffCoords.latitude.toFixed(5)}, ${dropoffCoords.longitude.toFixed(5)})`
+        : '');
 
     const payload: CreateBookingRequest = {
-      pickupAddress: finalPickup,
-      dropoffAddress: finalDropoff,
+      pickupAddress: resolvedPickupAddress,
+      dropoffAddress: resolvedDropoffAddress,
       pickupLat: pickupCoords?.latitude ?? null,
       pickupLng: pickupCoords?.longitude ?? null,
       dropoffLat: dropoffCoords?.latitude ?? null,
       dropoffLng: dropoffCoords?.longitude ?? null,
-      estimatedVolume: parseFloat(volume),
+      estimatedVolume: selectedVehicle.defaultVolume,
+      packageId: selectedVehicle.packageId,
+      vehicleTier,
       preferredTime: new Date(preferredTime).toISOString(),
-      phone: phone.trim(),
-      customerNote: customerNote.trim() || undefined,
+      phone: activeSession.customer.phone,
+      contactPhone: contactPhone.trim() || undefined,
+      customerNote: mode === 'full' ? customerNote.trim() || undefined : undefined,
+      laborHelperCount: mode === 'full' ? laborHelperCount : 0,
+      bulkyItems: mode === 'full' ? bulkyItems : [],
+      pickupAccess: mode === 'full' ? pickupAccessPayload : null,
+      dropoffAccess: mode === 'full' ? dropoffAccessPayload : null,
+      serviceAreaConfirmed: true,
       customerId: activeSession.customer.id,
-      packageId: selectedPackageId || undefined,
+      ...(mode === 'chat-draft' ? { roomId: 'auto' } : {}),
     };
 
     try {
       const result = await bookingService.createBooking(payload);
-
       if (result.success && result.data) {
+        if (mode === 'chat-draft' && onOpenChatWithBooking) {
+          onOpenChatWithBooking(result.data);
+        }
         setCreatedBooking(result.data);
       } else if (result.error) {
         if (result.error.unauthorized) {
@@ -230,24 +284,22 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
         if (result.error.details && Array.isArray(result.error.details)) {
           const detailMap: Record<string, string> = {};
           result.error.details.forEach((d) => {
-            if (d.field && d.message) detailMap[d.field] = d.message;
+            if (d.field && d.message) {
+              detailMap[mapServerBookingErrorField(d.field)] = d.message;
+            }
           });
-          setErrors(detailMap);
-          const items = buildSummaryItems(detailMap);
-          setSummaryErrors(items);
-          if (items.length > 0) {
-            requestAnimationFrame(() => summaryRef.current?.focus());
-          }
+          setFieldErrors(detailMap);
+          setStep(2);
         } else {
           setErrors({ form: result.error.message });
         }
       }
     } catch {
-      if (isOffline) {
-        setErrors({ form: 'Bạn đang ngoại tuyến. Vui lòng kết nối Internet để gửi yêu cầu đặt lịch.' });
-      } else {
-        setErrors({ form: 'Lỗi kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.' });
-      }
+      setErrors({
+        form: isOffline
+          ? 'Bạn đang ngoại tuyến. Vui lòng kết nối Internet để gửi yêu cầu đặt lịch.'
+          : 'Lỗi kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.',
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -255,24 +307,37 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
 
   const handleReset = () => {
     setCreatedBooking(null);
-    setSelectedPackageId(null);
-    setVolume('3.5');
+    setStep(1);
+    setInDaNang(true);
+    setVehicleTier('VAN_500');
+    setPickupStreet('');
+    setDropoffStreet('');
+    setPickupCoords(null);
+    setDropoffCoords(null);
+    setRoutePreview(null);
+    setPreferredTime(toDatetimeLocalValue());
+    setPickupFloors('');
+    setPickupElevator('no');
+    setPickupAlleyMeters('');
+    setDropoffFloors('');
+    setDropoffElevator('no');
+    setDropoffAlleyMeters('');
+    setLaborHelperCount(0);
+    setBulkyItems([]);
     setCustomerNote('');
-    setPreferredTime(getDefaultTime());
-    setErrors({});
-    setSummaryErrors([]);
+    setFieldErrors({});
   };
 
   return (
-    <PageShell maxWidth={840}>
+    <PageShell maxWidth={720}>
       <OfflineBanner
         isOffline={isOffline}
-        message="Bạn đang ngoại tuyến. Yêu cầu đặt dịch vụ trực tuyến cần kết nối máy chủ để lưu trữ và phân bổ xe."
+        message="Bạn đang ngoại tuyến. Yêu cầu đặt dịch vụ trực tuyến cần kết nối máy chủ."
       />
 
       <PageHeader
-        title="Đặt Dịch Vụ Chuyển Trọ Sinh Viên"
-        description="Ước tính khối lượng đồ đạc trực quan, điền thông tin địa chỉ tiếp cận và đặt lịch chuyển trọ nhanh chóng dưới 3 phút."
+        title="Đặt Dịch Vụ Chuyển Trọ"
+        description="Điền nhanh thông tin cơ bản theo từng bước. Có thể gửi nháp vào Chat để điều phối viên tư vấn thêm."
       />
 
       {!customerSession ? (
@@ -285,7 +350,7 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
               </Heading>
             </Inline>
             <Text variant="secondary">
-              Bạn cần đăng nhập tài khoản khách hàng để truy cập biểu mẫu và gửi yêu cầu đặt dịch vụ chuyển trọ.
+              Bạn cần đăng nhập tài khoản khách hàng để tạo hoặc trao đổi tờ đơn chuyển trọ.
             </Text>
             {onNavigateLogin && (
               <Button variant="accent" htmlType="button" onClick={onNavigateLogin}>
@@ -301,338 +366,527 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
           onNavigateBookings={onNavigateBookings}
         />
       ) : (
-        <form onSubmit={handleSubmit} noValidate>
-          <Stack gap="lg">
-            {/* Focusable Validation Error Summary */}
-            <ErrorSummary
-              title="Vui lòng kiểm tra lại thông tin đặt dịch vụ"
-              errors={summaryErrors}
-              summaryRef={summaryRef}
-            />
+        <Stack gap="md">
+          {/* Progress Bar */}
+          <Box surface="default" border radius="md" className={styles.wizardProgressCard}>
+            <div className={styles.wizardProgressHeader}>
+              <Text weight="semibold" variant="body-sm">
+                {STEP_TITLES[step]}
+              </Text>
+              <span className={styles.wizardStepCount}>Bước {step} / 4</span>
+            </div>
+            <div className={styles.wizardStepTrack} aria-hidden="true">
+              {([1, 2, 3, 4] as WizardStep[]).map((s) => (
+                <div
+                  key={s}
+                  className={`${styles.wizardStepBar} ${s <= step ? styles.wizardStepBarActive : ''}`}
+                />
+              ))}
+            </div>
+          </Box>
 
-            {/* Global Form Error Alert */}
-            {errors.form && (
-              <Box
-                surface="default"
-                border
-                radius="md"
-                className={styles.formErrorAlert}
-                role="alert"
-              >
-                <Inline gap="xs" align="center">
-                  <AlertCircle size={18} className={styles.formErrorIcon} aria-hidden="true" />
-                  <span className={styles.formErrorText}>
-                    {errors.form}
-                  </span>
-                </Inline>
-              </Box>
-            )}
+          <ErrorSummary
+            title="Vui lòng kiểm tra lại thông tin"
+            errors={summaryErrors}
+            summaryRef={summaryRef}
+          />
 
-            {/* Step 1: Package Selection */}
-            <Box surface="default" border radius="md" className={styles.sectionCard}>
-              <PackageSelector
-                selectedPackageId={selectedPackageId}
-                onSelectPackage={handleSelectPackage}
-              />
+          {errors.form && (
+            <Box surface="default" border radius="md" className={styles.formErrorAlert} role="alert">
+              <Inline gap="xs" align="center">
+                <AlertCircle size={18} className={styles.formErrorIcon} aria-hidden="true" />
+                <span className={styles.formErrorText}>{errors.form}</span>
+              </Inline>
             </Box>
+          )}
 
-            {/* Step 2: Volume & Interactive Estimator */}
-            <Box surface="default" border radius="md" className={styles.sectionCard}>
+          {/* STEP 1: Gate Da Nang */}
+          {step === 1 && (
+            <Box surface="default" border radius="md" className={`${styles.sectionCard} ${styles.wizardStepPanel}`}>
               <Stack gap="md">
-                <Inline justify="space-between" align="center" wrap className={styles.estimatorToggleRow}>
-                  <div className={styles.estimatorToggleCopy}>
-                    <Heading level={3} className={styles.sectionHeading}>
-                      Khối lượng đồ đạc ước tính (m³) *
-                    </Heading>
-                    <p className={styles.captionText}>
-                      Nhập trực tiếp hoặc sử dụng công cụ tính thể tích đồ trọ sinh viên
-                    </p>
-                  </div>
+                <Heading level={3} className={styles.sectionHeading}>
+                  Điểm đón và điểm đến có nằm trong TP. Đà Nẵng không?
+                </Heading>
+                <Text variant="secondary">
+                  Hệ thống hiện chỉ điều phối xe chuyển trọ sinh viên trong địa bàn TP. Đà Nẵng.
+                </Text>
+
+                <div className={styles.gateOptionGrid}>
+                  <Button
+                    variant="ghost"
+                    htmlType="button"
+                    onClick={() => setInDaNang(true)}
+                    className={`${styles.gateOptionCard} ${inDaNang === true ? styles.gateOptionCardSelected : ''}`}
+                  >
+                    <Text weight="semibold">Có, đều ở TP. Đà Nẵng</Text>
+                    <Text variant="caption" color="secondary">
+                      Hải Châu, Liên Chiểu, Thanh Khê, Sơn Trà, Ngũ Hành Sơn, Cẩm Lệ, Hòa Vang
+                    </Text>
+                  </Button>
 
                   <Button
-                    variant="secondary"
-                    size="small"
+                    variant="ghost"
                     htmlType="button"
-                    onClick={() => setShowEstimator((prev) => !prev)}
-                    className={styles.estimatorToggleBtn}
-                    icon={<Sparkles size={16} className={styles.estimatorSparkleIcon} aria-hidden="true" />}
+                    onClick={() => setInDaNang(false)}
+                    className={`${styles.gateOptionCard} ${inDaNang === false ? styles.gateOptionCardDanger : ''}`}
                   >
-                    <span>{showEstimator ? 'Thu gọn bộ tính' : 'Mở bộ tính đồ đạc'}</span>
-                    {showEstimator ? (
-                      <ChevronUp size={16} aria-hidden="true" />
-                    ) : (
-                      <ChevronDown size={16} aria-hidden="true" />
-                    )}
+                    <Text weight="semibold">Không, có điểm ngoài Đà Nẵng</Text>
+                    <Text variant="caption" color="secondary">
+                      Tỉnh/thành khác (Quảng Nam, Huế, TP.HCM, Hà Nội...)
+                    </Text>
                   </Button>
-                </Inline>
+                </div>
 
-                {showEstimator && (
-                  <VolumeEstimator onApplyVolume={handleApplyEstimatorVolume} />
+                {inDaNang === false && (
+                  <div className={styles.gateUnavailableBox} role="alert">
+                    <Inline gap="xs" align="center">
+                      <ShieldAlert size={18} aria-hidden="true" />
+                      <Text weight="semibold">Dịch vụ hiện không khả dụng</Text>
+                    </Inline>
+                    <Text variant="body-sm">
+                      Rất tiếc, chúng tôi chưa hỗ trợ tuyến ngoài TP. Đà Nẵng. Bạn không thể tiếp tục tạo đơn trên hệ thống.
+                    </Text>
+                  </div>
                 )}
-
-                <div className={styles.volumeInputWrapper}>
-                  <FormField
-                    id={BOOKING_FIELD_IDS.volume}
-                    label="Thể tích xác nhận (m³)"
-                    required
-                    error={errors.volume}
-                    helperText="Quy đổi tham khảo: 1 xe ba gác ~ 2 m³, xe van 500kg ~ 4 m³"
-                  >
-                    <Input
-                      type="number"
-                      step="0.1"
-                      min="0.1"
-                      max="50"
-                      value={volume}
-                      onChange={(e) => setVolume(e.target.value)}
-                      placeholder="Ví dụ: 3.5"
-                      required
-                      className={styles.volumeInput}
-                    />
-                  </FormField>
-                </div>
               </Stack>
             </Box>
+          )}
 
-            {/* Step 3: Location & Accessibility Parameters */}
-            <Box surface="default" border radius="md" className={styles.sectionCard}>
+          {/* STEP 2: Must-have */}
+          {step === 2 && (
+            <Box surface="default" border radius="md" className={`${styles.sectionCard} ${styles.wizardStepPanel}`}>
               <Stack gap="md">
                 <Heading level={3} className={styles.sectionHeading}>
-                  Thông tin địa điểm &amp; Tiếp cận hiện trường *
+                  Chọn loại xe &amp; lộ trình cơ bản
                 </Heading>
 
-                <Suspense fallback={<Text variant="caption" color="secondary">Đang tải bản đồ...</Text>}>
-                  <BookingRouteMap
-                    pickup={pickupCoords}
-                    dropoff={dropoffCoords}
-                    onChangePickup={(point, label) => {
-                      setPickupCoords(point);
-                      if (label) setPickupStreet(label);
-                    }}
-                    onChangeDropoff={(point, label) => {
-                      setDropoffCoords(point);
-                      if (label) setDropoffStreet(label);
-                    }}
-                  />
-                </Suspense>
-
-                {/* Pickup Address Group */}
-                <div className={styles.addressGroupCard}>
-                  <Stack gap="sm">
-                    <Inline gap="xs" align="center">
-                      <MapPin size={16} className={styles.pickupPinIcon} aria-hidden="true" />
-                      <Text weight="semibold" variant="body-sm" className={styles.smallText}>
-                        Địa chỉ đón (Nơi ở cũ)
-                      </Text>
-                    </Inline>
-
-                    <FormField
-                      id={BOOKING_FIELD_IDS.pickupStreet}
-                      label="Địa chỉ cụ thể"
-                      required
-                      error={errors.pickupStreet}
-                    >
-                      <Input
-                        value={pickupStreet}
-                        onChange={(e) => setPickupStreet(e.target.value)}
-                        placeholder="Số phòng/tầng, tên KTX, số nhà, đường, phường, quận..."
-                        required
-                        className={styles.touchControl}
-                      />
-                    </FormField>
-
-                    <div className={styles.addressMetaGrid}>
-                      <FormField label="Số tầng">
-                        <Input
-                          value={pickupFloor}
-                          onChange={(e) => setPickupFloor(e.target.value)}
-                          placeholder="Ví dụ: 3 (hoặc Trệt)"
-                          className={styles.touchControl}
-                        />
-                      </FormField>
-
-                      <FormField label="Thang máy">
-                        <Select
-                          value={pickupElevator}
-                          onChange={(val) => setPickupElevator(val as 'yes' | 'no')}
-                          options={[
-                            { value: 'no', label: 'Không có (Thang bộ)' },
-                            { value: 'yes', label: 'Có thang máy' },
-                          ]}
-                          className={styles.fullWidthControl}
-                        />
-                      </FormField>
-
-                      <FormField label="Tiếp cận xe tải">
-                        <Select
-                          value={pickupAlley}
-                          onChange={(val) => setPickupAlley(val as 'truck' | 'walk')}
-                          options={[
-                            { value: 'truck', label: 'Xe tải vào tận nơi' },
-                            { value: 'walk', label: 'Hẻm sâu đi bộ > 50m' },
-                          ]}
-                          className={styles.fullWidthControl}
-                        />
-                      </FormField>
-                    </div>
-                  </Stack>
-                </div>
-
-                {/* Dropoff Address Group */}
-                <div className={styles.addressGroupCard}>
-                  <Stack gap="sm">
-                    <Inline gap="xs" align="center">
-                      <MapPin size={16} className={styles.dropoffPinIcon} aria-hidden="true" />
-                      <Text weight="semibold" variant="body-sm" className={styles.smallText}>
-                        Địa chỉ giao (Nơi ở mới)
-                      </Text>
-                    </Inline>
-
-                    <FormField
-                      id={BOOKING_FIELD_IDS.dropoffStreet}
-                      label="Địa chỉ cụ thể"
-                      required
-                      error={errors.dropoffStreet}
-                    >
-                      <Input
-                        value={dropoffStreet}
-                        onChange={(e) => setDropoffStreet(e.target.value)}
-                        placeholder="Số phòng/tầng, số nhà, đường, phường, quận..."
-                        required
-                        className={styles.touchControl}
-                      />
-                    </FormField>
-
-                    <div className={styles.addressMetaGrid}>
-                      <FormField label="Số tầng">
-                        <Input
-                          value={dropoffFloor}
-                          onChange={(e) => setDropoffFloor(e.target.value)}
-                          placeholder="Ví dụ: 1 (hoặc Trệt)"
-                          className={styles.touchControl}
-                        />
-                      </FormField>
-
-                      <FormField label="Thang máy">
-                        <Select
-                          value={dropoffElevator}
-                          onChange={(val) => setDropoffElevator(val as 'yes' | 'no')}
-                          options={[
-                            { value: 'no', label: 'Không có (Thang bộ)' },
-                            { value: 'yes', label: 'Có thang máy' },
-                          ]}
-                          className={styles.fullWidthControl}
-                        />
-                      </FormField>
-
-                      <FormField label="Tiếp cận xe tải">
-                        <Select
-                          value={dropoffAlley}
-                          onChange={(val) => setDropoffAlley(val as 'truck' | 'walk')}
-                          options={[
-                            { value: 'truck', label: 'Xe tải vào tận nơi' },
-                            { value: 'walk', label: 'Hẻm sâu đi bộ > 50m' },
-                          ]}
-                          className={styles.fullWidthControl}
-                        />
-                      </FormField>
-                    </div>
-                  </Stack>
-                </div>
-              </Stack>
-            </Box>
-
-            {/* Step 4: Schedule & Contact Info */}
-            <Box surface="default" border radius="md" className={styles.sectionCard}>
-              <Stack gap="md">
-                <Heading level={3} className={styles.sectionHeading}>
-                  Lịch trình &amp; Liên hệ nhận việc *
-                </Heading>
-
-                <div className={styles.scheduleGrid}>
-                  <FormField
-                    id={BOOKING_FIELD_IDS.phone}
-                    label="Số điện thoại sinh viên"
-                    required
-                    error={errors.phone}
-                    helperText="Nhân viên điều phối sẽ gọi xác nhận trước khi xuất bến"
-                  >
-                    <Input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="Ví dụ: 0901234567"
-                      required
-                      className={styles.touchControl}
-                    />
-                  </FormField>
-
-                  <FormField
-                    id={BOOKING_FIELD_IDS.preferredTime}
-                    label="Thời gian mong muốn đón đồ"
-                    required
-                    error={errors.preferredTime}
-                    helperText="Đăng ký trước tối thiểu 2 giờ để điều phối viên kịp sắp xe"
-                  >
-                    <Input
-                      type="datetime-local"
-                      value={preferredTime}
-                      onChange={(e) => setPreferredTime(e.target.value)}
-                      required
-                      className={styles.touchControl}
-                    />
-                  </FormField>
+                <div className={styles.gateOptionGrid}>
+                  {VEHICLE_TIER_OPTIONS.map((opt) => {
+                    const selected = vehicleTier === opt.tier;
+                    return (
+                      <Button
+                        key={opt.tier}
+                        variant="ghost"
+                        htmlType="button"
+                        onClick={() => setVehicleTier(opt.tier)}
+                        className={`${styles.gateOptionCard} ${selected ? styles.gateOptionCardSelected : ''}`}
+                      >
+                        <Inline gap="xs" align="center">
+                          <Truck size={15} aria-hidden="true" />
+                          <Text weight="semibold" variant="body-sm">
+                            {opt.label}
+                          </Text>
+                        </Inline>
+                        <Text variant="caption" color="secondary">
+                          {opt.capacityHint}
+                        </Text>
+                      </Button>
+                    );
+                  })}
                 </div>
 
                 <FormField
-                  label="Ghi chú thêm cho đội ngũ vận chuyển (Tùy chọn)"
-                  helperText="Ví dụ: có đồ thủy tinh dễ vỡ, thùng sách nặng, cần hỗ trợ khuân vác..."
+                  id={FIELD_IDS.pickupStreet}
+                  label="Địa chỉ đón (Nơi ở cũ)"
+                  required={!pickupCoords}
+                  error={errors.pickupStreet}
+                  helperText={
+                    pickupCoords
+                      ? `Đã ghim tọa độ (${pickupCoords.latitude.toFixed(5)}, ${pickupCoords.longitude.toFixed(5)}). Có thể nhập thêm số phòng/kiệt.`
+                      : undefined
+                  }
                 >
+                  <Input
+                    value={pickupStreet}
+                    onChange={(e) => setPickupStreet(e.target.value)}
+                    placeholder="VD: KTX Khu Tây, Hòa Khánh Bắc, Liên Chiểu"
+                    className={styles.touchControl}
+                  />
+                </FormField>
+
+                <FormField
+                  id={FIELD_IDS.dropoffStreet}
+                  label="Địa chỉ giao (Nơi ở mới)"
+                  required={!dropoffCoords}
+                  error={errors.dropoffStreet}
+                  helperText={
+                    dropoffCoords
+                      ? `Đã ghim tọa độ (${dropoffCoords.latitude.toFixed(5)}, ${dropoffCoords.longitude.toFixed(5)}). Có thể nhập thêm số phòng/kiệt.`
+                      : undefined
+                  }
+                >
+                  <Input
+                    value={dropoffStreet}
+                    onChange={(e) => setDropoffStreet(e.target.value)}
+                    placeholder="VD: 120 Nguyễn Văn Linh, Hải Châu"
+                    className={styles.touchControl}
+                  />
+                </FormField>
+
+                <FormField
+                  id={FIELD_IDS.preferredTime}
+                  label="Thời gian hẹn đón"
+                  required
+                  error={errors.preferredTime}
+                  helperText="Đăng ký trước tối thiểu 2 giờ"
+                >
+                  <Input
+                    type="datetime-local"
+                    value={preferredTime}
+                    onChange={(e) => setPreferredTime(e.target.value)}
+                    className={styles.touchControl}
+                  />
+                </FormField>
+
+                <Suspense fallback={<Text variant="caption">Đang tải bản đồ...</Text>}>
+                  <BookingRouteMap
+                    pickup={pickupCoords}
+                    dropoff={dropoffCoords}
+                    onChangePickup={(pt, label) => {
+                      setPickupCoords(pt);
+                      if (label) setPickupStreet(label);
+                    }}
+                    onChangeDropoff={(pt, label) => {
+                      setDropoffCoords(pt);
+                      if (label) setDropoffStreet(label);
+                    }}
+                    onPreviewChange={setRoutePreview}
+                  />
+                </Suspense>
+              </Stack>
+            </Box>
+          )}
+
+          {/* STEP 3: Supplementary (Optional) */}
+          {step === 3 && (
+            <Box surface="default" border radius="md" className={`${styles.sectionCard} ${styles.wizardStepPanel}`}>
+              <Stack gap="md">
+                <Inline justify="space-between" align="center" wrap>
+                  <Heading level={3} className={styles.sectionHeading}>
+                    Thông tin bổ sung (Có thể điền sau qua Chat)
+                  </Heading>
+                  <StatusBadge status="PENDING_SYNC" label="Tùy chọn" />
+                </Inline>
+
+                <div className={styles.addressGroupCard}>
+                  <Stack gap="sm">
+                    <Text weight="semibold" variant="body-sm">
+                      Điểm đón: Tầng &amp; Hẻm
+                    </Text>
+                    <div className={styles.addressMetaGrid}>
+                      <FormField label="Số tầng (0 = trệt)">
+                        <Input
+                          inputMode="numeric"
+                          value={pickupFloors}
+                          onChange={(e) => setPickupFloors(e.target.value)}
+                          placeholder="VD: 0, 3"
+                          className={styles.touchControl}
+                        />
+                      </FormField>
+                      <FormField label="Thang máy">
+                        <Select
+                          value={pickupElevator}
+                          onChange={(v) => setPickupElevator(v as 'yes' | 'no')}
+                          options={[
+                            { value: 'no', label: 'Không (Thang bộ)' },
+                            { value: 'yes', label: 'Có thang máy' },
+                          ]}
+                        />
+                      </FormField>
+                      <FormField label="Hẻm đi bộ (mét)">
+                        <Input
+                          inputMode="numeric"
+                          value={pickupAlleyMeters}
+                          onChange={(e) => setPickupAlleyMeters(e.target.value)}
+                          placeholder="VD: 0, 30"
+                          className={styles.touchControl}
+                        />
+                      </FormField>
+                    </div>
+                  </Stack>
+                </div>
+
+                <div className={styles.addressGroupCard}>
+                  <Stack gap="sm">
+                    <Text weight="semibold" variant="body-sm">
+                      Điểm giao: Tầng &amp; Hẻm
+                    </Text>
+                    <div className={styles.addressMetaGrid}>
+                      <FormField label="Số tầng (0 = trệt)">
+                        <Input
+                          inputMode="numeric"
+                          value={dropoffFloors}
+                          onChange={(e) => setDropoffFloors(e.target.value)}
+                          placeholder="VD: 0, 2"
+                          className={styles.touchControl}
+                        />
+                      </FormField>
+                      <FormField label="Thang máy">
+                        <Select
+                          value={dropoffElevator}
+                          onChange={(v) => setDropoffElevator(v as 'yes' | 'no')}
+                          options={[
+                            { value: 'no', label: 'Không (Thang bộ)' },
+                            { value: 'yes', label: 'Có thang máy' },
+                          ]}
+                        />
+                      </FormField>
+                      <FormField label="Hẻm đi bộ (mét)">
+                        <Input
+                          inputMode="numeric"
+                          value={dropoffAlleyMeters}
+                          onChange={(e) => setDropoffAlleyMeters(e.target.value)}
+                          placeholder="VD: 0, 20"
+                          className={styles.touchControl}
+                        />
+                      </FormField>
+                    </div>
+                  </Stack>
+                </div>
+
+                <div className={styles.addressGroupCard}>
+                  <Inline justify="space-between" align="center">
+                    <Text weight="medium" variant="body-sm">
+                      Nhân công bốc xếp hỗ trợ
+                    </Text>
+                    <Inline gap="xs" align="center">
+                      <Button
+                        variant="secondary"
+                        htmlType="button"
+                        disabled={laborHelperCount <= 0}
+                        onClick={() => setLaborHelperCount((c) => Math.max(0, c - 1))}
+                        aria-label="Giảm nhân công"
+                      >
+                        <Minus size={16} aria-hidden="true" />
+                      </Button>
+                      <Text weight="semibold">{laborHelperCount}</Text>
+                      <Button
+                        variant="secondary"
+                        htmlType="button"
+                        disabled={laborHelperCount >= 5}
+                        onClick={() => setLaborHelperCount((c) => Math.min(5, c + 1))}
+                        aria-label="Tăng nhân công"
+                      >
+                        <Plus size={16} aria-hidden="true" />
+                      </Button>
+                    </Inline>
+                  </Inline>
+                </div>
+
+                <div className={styles.addressGroupCard}>
+                  <Stack gap="xs">
+                    <Text weight="semibold" variant="body-sm">
+                      Đồ cồng kềnh (nếu có)
+                    </Text>
+                    <div className={styles.gateOptionGrid}>
+                      {BULKY_ITEM_OPTIONS.map((opt) => {
+                        const qty = getBulkyItemQuantity(bulkyItems, opt.type);
+                        return (
+                          <Inline key={opt.type} justify="space-between" align="center">
+                            <Text variant="body-sm">{opt.label}</Text>
+                            <Inline gap="xs" align="center">
+                              <Button
+                                variant="secondary"
+                                size="small"
+                                htmlType="button"
+                                disabled={qty <= 0}
+                                onClick={() =>
+                                  setBulkyItems((prev) => updateBulkyItemQuantity(prev, opt.type, -1))
+                                }
+                                aria-label={`Giảm ${opt.label}`}
+                              >
+                                <Minus size={14} aria-hidden="true" />
+                              </Button>
+                              <Text weight="semibold">{qty}</Text>
+                              <Button
+                                variant="secondary"
+                                size="small"
+                                htmlType="button"
+                                onClick={() =>
+                                  setBulkyItems((prev) => updateBulkyItemQuantity(prev, opt.type, 1))
+                                }
+                                aria-label={`Tăng ${opt.label}`}
+                              >
+                                <Plus size={14} aria-hidden="true" />
+                              </Button>
+                            </Inline>
+                          </Inline>
+                        );
+                      })}
+                    </div>
+                  </Stack>
+                </div>
+
+                <FormField
+                  id={FIELD_IDS.contactPhone}
+                  label="SĐT liên hệ thực tế"
+                  error={errors.contactPhone}
+                >
+                  <Input
+                    type="tel"
+                    inputMode="tel"
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="VD: 0901234567"
+                    className={styles.touchControl}
+                  />
+                </FormField>
+
+                <FormField label="Ghi chú thêm (Tùy chọn)">
                   <Input
                     value={customerNote}
                     onChange={(e) => setCustomerNote(e.target.value)}
-                    placeholder="Nhập ghi chú hoặc yêu cầu đặc biệt..."
+                    placeholder="Đồ dễ vỡ, giờ xe vào được..."
                     className={styles.touchControl}
                   />
                 </FormField>
               </Stack>
             </Box>
+          )}
 
-            {/* Submission Actions */}
-            <Box
-              surface="default"
-              border
-              radius="md"
-              className={styles.submitBar}
-            >
-              <Inline justify="space-between" align="center" wrap className={styles.submitBarInner}>
-                <p className={`${styles.captionText} ${styles.submitDisclaimer}`}>
-                  Bằng việc gửi yêu cầu, bạn đồng ý với chính sách phục vụ chuyển trọ sinh viên minh bạch giá.
-                </p>
+          {/* STEP 4: Review & Submit */}
+          {step === 4 && (
+            <Box surface="default" border radius="md" className={`${styles.sectionCard} ${styles.wizardStepPanel}`}>
+              <Stack gap="md">
+                <Inline justify="space-between" align="center" wrap>
+                  <Heading level={3} className={styles.sectionHeading}>
+                    Kiểm tra tờ đơn trước khi gửi
+                  </Heading>
+                  <StatusBadge
+                    status={isCompleteDetails ? 'ACTIVE' : 'PENDING_SYNC'}
+                    label={isCompleteDetails ? 'Đầy đủ thông tin' : 'Cơ bản — có thể bổ sung sau'}
+                  />
+                </Inline>
 
-                <Inline gap="sm" wrap className={styles.submitActions}>
+                <div>
+                  <div className={styles.summaryListRow}>
+                    <Text color="secondary">Loại xe</Text>
+                    <Text weight="semibold">{selectedVehicle.label}</Text>
+                  </div>
+                  <div className={styles.summaryListRow}>
+                    <Text color="secondary">Điểm đón</Text>
+                    <Text weight="medium">{pickupStreet}</Text>
+                  </div>
+                  <div className={styles.summaryListRow}>
+                    <Text color="secondary">Điểm giao</Text>
+                    <Text weight="medium">{dropoffStreet}</Text>
+                  </div>
+                  <div className={styles.summaryListRow}>
+                    <Text color="secondary">Thời gian</Text>
+                    <Text weight="semibold">
+                      {new Date(preferredTime).toLocaleString('vi-VN')}
+                    </Text>
+                  </div>
+                  <div className={styles.summaryListRow}>
+                    <Text color="secondary">Nhân công bốc xếp</Text>
+                    <Text weight="medium">{laborHelperCount} người</Text>
+                  </div>
+                </div>
+
+                <EconomyQuoteSummaryCard
+                  breakdown={clientEconomyPreview}
+                  estimatedPrice={clientEconomyPreview?.baseTotalVnd ?? null}
+                  isPreliminary={!isCompleteDetails}
+                />
+              </Stack>
+            </Box>
+          )}
+
+          {/* Sticky Mobile Footer Navigation */}
+          <div className={styles.wizardStickyFooter}>
+            <div className={styles.wizardFooterActions}>
+              {step > 1 && (
+                <Button
+                  variant="secondary"
+                  htmlType="button"
+                  onClick={() => setStep((s) => (s - 1) as WizardStep)}
+                  icon={<ArrowLeft size={16} aria-hidden="true" />}
+                  className={styles.wizardSecondaryAction}
+                >
+                  Quay lại
+                </Button>
+              )}
+
+              {step === 1 && (
+                <Button
+                  variant="accent"
+                  htmlType="button"
+                  disabled={inDaNang !== true}
+                  onClick={() => setStep(2)}
+                  icon={<ArrowRight size={16} aria-hidden="true" />}
+                  className={styles.wizardPrimaryAction}
+                >
+                  Tiếp tục nhập thông tin
+                </Button>
+              )}
+
+              {step === 2 && (
+                <>
                   <Button
                     variant="secondary"
                     htmlType="button"
-                    onClick={handleReset}
-                    className={styles.touchControl}
+                    disabled={isOffline || isSubmitting}
+                    loading={isSubmitting}
+                    onClick={() => submitBooking('chat-draft')}
+                    icon={<MessageSquare size={16} aria-hidden="true" />}
+                    className={styles.wizardSecondaryAction}
                   >
-                    Làm mới
+                    Lưu &amp; Nhờ tư vấn qua Chat
                   </Button>
                   <Button
                     variant="accent"
-                    htmlType="submit"
-                    loading={isSubmitting}
-                    disabled={isOffline || isSubmitting}
-                    className={styles.submitButton}
+                    htmlType="button"
+                    onClick={() => {
+                      if (validateMustHave()) setStep(3);
+                    }}
+                    icon={<ArrowRight size={16} aria-hidden="true" />}
+                    className={styles.wizardPrimaryAction}
                   >
-                    {isSubmitting ? 'Đang gửi...' : 'Xác Nhận Đặt Chuyển Trọ'}
+                    Điền thông tin bổ sung
                   </Button>
-                </Inline>
-              </Inline>
-            </Box>
-          </Stack>
-        </form>
+                </>
+              )}
+
+              {step === 3 && (
+                <>
+                  <Button
+                    variant="secondary"
+                    htmlType="button"
+                    onClick={() => setStep(4)}
+                    className={styles.wizardSecondaryAction}
+                  >
+                    Bỏ qua &amp; Xem giá
+                  </Button>
+                  <Button
+                    variant="accent"
+                    htmlType="button"
+                    onClick={() => {
+                      if (validateSupplementary()) setStep(4);
+                    }}
+                    icon={<ArrowRight size={16} aria-hidden="true" />}
+                    className={styles.wizardPrimaryAction}
+                  >
+                    Xem báo giá
+                  </Button>
+                </>
+              )}
+
+              {step === 4 && (
+                <Button
+                  variant="accent"
+                  htmlType="button"
+                  disabled={isOffline || isSubmitting}
+                  loading={isSubmitting}
+                  onClick={() => submitBooking('full')}
+                  icon={<CheckCircle2 size={16} aria-hidden="true" />}
+                  className={styles.wizardPrimaryAction}
+                >
+                  {isSubmitting ? 'Đang gửi...' : 'Xác Nhận Gửi Đơn'}
+                </Button>
+              )}
+            </div>
+          </div>
+        </Stack>
       )}
     </PageShell>
   );

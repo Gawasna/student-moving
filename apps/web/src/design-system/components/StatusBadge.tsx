@@ -77,6 +77,8 @@ function resolveBadgeSpec(status: DomainStatus, customLabel?: string): BadgeSpec
     // Booking Statuses
     case BookingStatus.CREATED:
       return { tone: 'neutral', text: customLabel || 'Mới tạo', code: 'Created', Icon: Clock };
+    case BookingStatus.PENDING_CUSTOMER_CONFIRM:
+      return { tone: 'warning', text: customLabel || 'Chờ khách xác nhận', code: 'Pending Confirm', Icon: Clock };
     case BookingStatus.CONFIRMED:
       return { tone: 'info', text: customLabel || 'Đã xác nhận', code: 'Confirmed', Icon: CheckCircle2 };
     case BookingStatus.CANCELLED:

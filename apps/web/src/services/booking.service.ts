@@ -4,8 +4,10 @@ import {
   CancelBookingResponse,
   CreateBookingRequest,
   CustomerBookingDetailDto,
+  UpdateBookingDocumentRequest,
 } from '@student-moving/shared';
 import { authService } from './auth.service';
+import { authFetch } from './http';
 
 export interface BookingServiceError {
   code: string;
@@ -21,17 +23,6 @@ export interface BookingServiceResult<T> {
   error?: BookingServiceError;
 }
 
-function getAuthHeaders(): Record<string, string> {
-  const session = authService.getSession();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (session?.token) {
-    headers.Authorization = `Bearer ${session.token}`;
-  }
-  return headers;
-}
-
 function checkOffline(): BookingServiceError | null {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return {
@@ -42,13 +33,15 @@ function checkOffline(): BookingServiceError | null {
   return null;
 }
 
-function handleUnauthorized(status: number): boolean {
-  if (status === 401) {
-    authService.clearSession();
-    return true;
-  }
-  return false;
-}
+const UNAUTHORIZED_RESULT = {
+  success: false,
+  error: {
+    code: 'AUTH_REQUIRED',
+    message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+    unauthorized: true,
+    statusCode: 401,
+  },
+};
 
 class BookingService {
   async listMyBookings(statusFilter?: string): Promise<BookingServiceResult<CustomerBookingDetailDto[]>> {
@@ -59,23 +52,18 @@ class BookingService {
       const url = statusFilter
         ? `/api/bookings?status=${encodeURIComponent(statusFilter)}`
         : '/api/bookings';
-      const res = await fetch(url, {
-        method: 'GET',
-        headers: getAuthHeaders(),
+      const res = await authFetch(url, {
+        actor: 'customer',
+        init: {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' },
+        },
       });
 
       const json = (await res.json().catch(() => null)) as ApiResponse<CustomerBookingDetailDto[]> | null;
 
-      if (handleUnauthorized(res.status)) {
-        return {
-          success: false,
-          error: {
-            code: 'AUTH_REQUIRED',
-            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
-            unauthorized: true,
-            statusCode: 401,
-          },
-        };
+      if (res.status === 401) {
+        return UNAUTHORIZED_RESULT;
       }
 
       if (res.ok && json?.success && Array.isArray(json.data)) {
@@ -106,23 +94,18 @@ class BookingService {
     if (offlineErr) return { success: false, error: offlineErr };
 
     try {
-      const res = await fetch(`/api/bookings/${encodeURIComponent(id)}`, {
-        method: 'GET',
-        headers: getAuthHeaders(),
+      const res = await authFetch(`/api/bookings/${encodeURIComponent(id)}`, {
+        actor: 'customer',
+        init: {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' },
+        },
       });
 
       const json = (await res.json().catch(() => null)) as ApiResponse<CustomerBookingDetailDto> | null;
 
-      if (handleUnauthorized(res.status)) {
-        return {
-          success: false,
-          error: {
-            code: 'AUTH_REQUIRED',
-            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
-            unauthorized: true,
-            statusCode: 401,
-          },
-        };
+      if (res.status === 401) {
+        return UNAUTHORIZED_RESULT;
       }
 
       if (res.ok && json?.success && json.data) {
@@ -159,24 +142,19 @@ class BookingService {
     if (offlineErr) return { success: false, error: offlineErr };
 
     try {
-      const res = await fetch(`/api/bookings/${encodeURIComponent(id)}/cancel`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ reason: reason.trim() }),
+      const res = await authFetch(`/api/bookings/${encodeURIComponent(id)}/cancel`, {
+        actor: 'customer',
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: reason.trim() }),
+        },
       });
 
       const json = (await res.json().catch(() => null)) as ApiResponse<CancelBookingResponse> | null;
 
-      if (handleUnauthorized(res.status)) {
-        return {
-          success: false,
-          error: {
-            code: 'AUTH_REQUIRED',
-            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
-            unauthorized: true,
-            statusCode: 401,
-          },
-        };
+      if (res.status === 401) {
+        return UNAUTHORIZED_RESULT;
       }
 
       if (res.ok && json?.success && json.data) {
@@ -202,41 +180,108 @@ class BookingService {
     }
   }
 
-  async createBooking(payload: CreateBookingRequest): Promise<BookingServiceResult<BookingModel>> {
-    if (!authService.isAuthenticated()) {
+  async createBooking(
+    payload: CreateBookingRequest,
+    actor: 'customer' | 'staff' = 'customer',
+  ): Promise<BookingServiceResult<BookingModel>> {
+    const isAuthed =
+      actor === 'staff' ? authService.isStaffAuthenticated() : authService.isAuthenticated();
+    if (!isAuthed) {
       return {
         success: false,
         error: {
           code: 'AUTH_REQUIRED',
-          message: 'Vui lòng đăng nhập tài khoản khách hàng để đặt dịch vụ.',
+          message:
+            actor === 'staff'
+              ? 'Vui lòng đăng nhập tài khoản điều phối viên.'
+              : 'Vui lòng đăng nhập tài khoản khách hàng để đặt dịch vụ.',
           unauthorized: true,
           statusCode: 401,
         },
       };
     }
 
+    return this.requestBookingMutation<BookingModel>(
+      '/api/bookings',
+      actor,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'CREATE_BOOKING_FAILED',
+      'Không thể tạo đơn đặt lịch. Vui lòng thử lại.',
+    );
+  }
+
+  async getBookingForActor(
+    id: string,
+    actor: 'customer' | 'staff' = 'customer',
+  ): Promise<BookingServiceResult<CustomerBookingDetailDto>> {
+    return this.requestBookingMutation<CustomerBookingDetailDto>(
+      `/api/bookings/${encodeURIComponent(id)}`,
+      actor,
+      {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      },
+      'FETCH_BOOKING_FAILED',
+      'Không thể tải chi tiết tờ đơn.',
+    );
+  }
+
+  async updateBookingDocument(
+    id: string,
+    payload: UpdateBookingDocumentRequest,
+    actor: 'customer' | 'staff' = 'customer',
+  ): Promise<BookingServiceResult<BookingModel>> {
+    return this.requestBookingMutation<BookingModel>(
+      `/api/bookings/${encodeURIComponent(id)}/document`,
+      actor,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'UPDATE_BOOKING_DOCUMENT_FAILED',
+      'Không thể cập nhật tờ đơn. Vui lòng thử lại.',
+    );
+  }
+
+  async confirmBookingDocument(
+    id: string,
+    roomId?: string,
+    actor: 'customer' | 'staff' = 'customer',
+  ): Promise<BookingServiceResult<BookingModel>> {
+    return this.requestBookingMutation<BookingModel>(
+      `/api/bookings/${encodeURIComponent(id)}/confirm`,
+      actor,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(roomId ? { roomId } : {}),
+      },
+      'CONFIRM_BOOKING_FAILED',
+      'Không thể xác nhận chốt đơn lúc này.',
+    );
+  }
+
+  private async requestBookingMutation<T>(
+    url: string,
+    actor: 'customer' | 'staff',
+    init: RequestInit,
+    fallbackCode: string,
+    fallbackMessage: string,
+  ): Promise<BookingServiceResult<T>> {
     const offlineErr = checkOffline();
     if (offlineErr) return { success: false, error: offlineErr };
 
     try {
-      const res = await fetch('/api/bookings', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
-      });
+      const res = await authFetch(url, { actor, init });
+      const json = (await res.json().catch(() => null)) as ApiResponse<T> | null;
 
-      const json = (await res.json().catch(() => null)) as ApiResponse<BookingModel> | null;
-
-      if (handleUnauthorized(res.status)) {
-        return {
-          success: false,
-          error: {
-            code: 'AUTH_REQUIRED',
-            message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
-            unauthorized: true,
-            statusCode: 401,
-          },
-        };
+      if (res.status === 401) {
+        return UNAUTHORIZED_RESULT;
       }
 
       if (res.ok && json?.success && json.data) {
@@ -246,8 +291,8 @@ class BookingService {
       return {
         success: false,
         error: {
-          code: json?.error?.code || 'CREATE_BOOKING_FAILED',
-          message: json?.error?.message || 'Không thể tạo đơn đặt lịch. Vui lòng thử lại.',
+          code: json?.error?.code || fallbackCode,
+          message: json?.error?.message || fallbackMessage,
           details: Array.isArray(json?.error?.details)
             ? (json.error.details as Array<{ field: string; message: string }>)
             : undefined,

@@ -36,6 +36,9 @@ function getCustomerStatusBadge(booking: CustomerBookingDetailDto): { status: st
   if (booking.status === 'CONVERTED') {
     return { status: 'CONVERTED', label: 'Đang triển khai' };
   }
+  if (booking.status === 'PENDING_CUSTOMER_CONFIRM') {
+    return { status: 'PENDING_CUSTOMER_CONFIRM', label: 'Chờ bạn xác nhận' };
+  }
   if (booking.status === 'CONFIRMED') {
     return { status: 'CONFIRMED', label: 'Đã xác nhận' };
   }
@@ -75,6 +78,18 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
 
   useEffect(() => {
     loadBookings();
+  }, []);
+
+  useEffect(() => {
+    const handleRefresh = () => {
+      void loadBookings();
+    };
+    window.addEventListener('booking:updated', handleRefresh);
+    window.addEventListener('focus', handleRefresh);
+    return () => {
+      window.removeEventListener('booking:updated', handleRefresh);
+      window.removeEventListener('focus', handleRefresh);
+    };
   }, []);
 
   const filteredBookings = bookings.filter((b) => {

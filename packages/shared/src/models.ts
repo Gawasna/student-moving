@@ -1,4 +1,6 @@
 import {
+  BookingActorRole,
+  BookingCompleteness,
   BookingStatus,
   EvidenceType,
   InspectionCheckpoint,
@@ -9,6 +11,12 @@ import {
   StaffStatus,
   SyncStatus
 } from './enums.js';
+import type {
+  EconomyBulkyItemInput,
+  EconomyLocationAccess,
+  EconomyQuoteBreakdown,
+  EconomyVehicleTier,
+} from './economy/economy.types.js';
 
 export interface CustomerModel {
   id: string;
@@ -39,12 +47,32 @@ export interface BookingModel {
   dropoffLng?: number | null;
   approachDistanceKm?: number | null;
   transitDistanceKm?: number | null;
+  approachPolyline?: string | null;
+  transitPolyline?: string | null;
   estimatedPrice?: number | null;
   finalPrice?: number | null;
   pricingSource?: PricingSource;
   pricingNote?: string | null;
   estimatedVolume: number;
   preferredTime: string;
+  contactPhone?: string | null;
+  customerNote?: string | null;
+  packageId?: string | null;
+  vehicleTier?: EconomyVehicleTier | null;
+  completeness?: BookingCompleteness;
+  laborHelperCount?: number;
+  bulkyItems?: EconomyBulkyItemInput[] | null;
+  pickupAccess?: Partial<EconomyLocationAccess> | null;
+  dropoffAccess?: Partial<EconomyLocationAccess> | null;
+  pricingVersion?: string | null;
+  isPreliminaryQuote?: boolean;
+  quoteBreakdown?: EconomyQuoteBreakdown | null;
+  createdByRole?: BookingActorRole;
+  createdByCoordinatorId?: string | null;
+  lastEditedByRole?: BookingActorRole;
+  lastEditedAt?: string | null;
+  customerConfirmedAt?: string | null;
+  coordinatorConfirmedAt?: string | null;
   status: BookingStatus;
   cancellationReason?: string | null;
   cancelledAt?: string | null;

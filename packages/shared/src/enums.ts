@@ -12,11 +12,24 @@ export type StaffStatus = (typeof StaffStatus)[keyof typeof StaffStatus];
 
 export const BookingStatus = {
   CREATED: 'CREATED',
+  PENDING_CUSTOMER_CONFIRM: 'PENDING_CUSTOMER_CONFIRM',
   CONFIRMED: 'CONFIRMED',
   CANCELLED: 'CANCELLED',
   CONVERTED: 'CONVERTED',
 } as const;
 export type BookingStatus = (typeof BookingStatus)[keyof typeof BookingStatus];
+
+export const BookingCompleteness = {
+  INCOMPLETE: 'INCOMPLETE',
+  COMPLETE: 'COMPLETE',
+} as const;
+export type BookingCompleteness = (typeof BookingCompleteness)[keyof typeof BookingCompleteness];
+
+export const BookingActorRole = {
+  CUSTOMER: 'CUSTOMER',
+  COORDINATOR: 'COORDINATOR',
+} as const;
+export type BookingActorRole = (typeof BookingActorRole)[keyof typeof BookingActorRole];
 
 export const JobStatus = {
   ASSIGNED: 'ASSIGNED',
@@ -144,3 +157,9 @@ export const PushPlatform = {
   FCM_ANDROID: 'FCM_ANDROID',
 } as const;
 export type PushPlatform = (typeof PushPlatform)[keyof typeof PushPlatform];
+
+export const ChatRoomType = {
+  CUSTOMER_SUPPORT: 'CUSTOMER_SUPPORT',
+  INTERNAL_DIRECT: 'INTERNAL_DIRECT',
+} as const;
+export type ChatRoomType = (typeof ChatRoomType)[keyof typeof ChatRoomType];

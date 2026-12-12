@@ -19,9 +19,26 @@ enum StaffStatus {
 
 enum BookingStatus {
   CREATED
+  PENDING_CUSTOMER_CONFIRM
   CONFIRMED
   CANCELLED
   CONVERTED
+}
+
+enum BookingCompleteness {
+  INCOMPLETE
+  COMPLETE
+}
+
+enum BookingActorRole {
+  CUSTOMER
+  COORDINATOR
+}
+
+enum VehicleTier {
+  MINI_TRUCK_350
+  VAN_500
+  TRUCK_1000
 }
 
 enum JobStatus {
@@ -161,6 +178,7 @@ model Staff {
   updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz
   jobs                   Job[]
   coordinatorAssignments CoordinatorAssignment[]
+  createdBookings        Booking[]              @relation("CoordinatorCreatedBookings")
 
   @@map("staff")
 }
@@ -182,18 +200,38 @@ model Booking {
   finalPrice         Int?          @map("final_price")
   pricingSource      PricingSource @default(PENDING_MANUAL) @map("pricing_source")
   pricingNote        String?       @map("pricing_note") @db.Text
-  estimatedVolume    Decimal       @map("estimated_volume") @db.Decimal(10, 2)
-  preferredTime      DateTime      @map("preferred_time") @db.Timestamptz
-  status             BookingStatus @default(CREATED)
-  cancellationReason String?       @map("cancellation_reason") @db.Text
-  cancelledAt        DateTime?     @map("cancelled_at") @db.Timestamptz
-  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  estimatedVolume        Decimal             @map("estimated_volume") @db.Decimal(10, 2)
+  preferredTime          DateTime            @map("preferred_time") @db.Timestamptz
+  contactPhone           String?             @map("contact_phone") @db.VarChar(50)
+  customerNote           String?             @map("customer_note") @db.Text
+  packageId              String?             @map("package_id") @db.VarChar(64)
+  vehicleTier            VehicleTier?        @map("vehicle_tier")
+  completeness           BookingCompleteness @default(INCOMPLETE) @map("completeness")
+  laborHelperCount       Int                 @default(0) @map("labor_helper_count")
+  bulkyItems             Json?               @map("bulky_items") @db.JsonB
+  pickupAccess           Json?               @map("pickup_access") @db.JsonB
+  dropoffAccess          Json?               @map("dropoff_access") @db.JsonB
+  pricingVersion         String?             @map("pricing_version") @db.VarChar(32)
+  isPreliminaryQuote     Boolean             @default(true) @map("is_preliminary_quote")
+  quoteBreakdown         Json?               @map("quote_breakdown") @db.JsonB
+  createdByRole          BookingActorRole    @default(CUSTOMER) @map("created_by_role")
+  createdByCoordinatorId String?             @map("created_by_coordinator_id") @db.Uuid
+  lastEditedByRole       BookingActorRole    @default(CUSTOMER) @map("last_edited_by_role")
+  lastEditedAt           DateTime?           @map("last_edited_at") @db.Timestamptz
+  customerConfirmedAt    DateTime?           @map("customer_confirmed_at") @db.Timestamptz
+  coordinatorConfirmedAt DateTime?           @map("coordinator_confirmed_at") @db.Timestamptz
+  status                 BookingStatus       @default(CREATED)
+  cancellationReason     String?             @map("cancellation_reason") @db.Text
+  cancelledAt            DateTime?           @map("cancelled_at") @db.Timestamptz
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime            @updatedAt @map("updated_at") @db.Timestamptz
 
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  job      Job?
+  customer              Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdByCoordinator  Staff?   @relation("CoordinatorCreatedBookings", fields: [createdByCoordinatorId], references: [id], onDelete: SetNull)
+  job                   Job?
 
   @@index([customerId])
+  @@index([createdByCoordinatorId])
   @@map("bookings")
 }
 

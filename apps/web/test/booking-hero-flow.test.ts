@@ -7,6 +7,7 @@ import {
 import {
   isLeadTimeValid,
   formatAccessAddress,
+  mapServerBookingErrorField,
   validateBookingFormInput,
 } from '../src/features/customer/utils/bookingFormHelpers.js';
 
@@ -116,5 +117,25 @@ describe('Frontend Feature: Hero Booking Flow Contract (TASK-SDLC-20261124-custo
     });
 
     assert.deepStrictEqual(validErrors, {});
+  });
+
+  it('should reject addresses explicitly outside Da Nang and map server validation fields', () => {
+    const now = Date.now();
+    const outOfAreaErrors = validateBookingFormInput({
+      phone: '0901234567',
+      pickupStreet: '123 Cầu Giấy, Hà Nội',
+      dropoffStreet: '45 Lê Lợi, TP.HCM',
+      volume: '3.5',
+      preferredTime: new Date(now + 3 * 60 * 60 * 1000).toISOString(),
+      nowMs: now,
+    });
+
+    assert.ok(outOfAreaErrors.pickupStreet);
+    assert.ok(outOfAreaErrors.dropoffStreet);
+
+    assert.strictEqual(mapServerBookingErrorField('pickupAddress'), 'pickupStreet');
+    assert.strictEqual(mapServerBookingErrorField('dropoffAddress'), 'dropoffStreet');
+    assert.strictEqual(mapServerBookingErrorField('estimatedVolume'), 'volume');
+    assert.strictEqual(mapServerBookingErrorField('phone'), 'phone');
   });
 });
