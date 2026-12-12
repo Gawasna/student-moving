@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Skeleton } from 'antd';
+import { Alert, Input, InputNumber, Modal, Select, Skeleton, message } from 'antd';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -12,12 +12,14 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import {
+  DelayStatus,
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
   ItemModel,
   JobModel,
   JobStatus,
+  STAFF_DELAY_REASONS,
   SyncStatus,
 } from '@student-moving/shared';
 import {
@@ -32,6 +34,7 @@ import {
   StatusBadge,
 } from '@/design-system';
 import { useDexieLiveQuery } from '@/hooks/useDexieLiveQuery';
+import { bookingService } from '@/services/booking.service';
 import { fieldExecutionService } from '@/services/field-execution.service';
 import { CameraError, mediaStorageService } from '@/services/media-storage.service';
 import { patchStaffUiState, readStaffUiState } from '@/routes/staff/workspace/staffUiState';
@@ -98,6 +101,10 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   const [deletingItem, setDeletingItem] = useState<ItemModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isAbandonDialogOpen, setIsAbandonDialogOpen] = useState(false);
+  const [isDelayModalOpen, setIsDelayModalOpen] = useState(false);
+  const [delayReason, setDelayReason] = useState<string>(STAFF_DELAY_REASONS[0]);
+  const [delayMinutes, setDelayMinutes] = useState<number>(15);
+  const [isSubmittingDelay, setIsSubmittingDelay] = useState(false);
   const [localSave, setLocalSave] = useState<{ label: string; savedAt: string } | null>(null);
 
   const [capturePreview, setCapturePreview] = useState<{
@@ -130,6 +137,35 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
 
   const isTerminal =
     activeJob.status === JobStatus.COMPLETED || activeJob.status === JobStatus.ABANDONED;
+
+  useEffect(() => {
+    if (isOffline || isTerminal) return;
+    if (
+      activeJob.status !== JobStatus.IN_PROGRESS &&
+      activeJob.status !== JobStatus.IN_TRANSIT
+    ) {
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+
+    let cancelled = false;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (cancelled) return;
+        void bookingService.updateJobEta(activeJob.id, {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        });
+      },
+      () => {
+        // Best-effort GPS: ignore denied or unavailable location
+      },
+      { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [activeJob.id, activeJob.status, isOffline, isTerminal]);
   const localSyncStatus = bundle.job?.localSyncStatus ?? SyncStatus.LOCAL;
   const customerName = activeJob.booking?.customer?.displayName || 'Sinh viên';
   const customerPhone = activeJob.booking?.customer?.phone || '0901234567';
@@ -480,6 +516,43 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
             />
           )}
 
+          {!isTerminal && !activeJob.pickupCheckinAt && (
+            <Alert
+              type={
+                activeJob.delayStatus === DelayStatus.DELAYED
+                  ? 'error'
+                  : activeJob.delayStatus === DelayStatus.AT_RISK
+                    ? 'warning'
+                    : 'info'
+              }
+              showIcon
+              message={
+                activeJob.delayStatus === DelayStatus.DELAYED
+                  ? 'Đơn đã quá giờ hẹn lấy hàng'
+                  : activeJob.delayStatus === DelayStatus.AT_RISK
+                    ? 'Sắp tới giờ hẹn lấy hàng (cảnh báo sắp trễ)'
+                    : 'Theo dõi giờ hẹn lấy hàng'
+              }
+              description={
+                activeJob.staffDelayReason
+                  ? `Đã giải trình: ${activeJob.staffDelayReason} (+${activeJob.estimatedDelayMinutes ?? 0} phút)`
+                  : activeJob.etaAt
+                    ? `Dự kiến tới điểm lấy: ${new Date(activeJob.etaAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+                    : undefined
+              }
+              action={
+                <Button
+                  size="small"
+                  variant="secondary"
+                  disabled={isOffline}
+                  onClick={() => setIsDelayModalOpen(true)}
+                >
+                  Giải trình trễ
+                </Button>
+              }
+            />
+          )}
+
           {activeJob.status === JobStatus.COMPLETED ? (
             <div className={styles.completedBanner} role="status">
               <div className={styles.completedHeader}>
@@ -728,6 +801,59 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
         onConfirm={handleConfirmAbandon}
         onCancel={() => setIsAbandonDialogOpen(false)}
       />
+
+      <Modal
+        title="Giải trình trễ giờ hẹn lấy hàng"
+        open={isDelayModalOpen}
+        onCancel={() => setIsDelayModalOpen(false)}
+        okText="Gửi giải trình"
+        cancelText="Đóng"
+        confirmLoading={isSubmittingDelay}
+        onOk={async () => {
+          setIsSubmittingDelay(true);
+          const res = await bookingService.submitStaffDelayExplanation(activeJob.id, {
+            reason: delayReason,
+            estimatedDelayMinutes: delayMinutes,
+          });
+          setIsSubmittingDelay(false);
+          if (res.success) {
+            message.success('Đã gửi giải trình trễ lên điều phối viên.');
+            setIsDelayModalOpen(false);
+          } else {
+            message.error(res.error?.message || 'Không thể gửi giải trình trễ.');
+          }
+        }}
+      >
+        <Stack gap="sm">
+          <div>
+            <div style={{ marginBottom: 4, fontWeight: 500 }}>Lý do trễ</div>
+            <Select
+              style={{ width: '100%' }}
+              value={delayReason}
+              onChange={(val) => setDelayReason(val)}
+              options={STAFF_DELAY_REASONS.map((r) => ({ label: r, value: r }))}
+            />
+          </div>
+          <div>
+            <div style={{ marginBottom: 4, fontWeight: 500 }}>Hoặc nhập chi tiết</div>
+            <Input
+              value={delayReason}
+              onChange={(e) => setDelayReason(e.target.value)}
+              placeholder="Nhập lý do cụ thể..."
+            />
+          </div>
+          <div>
+            <div style={{ marginBottom: 4, fontWeight: 500 }}>Dự kiến trễ thêm (phút)</div>
+            <InputNumber
+              min={1}
+              max={480}
+              value={delayMinutes}
+              onChange={(val) => setDelayMinutes(typeof val === 'number' ? val : 15)}
+              style={{ width: '100%' }}
+            />
+          </div>
+        </Stack>
+      </Modal>
     </div>
   );
 };

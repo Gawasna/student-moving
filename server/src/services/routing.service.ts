@@ -48,6 +48,17 @@ export class DailyQuotaExceededError extends Error {
 
 const REQUEST_TIMEOUT_MS = 5000;
 const USER_AGENT = 'StudentMovingService/0.1 (edu-project)';
+
+export function computeRouteDurationMinutes(route: {
+  distanceKm: number;
+  durationSeconds?: number;
+}): number {
+  if (route.distanceKm === 0) return 0;
+  if (route.durationSeconds != null) {
+    return Math.max(1, Math.round(route.durationSeconds / 60));
+  }
+  return Math.max(1, Math.round((route.distanceKm / 25) * 60));
+}
 const DEFAULT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_MAX_GEOCODE_CACHE = 500;
 const DEFAULT_MAX_ROUTE_CACHE = 1000;
@@ -513,12 +524,7 @@ export class RoutingService {
 
     const rawRoutes = await this.getCachedDrivingRoutes(origin, destination);
     const routes: RouteAlternative[] = rawRoutes.map((route, index) => {
-      const durationMinutes =
-        route.distanceKm === 0
-          ? 0
-          : route.durationSeconds != null
-            ? Math.max(1, Math.round(route.durationSeconds / 60))
-            : Math.max(1, Math.round((route.distanceKm / 25) * 60));
+      const durationMinutes = computeRouteDurationMinutes(route);
 
       return {
         id: `route-${index + 1}`,
@@ -565,11 +571,22 @@ export class RoutingService {
 
     return {
       quote,
+      estimatedDurationMinutes: computeRouteDurationMinutes(transitRoute),
       approachGeometry: approachRoute?.geometry ?? null,
       transitGeometry: transitRoute.geometry,
       approachPolyline: approachRoute?.encodedPolyline ?? null,
       transitPolyline: transitRoute.encodedPolyline ?? null,
     };
+  }
+
+  async estimateDurationMinutes(origin: GeoPoint, destination: GeoPoint): Promise<number> {
+    if (!isWithinDaNangBounds(origin) || !isWithinDaNangBounds(destination)) {
+      throw new OutOfServiceAreaError(
+        'Dịch vụ hiện chỉ phục vụ trong khu vực TP. Đà Nẵng.'
+      );
+    }
+    const route = await this.getCachedDrivingRoute(origin, destination);
+    return computeRouteDurationMinutes(route);
   }
 
   async tryComputeQuoteForBooking(

@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Alert } from 'antd';
+import { Alert, message } from 'antd';
 import {
   ArrowLeft,
   Banknote,
   Calendar,
+  Clock,
   MapPin,
   Package,
   Phone,
   Truck,
   User,
 } from 'lucide-react';
-import { CustomerBookingDetailDto } from '@student-moving/shared';
+import { CustomerBookingDetailDto, DelayStatus } from '@student-moving/shared';
 import {
   Button,
   ErrorState,
@@ -53,6 +54,7 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isDocSheetOpen, setIsDocSheetOpen] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
+  const [isReportingDelay, setIsReportingDelay] = useState(false);
 
   const loadDetail = async () => {
     setIsLoading(true);
@@ -120,6 +122,20 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
     booking &&
     booking.status === 'CONVERTED' &&
     booking.tracking.phase !== 'COMPLETED';
+  const canReportDelay = Boolean(
+    booking &&
+      booking.status === 'CONVERTED' &&
+      (booking.tracking.jobStatus === 'ASSIGNED' || booking.tracking.jobStatus === 'IN_PROGRESS') &&
+      !booking.tracking.pickupCheckinAt &&
+      booking.tracking.scheduledAt &&
+      Date.now() >= new Date(booking.tracking.scheduledAt).getTime(),
+  );
+  const etaLabel = booking?.tracking.etaAt
+    ? new Date(booking.tracking.etaAt).toLocaleTimeString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : null;
 
   return (
     <PageShell maxWidth={960}>
@@ -181,6 +197,31 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
                   cancelledAt={booking.cancelledAt}
                   cancellationReason={booking.cancellationReason}
                 />
+
+                {etaLabel && isConvertedActive && (
+                  <Inline gap="xs" align="center">
+                    <Clock size={15} className={styles.metaIcon} aria-hidden="true" />
+                    <Text variant="secondary">
+                      {booking.tracking.phase === 'IN_TRANSIT'
+                        ? 'Dự kiến tới điểm giao:'
+                        : 'Dự kiến tới điểm lấy:'}
+                    </Text>
+                    <Text weight="semibold">{etaLabel}</Text>
+                  </Inline>
+                )}
+
+                {booking.tracking.delayStatus === DelayStatus.DELAYED && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    message="Chuyến xe đang bị trễ so với lịch hẹn"
+                    description={
+                      booking.tracking.coordinatorNotifiedCustomerAt && booking.tracking.staffDelayReason
+                        ? `Lý do: ${booking.tracking.staffDelayReason}${etaLabel ? ` — Dự kiến mới: ${etaLabel}` : ''}`
+                        : 'Điều phối viên đang kiểm tra và sẽ cập nhật lại thời gian cụ thể cho bạn.'
+                    }
+                  />
+                )}
               </Stack>
             </div>
 
@@ -357,6 +398,34 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
                     message="Không thể tự hủy trực tuyến"
                     description="Đơn chuyển trọ đã được điều phối nhân viên. Vui lòng liên hệ tổng đài để được hỗ trợ điều chỉnh"
                   />
+                )}
+
+                {canReportDelay && (
+                  <Button
+                    variant="secondary"
+                    loading={isReportingDelay}
+                    disabled={isOffline || isReportingDelay}
+                    onClick={async () => {
+                      setIsReportingDelay(true);
+                      const res = await bookingService.reportCustomerDelay(booking.id);
+                      setIsReportingDelay(false);
+                      if (res.error?.unauthorized) {
+                        onUnauthorized();
+                        return;
+                      }
+                      if (res.success) {
+                        message.success('Đã gửi thông báo chưa thấy xe tới điều phối viên.');
+                        void loadDetail();
+                      } else {
+                        message.error(res.error?.message || 'Không thể gửi báo trễ.');
+                      }
+                    }}
+                    className={styles.cancelButton}
+                  >
+                    {booking.tracking.customerDelayReportedAt
+                      ? 'Nhắc lại: Chưa thấy xe tới'
+                      : 'Báo xe chưa tới / Báo trễ'}
+                  </Button>
                 )}
 
                 {canCancel && (

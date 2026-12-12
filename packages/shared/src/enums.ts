@@ -53,6 +53,13 @@ export const JobStatus = {
 } as const;
 export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
 
+export const DelayStatus = {
+  ON_TIME: 'ON_TIME',
+  AT_RISK: 'AT_RISK',
+  DELAYED: 'DELAYED',
+} as const;
+export type DelayStatus = (typeof DelayStatus)[keyof typeof DelayStatus];
+
 export const InspectionCheckpoint = {
   PICKUP: 'PICKUP',
   DELIVERY: 'DELIVERY',
@@ -158,6 +165,9 @@ export const NotificationType = {
   NEW_MESSAGE: 'NEW_MESSAGE',
   ROOM_OFFER: 'ROOM_OFFER',
   ROOM_CLAIMED: 'ROOM_CLAIMED',
+  JOB_AT_RISK: 'JOB_AT_RISK',
+  JOB_DELAYED: 'JOB_DELAYED',
+  JOB_DELAY_REPORTED: 'JOB_DELAY_REPORTED',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 

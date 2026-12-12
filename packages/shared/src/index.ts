@@ -8,6 +8,7 @@ export * from './state-machine.js';
 export * from './sync-engine.js';
 export * from './bloom-filter.js';
 export * from './constants/moving-catalog.js';
+export * from './constants/sla.js';
 export * from './pricing.js';
 export * from './economy/index.js';
 export * from './chat.js';

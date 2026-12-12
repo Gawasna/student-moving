@@ -4,12 +4,17 @@ import {
   AssignJobStaffResponse,
   BookingModel,
   CancelBookingResponse,
+  CoordinatorNotifyDelayRequest,
   CreateBookingRequest,
   CustomerBookingDetailDto,
+  CustomerReportDelayRequest,
   DispatchBookingRequest,
   DispatchBookingResponse,
   StaffCandidateDto,
+  StaffDelayExplanationRequest,
   UpdateBookingDocumentRequest,
+  UpdateJobEtaRequest,
+  UpdateJobEtaResponse,
 } from '@student-moving/shared';
 import { authService } from './auth.service';
 import { authFetch } from './http';
@@ -332,6 +337,85 @@ class BookingService {
       },
       'ASSIGN_STAFF_FAILED',
       'Không thể cập nhật phân công nhân sự.',
+    );
+  }
+
+  async reportCustomerDelay(
+    bookingId: string,
+    payload: CustomerReportDelayRequest = {},
+  ): Promise<BookingServiceResult<{ reportedAt: string }>> {
+    return this.requestBookingMutation<{ reportedAt: string }>(
+      `/api/bookings/${encodeURIComponent(bookingId)}/report-delay`,
+      'customer',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'REPORT_DELAY_FAILED',
+      'Không thể gửi báo trễ lúc này.',
+    );
+  }
+
+  async updateJobEta(
+    jobId: string,
+    payload: UpdateJobEtaRequest = {},
+  ): Promise<BookingServiceResult<UpdateJobEtaResponse>> {
+    return this.requestBookingMutation<UpdateJobEtaResponse>(
+      `/api/jobs/${encodeURIComponent(jobId)}/eta`,
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'UPDATE_ETA_FAILED',
+      'Không thể cập nhật ETA lúc này.',
+    );
+  }
+
+  async submitStaffDelayExplanation(
+    jobId: string,
+    payload: StaffDelayExplanationRequest,
+  ): Promise<
+    BookingServiceResult<{
+      etaAt: string | null;
+      staffDelayReason: string | null;
+      estimatedDelayMinutes: number | null;
+    }>
+  > {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/delay-explanation`,
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'SUBMIT_DELAY_EXPLANATION_FAILED',
+      'Không thể gửi giải trình trễ lúc này.',
+    );
+  }
+
+  async notifyCustomerAboutDelay(
+    jobId: string,
+    payload: CoordinatorNotifyDelayRequest,
+  ): Promise<
+    BookingServiceResult<{
+      etaAt: string | null;
+      coordinatorNotifiedCustomerAt: string | null;
+    }>
+  > {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/delay-notify-customer`,
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'NOTIFY_CUSTOMER_DELAY_FAILED',
+      'Không thể gửi thông báo trễ cho khách hàng lúc này.',
     );
   }
 

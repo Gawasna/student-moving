@@ -14,6 +14,8 @@ import {
   CustomerBookingDetailDto,
   CustomerBookingTrackingDto,
   CustomerBookingTrackingPhase,
+  CustomerReportDelayRequest,
+  DelayStatus,
   DispatchBookingRequest,
   DispatchBookingResponse,
   EconomyBulkyItemInput,
@@ -39,6 +41,7 @@ import {
   dispatchBookingToJob,
   JobMutationError,
 } from '../services/job-mutation.service';
+import { reportCustomerDelay } from '../services/eta-sla.service';
 import { phoneBloomService } from '../services/phone-bloom.service';
 import {
   OutOfServiceAreaError,
@@ -98,6 +101,7 @@ async function computeBookingRouteAndEconomy(params: {
   let transitDistanceKm: number | null = null;
   let approachPolyline: string | null = null;
   let transitPolyline: string | null = null;
+  let estimatedDurationMinutes: number | null = null;
   let estimatedPrice: number | null = null;
   let pricingSource: PricingSource = PricingSource.PENDING_MANUAL;
   let quoteBreakdown: EconomyQuoteBreakdown | null = null;
@@ -113,6 +117,7 @@ async function computeBookingRouteAndEconomy(params: {
       transitDistanceKm = computed.quote.transitRouteDistanceKm;
       approachPolyline = computed.approachPolyline ?? null;
       transitPolyline = computed.transitPolyline ?? null;
+      estimatedDurationMinutes = computed.estimatedDurationMinutes ?? null;
 
       quoteBreakdown = calculateEconomyQuote({
         vehicleTier: params.vehicleTier,
@@ -138,6 +143,7 @@ async function computeBookingRouteAndEconomy(params: {
     transitDistanceKm,
     approachPolyline,
     transitPolyline,
+    estimatedDurationMinutes,
     estimatedPrice,
     pricingSource,
     quoteBreakdown,
@@ -152,6 +158,14 @@ function resolveTracking(booking: {
     scheduledAt: Date;
     pickupCheckinAt: Date | null;
     deliveryAt: Date | null;
+    estimatedDurationMinutes?: number | null;
+    etaAt?: Date | null;
+    actualArrivalAt?: Date | null;
+    delayStatus?: string | null;
+    staffDelayReason?: string | null;
+    estimatedDelayMinutes?: number | null;
+    coordinatorNotifiedCustomerAt?: Date | null;
+    customerDelayReportedAt?: Date | null;
     assignedStaff?: {
       displayName: string;
       phone: string;
@@ -200,6 +214,18 @@ function resolveTracking(booking: {
     scheduledAt: job?.scheduledAt ? job.scheduledAt.toISOString() : null,
     pickupCheckinAt: job?.pickupCheckinAt ? job.pickupCheckinAt.toISOString() : null,
     deliveryAt: job?.deliveryAt ? job.deliveryAt.toISOString() : null,
+    estimatedDurationMinutes: job?.estimatedDurationMinutes ?? null,
+    etaAt: job?.etaAt ? job.etaAt.toISOString() : null,
+    actualArrivalAt: job?.actualArrivalAt ? job.actualArrivalAt.toISOString() : null,
+    delayStatus: (job?.delayStatus as DelayStatus) ?? null,
+    staffDelayReason: job?.staffDelayReason ?? null,
+    estimatedDelayMinutes: job?.estimatedDelayMinutes ?? null,
+    coordinatorNotifiedCustomerAt: job?.coordinatorNotifiedCustomerAt
+      ? job.coordinatorNotifiedCustomerAt.toISOString()
+      : null,
+    customerDelayReportedAt: job?.customerDelayReportedAt
+      ? job.customerDelayReportedAt.toISOString()
+      : null,
     assignedStaff: job?.assignedStaff
       ? {
           displayName: job.assignedStaff.displayName,
@@ -233,6 +259,7 @@ function mapBookingBase(b: {
   transitDistanceKm: unknown;
   approachPolyline?: string | null;
   transitPolyline?: string | null;
+  estimatedDurationMinutes?: number | null;
   estimatedPrice: number | null;
   finalPrice: number | null;
   pricingSource: string;
@@ -285,6 +312,7 @@ function mapBookingBase(b: {
     transitDistanceKm: b.transitDistanceKm != null ? Number(b.transitDistanceKm) : null,
     approachPolyline: b.approachPolyline ?? null,
     transitPolyline: b.transitPolyline ?? null,
+    estimatedDurationMinutes: b.estimatedDurationMinutes ?? null,
     estimatedPrice: b.estimatedPrice ?? null,
     finalPrice: b.finalPrice ?? null,
     pricingSource: b.pricingSource as PricingSource,
@@ -851,6 +879,7 @@ bookingRouter.post(
           transitDistanceKm: pricing.transitDistanceKm,
           approachPolyline: pricing.approachPolyline,
           transitPolyline: pricing.transitPolyline,
+          estimatedDurationMinutes: pricing.estimatedDurationMinutes,
           estimatedPrice: pricing.estimatedPrice,
           pricingSource: pricing.pricingSource,
           estimatedVolume: volumeNum,
@@ -1042,6 +1071,7 @@ bookingRouter.patch(
             transitDistanceKm: preview.quote.transitRouteDistanceKm,
             approachPolyline: preview.approachPolyline ?? null,
             transitPolyline: preview.transitPolyline ?? null,
+            estimatedDurationMinutes: preview.estimatedDurationMinutes ?? null,
             estimatedPrice: preview.quote.estimatedTotalFee,
             finalPrice: preview.quote.estimatedTotalFee,
             pricingSource: PricingSource.COORDINATOR_RECALCULATED,
@@ -1506,6 +1536,7 @@ bookingRouter.patch(
           transitDistanceKm: pricing.transitDistanceKm,
           approachPolyline: pricing.approachPolyline,
           transitPolyline: pricing.transitPolyline,
+          estimatedDurationMinutes: pricing.estimatedDurationMinutes,
           estimatedPrice: pricing.estimatedPrice,
           pricingSource: pricing.pricingSource,
           estimatedVolume: nextVolume,
@@ -1683,6 +1714,43 @@ bookingRouter.post(
         return;
       }
       sendRouteError(req, res, error, 'DISPATCH_BOOKING_FAILED');
+    }
+  }
+);
+
+// POST /api/bookings/:id/report-delay — Customer reports vehicle has not arrived at pickup
+bookingRouter.post(
+  '/:id/report-delay',
+  authenticateToken,
+  requireRoles('customer'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<{ reportedAt: string }>>) => {
+    const id = req.params.id as string;
+    if (!UUID_REGEX.test(id)) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Mã đơn đặt lịch không đúng định dạng UUID.' },
+      });
+      return;
+    }
+
+    try {
+      const body = (req.body || {}) as CustomerReportDelayRequest;
+      const updated = await reportCustomerDelay(id, req.user!, body);
+      res.json({
+        success: true,
+        data: {
+          reportedAt: (updated.customerDelayReportedAt ?? new Date()).toISOString(),
+        },
+      });
+    } catch (error) {
+      if (error instanceof JobMutationError) {
+        res.status(error.statusCode).json({
+          success: false,
+          error: { code: error.code, message: error.message },
+        });
+        return;
+      }
+      sendRouteError(req, res, error, 'REPORT_DELAY_FAILED');
     }
   }
 );

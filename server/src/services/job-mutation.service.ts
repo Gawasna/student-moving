@@ -143,6 +143,20 @@ export function mapJobToModel(j: any): JobModel {
     version: j.version,
     pickupCheckinAt: j.pickupCheckinAt ? j.pickupCheckinAt.toISOString() : null,
     deliveryAt: j.deliveryAt ? j.deliveryAt.toISOString() : null,
+    estimatedDurationMinutes: j.estimatedDurationMinutes ?? null,
+    etaAt: j.etaAt ? j.etaAt.toISOString() : null,
+    actualArrivalAt: j.actualArrivalAt ? j.actualArrivalAt.toISOString() : null,
+    delayStatus: j.delayStatus ?? undefined,
+    delayDetectedAt: j.delayDetectedAt ? j.delayDetectedAt.toISOString() : null,
+    staffDelayReason: j.staffDelayReason ?? null,
+    estimatedDelayMinutes: j.estimatedDelayMinutes ?? null,
+    staffDelayReportedAt: j.staffDelayReportedAt ? j.staffDelayReportedAt.toISOString() : null,
+    coordinatorNotifiedCustomerAt: j.coordinatorNotifiedCustomerAt
+      ? j.coordinatorNotifiedCustomerAt.toISOString()
+      : null,
+    customerDelayReportedAt: j.customerDelayReportedAt
+      ? j.customerDelayReportedAt.toISOString()
+      : null,
     abandonedReason: j.abandonedReason,
     createdAt: j.createdAt.toISOString(),
     updatedAt: j.updatedAt.toISOString(),
@@ -152,6 +166,7 @@ export function mapJobToModel(j: any): JobModel {
           customerId: j.booking.customerId,
           pickupAddress: j.booking.pickupAddress,
           dropoffAddress: j.booking.dropoffAddress,
+          estimatedDurationMinutes: j.booking.estimatedDurationMinutes ?? null,
           estimatedVolume: Number(j.booking.estimatedVolume),
           preferredTime: j.booking.preferredTime.toISOString(),
           status: j.booking.status,
@@ -311,7 +326,7 @@ export async function updateJobStatus(
   const job = await prisma.job.findUnique({
     where: { id: jobId },
     include: {
-      booking: { select: { customerId: true } },
+      booking: { select: { customerId: true, estimatedDurationMinutes: true } },
       assignments: { select: { staffId: true } },
     },
   });
@@ -342,12 +357,19 @@ export async function updateJobStatus(
     );
   }
 
+  const now = new Date();
+  const transitDurationMin =
+    job.estimatedDurationMinutes ?? job.booking.estimatedDurationMinutes ?? 30;
   const updated = await prisma.job.update({
     where: { id: jobId },
     data: {
       status: dto.status,
       version: { increment: 1 },
-      ...(dto.status === JobStatus.COMPLETED ? { completedAt: new Date() } : {}),
+      ...(dto.status === JobStatus.IN_TRANSIT
+        ? { etaAt: new Date(now.getTime() + transitDurationMin * 60_000) }
+        : {}),
+      ...(dto.status === JobStatus.DELIVERY_INSPECTION ? { actualArrivalAt: now } : {}),
+      ...(dto.status === JobStatus.COMPLETED ? { completedAt: now } : {}),
       ...(dto.status === JobStatus.ABANDONED && dto.abandonedReason
         ? { abandonedReason: dto.abandonedReason.trim() }
         : {}),
@@ -615,6 +637,8 @@ export async function dispatchBookingToJob(
         bookingId: booking.id,
         assignedStaffId: validatedStaff[0].id,
         scheduledAt,
+        estimatedDurationMinutes: booking.estimatedDurationMinutes ?? null,
+        etaAt: scheduledAt,
         status: JobStatus.ASSIGNED,
         version: 1,
       },
@@ -1218,7 +1242,7 @@ export async function confirmJobByCustomer(
   const job = await prisma.job.findUnique({
     where: { id: jobId },
     include: {
-      booking: { select: { customerId: true } },
+      booking: { select: { customerId: true, estimatedDurationMinutes: true } },
       assignments: { select: { staffId: true } },
     },
   });
@@ -1264,7 +1288,7 @@ export async function closeJobByCoordinator(
   const job = await prisma.job.findUnique({
     where: { id: jobId },
     include: {
-      booking: { select: { customerId: true } },
+      booking: { select: { customerId: true, estimatedDurationMinutes: true } },
       assignments: { select: { staffId: true } },
     },
   });
@@ -1315,7 +1339,7 @@ export async function reopenJobByCoordinator(
   const job = await prisma.job.findUnique({
     where: { id: jobId },
     include: {
-      booking: { select: { customerId: true } },
+      booking: { select: { customerId: true, estimatedDurationMinutes: true } },
       assignments: { select: { staffId: true } },
     },
   });

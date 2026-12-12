@@ -1,5 +1,6 @@
 import {
   BookingStatus,
+  DelayStatus,
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
@@ -226,6 +227,7 @@ export interface RoutePreviewRequest {
 
 export interface RoutePreviewResponse {
   quote: RouteQuoteBreakdown;
+  estimatedDurationMinutes?: number;
   approachGeometry: [number, number][] | null; // [lat, lng] polyline
   transitGeometry: [number, number][]; // [lat, lng] polyline
   approachPolyline?: string | null;
@@ -353,6 +355,14 @@ export interface CustomerBookingTrackingDto {
   scheduledAt: string | null;
   pickupCheckinAt: string | null;
   deliveryAt: string | null;
+  estimatedDurationMinutes?: number | null;
+  etaAt?: string | null;
+  actualArrivalAt?: string | null;
+  delayStatus?: DelayStatus | null;
+  staffDelayReason?: string | null;
+  estimatedDelayMinutes?: number | null;
+  coordinatorNotifiedCustomerAt?: string | null;
+  customerDelayReportedAt?: string | null;
   assignedStaff: {
     displayName: string;
     phone: string;
@@ -414,4 +424,31 @@ export interface StaffDutyUpdatedEvent {
   lastCheckinAt: string | null;
   lastCheckoutAt: string | null;
   updatedAt: string;
+}
+
+export interface UpdateJobEtaRequest {
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface UpdateJobEtaResponse {
+  jobId: string;
+  etaAt: string | null;
+  estimatedDurationMinutes: number | null;
+  source: 'GPS' | 'INTERPOLATED';
+}
+
+export interface StaffDelayExplanationRequest {
+  reason: string;
+  estimatedDelayMinutes: number;
+}
+
+export interface CoordinatorNotifyDelayRequest {
+  message?: string;
+  estimatedDelayMinutes?: number;
+  etaAt?: string;
+}
+
+export interface CustomerReportDelayRequest {
+  note?: string;
 }

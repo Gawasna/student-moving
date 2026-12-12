@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Modal } from 'antd';
+import { Input, InputNumber, Modal, message } from 'antd';
 import {
   AlertTriangle,
   Camera,
@@ -11,12 +11,14 @@ import {
   User,
 } from 'lucide-react';
 import {
+  DelayStatus,
   JobModel,
   JobStatus,
   SyncStatus,
 } from '@student-moving/shared';
 import { Button, StatusBadge } from '@/design-system';
 import { authService } from '@/services/auth.service';
+import { bookingService } from '@/services/booking.service';
 import { mediaStorageService } from '@/services/media-storage.service';
 import { CoordinatorJobModel, CoordinatorJobStatus } from './types';
 import styles from './CoordinatorWorkspace.module.css';
@@ -35,6 +37,15 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   onResolveConflict,
 }) => {
   const [evidenceUrls, setEvidenceUrls] = useState<Record<string, string>>({});
+  const [notifyMessage, setNotifyMessage] = useState<string>('');
+  const [notifyDelayMinutes, setNotifyDelayMinutes] = useState<number>(15);
+  const [isNotifyingDelay, setIsNotifyingDelay] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!job) return;
+    setNotifyMessage(job.staffDelayReason || '');
+    setNotifyDelayMinutes(job.estimatedDelayMinutes || 15);
+  }, [job]);
 
   useEffect(() => {
     if (!open || !job) return;
@@ -260,6 +271,106 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
             <strong>Lý do hủy / bỏ dở đơn:</strong> {job.abandonedReason}
           </div>
         )}
+      </div>
+
+      {/* 4. ETA & Xử lý trễ */}
+      <div className={styles.modalSection}>
+        <div className={styles.modalSectionTitle}>ETA &amp; Giám sát trễ (SLA)</div>
+        <div className={styles.modalGrid}>
+          <div>
+            <div className={styles.modalFieldLabel}>ETA dự kiến</div>
+            <div className={styles.modalFieldValue}>
+              <Clock size={14} aria-hidden="true" />
+              <span>{formatSchedule(job.etaAt)}</span>
+            </div>
+          </div>
+
+          <div>
+            <div className={styles.modalFieldLabel}>Trạng thái SLA</div>
+            <div className={styles.modalFieldValue}>
+              <span>
+                {job.delayStatus === DelayStatus.DELAYED
+                  ? 'Trễ giờ hẹn (DELAYED)'
+                  : job.delayStatus === DelayStatus.AT_RISK
+                    ? 'Sắp trễ (AT_RISK)'
+                    : 'Đúng giờ (ON_TIME)'}
+              </span>
+            </div>
+          </div>
+
+          {job.actualArrivalAt && (
+            <div>
+              <div className={styles.modalFieldLabel}>Thực tế tới điểm giao</div>
+              <div className={styles.modalFieldValue}>
+                <span>{formatSchedule(job.actualArrivalAt)}</span>
+              </div>
+            </div>
+          )}
+
+          {job.customerDelayReportedAt && (
+            <div>
+              <div className={styles.modalFieldLabel}>Khách báo chưa thấy xe</div>
+              <div className={styles.modalFieldValue}>
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>Lúc {formatSchedule(job.customerDelayReportedAt)}</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {job.staffDelayReason && (
+          <div style={{ marginTop: 8 }}>
+            <strong>Giải trình của nhân viên:</strong> {job.staffDelayReason}
+            {job.estimatedDelayMinutes ? ` (+${job.estimatedDelayMinutes} phút)` : ''}
+          </div>
+        )}
+
+        {job.coordinatorNotifiedCustomerAt && (
+          <div className={styles.modalMutedText} style={{ marginTop: 6 }}>
+            Đã phản hồi khách hàng lúc {formatSchedule(job.coordinatorNotifiedCustomerAt)}
+          </div>
+        )}
+
+        {!job.pickupCheckinAt &&
+          (job.status === JobStatus.ASSIGNED || job.status === JobStatus.IN_PROGRESS) && (
+            <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
+              <Input
+                value={notifyMessage}
+                onChange={(e) => setNotifyMessage(e.target.value)}
+                placeholder="Lời nhắn thông báo lại cho khách hàng (VD: Kẹt xe tuyến Nguyễn Văn Linh)..."
+              />
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <InputNumber
+                  min={1}
+                  max={480}
+                  value={notifyDelayMinutes}
+                  onChange={(val) => setNotifyDelayMinutes(typeof val === 'number' ? val : 15)}
+                  addonAfter="phút"
+                />
+                <Button
+                  variant="primary"
+                  size="small"
+                  loading={isNotifyingDelay}
+                  onClick={async () => {
+                    setIsNotifyingDelay(true);
+                    const res = await bookingService.notifyCustomerAboutDelay(job.id, {
+                      message: notifyMessage.trim() || undefined,
+                      estimatedDelayMinutes: notifyDelayMinutes,
+                    });
+                    setIsNotifyingDelay(false);
+                    if (res.success) {
+                      message.success('Đã gửi thông báo cập nhật trễ cho khách hàng.');
+                      onClose();
+                    } else {
+                      message.error(res.error?.message || 'Không thể gửi thông báo cho khách hàng.');
+                    }
+                  }}
+                >
+                  Xác nhận &amp; Báo lại khách hàng
+                </Button>
+              </div>
+            </div>
+          )}
       </div>
 
       {/* 4. Sự cố vận hành (nếu có) */}

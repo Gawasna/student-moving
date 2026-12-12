@@ -61,6 +61,12 @@ enum JobStatus {
   ABANDONED
 }
 
+enum DelayStatus {
+  ON_TIME
+  AT_RISK
+  DELAYED
+}
+
 enum ChatRoomStatus {
   OPEN
   ARCHIVED
@@ -119,6 +125,9 @@ enum NotificationType {
   NEW_MESSAGE
   ROOM_OFFER
   ROOM_CLAIMED
+  JOB_AT_RISK
+  JOB_DELAYED
+  JOB_DELAY_REPORTED
 }
 
 enum PushPlatform {
@@ -232,6 +241,7 @@ model Booking {
   transitDistanceKm  Decimal?      @map("transit_distance_km") @db.Decimal(10, 2)
   approachPolyline   String?       @map("approach_polyline") @db.Text
   transitPolyline    String?       @map("transit_polyline") @db.Text
+  estimatedDurationMinutes Int?    @map("estimated_duration_minutes")
   estimatedPrice     Int?          @map("estimated_price")
   finalPrice         Int?          @map("final_price")
   pricingSource      PricingSource @default(PENDING_MANUAL) @map("pricing_source")
@@ -283,10 +293,20 @@ model Job {
   scheduledAt      DateTime  @map("scheduled_at") @db.Timestamptz
   status           JobStatus @default(ASSIGNED)
   version          Int       @default(1) @map("version")
-  pickupCheckinAt  DateTime? @map("pickup_checkin_at") @db.Timestamptz
-  deliveryAt       DateTime? @map("delivery_at") @db.Timestamptz
-  completedAt      DateTime? @map("completed_at") @db.Timestamptz
-  abandonedReason  String?   @map("abandoned_reason") @db.Text
+  pickupCheckinAt               DateTime?   @map("pickup_checkin_at") @db.Timestamptz
+  deliveryAt                    DateTime?   @map("delivery_at") @db.Timestamptz
+  completedAt                   DateTime?   @map("completed_at") @db.Timestamptz
+  estimatedDurationMinutes      Int?        @map("estimated_duration_minutes")
+  etaAt                         DateTime?   @map("eta_at") @db.Timestamptz
+  actualArrivalAt               DateTime?   @map("actual_arrival_at") @db.Timestamptz
+  delayStatus                   DelayStatus @default(ON_TIME) @map("delay_status")
+  delayDetectedAt               DateTime?   @map("delay_detected_at") @db.Timestamptz
+  staffDelayReason              String?     @map("staff_delay_reason") @db.Text
+  estimatedDelayMinutes         Int?        @map("estimated_delay_minutes")
+  staffDelayReportedAt          DateTime?   @map("staff_delay_reported_at") @db.Timestamptz
+  coordinatorNotifiedCustomerAt DateTime?   @map("coordinator_notified_customer_at") @db.Timestamptz
+  customerDelayReportedAt       DateTime?   @map("customer_delay_reported_at") @db.Timestamptz
+  abandonedReason               String?     @map("abandoned_reason") @db.Text
   reopenedReason   String?   @map("reopened_reason") @db.Text
   reopenedAt       DateTime? @map("reopened_at") @db.Timestamptz
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz

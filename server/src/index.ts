@@ -8,6 +8,7 @@ import {
   processExpiredPendingAssignments,
 } from './services/coordinator-queue.service';
 import { autoConfirmExpiredCompletedJobs } from './services/job-mutation.service';
+import { sweepPickupDelaySla } from './services/eta-sla.service';
 import { phoneBloomService } from './services/phone-bloom.service';
 import { startOrphanCleanupScheduler, stopOrphanCleanupScheduler } from './services/upload-policy.service';
 import { classifyError } from './utils/error-classifier';
@@ -74,6 +75,20 @@ const pendingQueueSweepTimer = setInterval(() => {
 }, PENDING_QUEUE_SWEEP_INTERVAL_MS);
 pendingQueueSweepTimer.unref();
 
+const SLA_SWEEP_INTERVAL_MS = 60_000;
+const slaSweepTimer = setInterval(() => {
+  sweepPickupDelaySla().catch((err) => {
+    const classified = classifyError(err);
+    if (classified.kind === 'db_unreachable') return;
+    serverLogger.error(
+      'Pickup delay SLA sweep failed',
+      { code: classified.code, detail: classified.message },
+      classified.shortStack
+    );
+  });
+}, SLA_SWEEP_INTERVAL_MS);
+slaSweepTimer.unref();
+
 httpServer.listen(ENV.PORT, () => {
   serverLogger.info('Running', {
     url: `http://localhost:${ENV.PORT}`,
@@ -92,6 +107,7 @@ async function shutdown(signal: string): Promise<void> {
   serverLogger.info('Received shutdown signal, closing gracefully', { signal });
   clearInterval(autoConfirmTimer);
   clearInterval(pendingQueueSweepTimer);
+  clearInterval(slaSweepTimer);
   clearPendingQueueTimers();
   stopOrphanCleanupScheduler();
 

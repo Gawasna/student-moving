@@ -2,6 +2,7 @@ import {
   BookingActorRole,
   BookingCompleteness,
   BookingStatus,
+  DelayStatus,
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
@@ -50,6 +51,7 @@ export interface BookingModel {
   transitDistanceKm?: number | null;
   approachPolyline?: string | null;
   transitPolyline?: string | null;
+  estimatedDurationMinutes?: number | null;
   estimatedPrice?: number | null;
   finalPrice?: number | null;
   pricingSource?: PricingSource;
@@ -153,6 +155,16 @@ export interface JobModel {
   version: number;
   pickupCheckinAt: string | null;
   deliveryAt: string | null;
+  estimatedDurationMinutes?: number | null;
+  etaAt?: string | null;
+  actualArrivalAt?: string | null;
+  delayStatus?: DelayStatus;
+  delayDetectedAt?: string | null;
+  staffDelayReason?: string | null;
+  estimatedDelayMinutes?: number | null;
+  staffDelayReportedAt?: string | null;
+  coordinatorNotifiedCustomerAt?: string | null;
+  customerDelayReportedAt?: string | null;
   abandonedReason: string | null;
   createdAt: string;
   updatedAt: string;

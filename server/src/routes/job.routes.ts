@@ -2,14 +2,23 @@ import { Router, Response } from 'express';
 import {
   ApiResponse,
   CompleteJobResponse,
+  CoordinatorNotifyDelayRequest,
   EvidenceModel,
   ItemInspectionModel,
   ItemModel,
   JobModel,
   JobStatus,
   StaffCandidateDto,
+  StaffDelayExplanationRequest,
+  UpdateJobEtaRequest,
+  UpdateJobEtaResponse,
 } from '@student-moving/shared';
 import { prisma } from '../db/prisma';
+import {
+  notifyCustomerAboutDelay,
+  submitStaffDelayExplanation,
+  updateJobEtaFromGps,
+} from '../services/eta-sla.service';
 import { authenticateToken, AuthenticatedRequest, requireRoles } from '../middlewares/auth.middleware';
 import { logClassifiedError, sendRouteError } from '../middlewares/errorHandler';
 import {
@@ -258,6 +267,66 @@ jobRouter.post(
       res.status(200).json({ success: true, data });
     } catch (error) {
       handleJobError(res, error, 'REOPEN_JOB_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/eta — Best-effort GPS ETA update or interpolated fallback
+jobRouter.post(
+  '/:id/eta',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<UpdateJobEtaResponse>>) => {
+    try {
+      const body = (req.body || {}) as UpdateJobEtaRequest;
+      const data = await updateJobEtaFromGps(req.params.id, req.user!, body);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'UPDATE_ETA_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/delay-explanation — Staff explains delay and updates estimated delay
+jobRouter.post(
+  '/:id/delay-explanation',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<{ etaAt: string | null; staffDelayReason: string | null; estimatedDelayMinutes: number | null }>>) => {
+    try {
+      const body = (req.body || {}) as StaffDelayExplanationRequest;
+      const updated = await submitStaffDelayExplanation(req.params.id, req.user!, body);
+      res.status(200).json({
+        success: true,
+        data: {
+          etaAt: updated.etaAt ? updated.etaAt.toISOString() : null,
+          staffDelayReason: updated.staffDelayReason,
+          estimatedDelayMinutes: updated.estimatedDelayMinutes,
+        },
+      });
+    } catch (error) {
+      handleJobError(res, error, 'SUBMIT_DELAY_EXPLANATION_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/delay-notify-customer — Coordinator notifies customer about delay
+jobRouter.post(
+  '/:id/delay-notify-customer',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<{ etaAt: string | null; coordinatorNotifiedCustomerAt: string | null }>>) => {
+    try {
+      const body = (req.body || {}) as CoordinatorNotifyDelayRequest;
+      const updated = await notifyCustomerAboutDelay(req.params.id, req.user!, body);
+      res.status(200).json({
+        success: true,
+        data: {
+          etaAt: updated.etaAt ? updated.etaAt.toISOString() : null,
+          coordinatorNotifiedCustomerAt: updated.coordinatorNotifiedCustomerAt
+            ? updated.coordinatorNotifiedCustomerAt.toISOString()
+            : null,
+        },
+      });
+    } catch (error) {
+      handleJobError(res, error, 'NOTIFY_CUSTOMER_DELAY_FAILED');
     }
   }
 );
