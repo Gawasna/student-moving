@@ -2,13 +2,14 @@ import {
   ApiResponse,
   BookingModel,
   DEFAULT_PRICING_CONFIG,
+  DirectionsResponse,
   GeocodeCandidate,
   GeoPoint,
   MapConfigResponse,
   RoutePreviewResponse,
   UpdateBookingPricingRequest,
 } from '@student-moving/shared';
-import { authService } from './auth.service';
+import { authFetch } from './http';
 
 export const mapService = {
   async getConfig(): Promise<MapConfigResponse> {
@@ -35,6 +36,30 @@ export const mapService = {
     return json.data;
   },
 
+  async getPlaceDetail(placeId: string): Promise<GeocodeCandidate> {
+    const res = await fetch(`/api/map/place-detail?placeId=${encodeURIComponent(placeId)}`);
+    const json = (await res.json()) as ApiResponse<GeocodeCandidate>;
+    if (!res.ok || !json.success || !json.data) {
+      throw new Error(json.error?.message || 'Không thể lấy tọa độ địa điểm đã chọn.');
+    }
+    return json.data;
+  },
+
+  async reverseGeocode(point: GeoPoint): Promise<string | null> {
+    try {
+      const res = await fetch(
+        `/api/map/reverse?lat=${encodeURIComponent(point.latitude)}&lng=${encodeURIComponent(point.longitude)}`
+      );
+      const json = (await res.json()) as ApiResponse<{ displayName: string | null }>;
+      if (res.ok && json.success && json.data?.displayName) {
+        return json.data.displayName;
+      }
+    } catch {
+      // Best-effort reverse geocode; caller falls back to coordinate label if null
+    }
+    return null;
+  },
+
   async previewQuote(
     pickup: GeoPoint,
     dropoff: GeoPoint
@@ -54,18 +79,37 @@ export const mapService = {
     return json.data;
   },
 
+  async getDirections(
+    origin: GeoPoint,
+    destination: GeoPoint
+  ): Promise<DirectionsResponse> {
+    const res = await fetch('/api/map/directions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ origin, destination }),
+    });
+    const json = (await res.json()) as ApiResponse<DirectionsResponse>;
+    if (!res.ok || !json.success || !json.data) {
+      throw new Error(
+        json.error?.message || 'Không thể tìm tuyến đường giữa 2 điểm lúc này.'
+      );
+    }
+    return json.data;
+  },
+
   async updateBookingPricing(
     bookingId: string,
     payload: UpdateBookingPricingRequest
   ): Promise<BookingModel> {
-    const token = authService.getStaffSession()?.token;
-    const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/pricing`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    const res = await authFetch(`/api/bookings/${encodeURIComponent(bookingId)}/pricing`, {
+      actor: 'staff',
+      init: {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify(payload),
     });
     const json = (await res.json()) as ApiResponse<BookingModel>;
     if (!res.ok || !json.success || !json.data) {

@@ -3,11 +3,12 @@ import {
   DEFAULT_PRICING_CONFIG,
   GeocodeCandidate,
   GeoPoint,
+  isWithinDaNangBounds,
   MapConfigResponse,
   RoutePreviewResponse,
 } from '@student-moving/shared';
 import { Button, Inline, Input, Stack, Text } from '@/design-system';
-import { MapPin, Navigation, Search, XCircle } from 'lucide-react';
+import { Map as MapIcon, MapPin, Navigation, Search, XCircle } from 'lucide-react';
 import { mapService } from '../../services/map.service';
 import { GoongMapCanvas, MapMarkerItem } from './GoongMapCanvas';
 import styles from './BookingRouteMap.module.css';
@@ -32,6 +33,7 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
   onChangeDropoff,
   onPreviewChange,
 }) => {
+  const [isMapOpen, setIsMapOpen] = useState(false);
   const [config, setConfig] = useState<MapConfigResponse>(DEFAULT_PRICING_CONFIG);
   const [pinMode, setPinMode] = useState<PinMode>('pickup');
   const [searchQuery, setSearchQuery] = useState('');
@@ -43,8 +45,10 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
   const [isQuoting, setIsQuoting] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [focusPoint, setFocusPoint] = useState<GeoPoint | null>(null);
+  const [focusZoom, setFocusZoom] = useState<number | undefined>(undefined);
 
   useEffect(() => {
+    if (!isMapOpen) return;
     let mounted = true;
     mapService.getConfig().then((cfg) => {
       if (mounted) setConfig(cfg);
@@ -52,7 +56,7 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isMapOpen]);
 
   useEffect(() => {
     if (!pickup || !dropoff) {
@@ -89,18 +93,33 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
   }, [pickup?.latitude, pickup?.longitude, dropoff?.latitude, dropoff?.longitude]);
 
   const handleMapClick = (point: GeoPoint) => {
-    if (pinMode === 'pickup') {
+    if (!isWithinDaNangBounds(point)) {
+      setQuoteError('Dịch vụ hiện chỉ phục vụ trong phạm vi TP. Đà Nẵng.');
+      return;
+    }
+    setQuoteError(null);
+    const targetMode = pinMode;
+    if (targetMode === 'pickup') {
       onChangePickup(point);
       setPinMode('dropoff');
     } else {
       onChangeDropoff(point);
     }
     setFocusPoint(point);
+
+    void mapService.reverseGeocode(point).then((displayName) => {
+      if (!displayName) return;
+      if (targetMode === 'pickup') {
+        onChangePickup(point, displayName);
+      } else {
+        onChangeDropoff(point, displayName);
+      }
+    });
   };
 
   const handleSearch = async () => {
     if (searchQuery.trim().length < 2) {
-      setSearchError('Nhập ít nhất 2 ký tự để tìm địa điểm.');
+      setSearchError('Nhập ít nhất 2 ký tự để tìm địa điểm tại Đà Nẵng.');
       return;
     }
     setIsSearching(true);
@@ -110,7 +129,7 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
       setSearchResults(results);
       if (results.length === 0) {
         setSearchError(
-          'Không tìm thấy địa điểm khớp. Bạn có thể click trực tiếp lên bản đồ hoặc nhập tay địa chỉ bên dưới.'
+          'Không tìm thấy địa điểm phù hợp trong khu vực Đà Nẵng. Bạn có thể click trực tiếp lên bản đồ hoặc nhập tay địa chỉ bên dưới.'
         );
       }
     } catch (err) {
@@ -121,18 +140,46 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
     }
   };
 
-  const handleSelectCandidate = (candidate: GeocodeCandidate) => {
+  const handleSelectCandidate = async (candidate: GeocodeCandidate) => {
+    let resolved = candidate;
+    if (
+      (resolved.latitude == null || resolved.longitude == null) &&
+      resolved.placeId
+    ) {
+      setIsSearching(true);
+      setSearchError(null);
+      try {
+        resolved = await mapService.getPlaceDetail(resolved.placeId);
+      } catch (err) {
+        setSearchError((err as Error).message);
+        return;
+      } finally {
+        setIsSearching(false);
+      }
+    }
+
+    if (resolved.latitude == null || resolved.longitude == null) {
+      setSearchError('Không xác định được tọa độ địa điểm này.');
+      return;
+    }
+
     const point: GeoPoint = {
-      latitude: candidate.latitude,
-      longitude: candidate.longitude,
+      latitude: resolved.latitude,
+      longitude: resolved.longitude,
     };
+    if (!isWithinDaNangBounds(point)) {
+      setSearchError('Địa điểm này nằm ngoài khu vực phục vụ TP. Đà Nẵng.');
+      return;
+    }
+    const label = resolved.displayName || candidate.displayName;
     if (pinMode === 'pickup') {
-      onChangePickup(point, candidate.displayName);
+      onChangePickup(point, label);
       setPinMode('dropoff');
     } else {
-      onChangeDropoff(point, candidate.displayName);
+      onChangeDropoff(point, label);
     }
     setFocusPoint(point);
+    setFocusZoom(15.5);
     setSearchResults([]);
   };
 
@@ -149,7 +196,7 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
       {
         id: 'depot',
         point: config.depot,
-        label: 'Depot',
+        label: 'Depot Đà Nẵng',
         color: '#4f46e5',
         popupText: `${config.depotLabel} — Miễn phí điều xe trong bán kính ${config.freeApproachRadiusKm} km`,
       },
@@ -177,6 +224,56 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
 
   const mapCenter = focusPoint ?? pickup ?? config.depot;
 
+  if (!isMapOpen) {
+    return (
+      <div className={styles.mapCard}>
+        <Stack gap="sm">
+          <Inline justify="space-between" align="center" wrap>
+            <div>
+              <Text weight="semibold" variant="body-sm">
+                Bản đồ khu vực TP. Đà Nẵng (Ước tính quãng đường &amp; chi phí)
+              </Text>
+              <Text variant="caption" color="secondary">
+                {config.depotLabel} • Miễn phí điều xe bán kính {config.freeApproachRadiusKm} km
+                {preview ? ` • Đã tính: ${formatVnd(preview.quote.estimatedTotalFee)}` : ''}
+              </Text>
+            </div>
+
+            <Button
+              variant="primary"
+              size="small"
+              htmlType="button"
+              icon={<MapIcon size={14} aria-hidden="true" />}
+              onClick={() => setIsMapOpen(true)}
+            >
+              {pickup || dropoff ? 'Mở lại bản đồ Đà Nẵng' : 'Chọn trên bản đồ'}
+            </Button>
+          </Inline>
+
+          <div
+            style={{
+              padding: '18px 16px',
+              borderRadius: 8,
+              border: '1px dashed #cbd5e1',
+              background:
+                'linear-gradient(135deg, rgba(79,70,229,0.06) 0%, rgba(5,150,105,0.06) 100%)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <Text variant="body-sm" weight="medium">
+              Khu vực phục vụ: Nội thành &amp; các quận/huyện TP. Đà Nẵng
+            </Text>
+            <Text variant="caption" color="secondary">
+              Bấm &ldquo;Chọn trên bản đồ&rdquo; để ghim điểm đón/trả và xem dự toán chi phí, hoặc bỏ qua để điền địa chỉ chữ bên dưới (điều phối viên sẽ xác nhận giá sau).
+            </Text>
+          </div>
+        </Stack>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.mapCard}>
       <Stack gap="xs">
@@ -202,17 +299,27 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
             </Button>
           </div>
 
-          {(pickup || dropoff) && (
+          <Inline gap="xs">
+            {(pickup || dropoff) && (
+              <Button
+                variant="secondary"
+                size="small"
+                htmlType="button"
+                icon={<XCircle size={14} aria-hidden="true" />}
+                onClick={handleClearPins}
+              >
+                Xóa ghim
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="small"
               htmlType="button"
-              icon={<XCircle size={14} aria-hidden="true" />}
-              onClick={handleClearPins}
+              onClick={() => setIsMapOpen(false)}
             >
-              Xóa ghim (chỉ nhập chữ)
+              Thu gọn bản đồ
             </Button>
-          )}
+          </Inline>
         </div>
 
         <div className={styles.searchRow}>
@@ -227,8 +334,8 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
             }}
             placeholder={
               pinMode === 'pickup'
-                ? 'Tìm địa điểm đón trên bản đồ (VD: KTX Khu A Thủ Đức)...'
-                : 'Tìm địa điểm đến trên bản đồ (VD: Võ Văn Ngân Thủ Đức)...'
+                ? 'Tìm địa điểm đón tại Đà Nẵng (VD: KTX Khu Tây, Liên Chiểu)...'
+                : 'Tìm địa điểm đến tại Đà Nẵng (VD: Nguyễn Văn Linh, Hải Châu)...'
             }
           />
           <Button
@@ -252,10 +359,10 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
           <div className={styles.searchResults} role="listbox" aria-label="Kết quả tìm kiếm địa điểm">
             {searchResults.map((item, idx) => (
               <button
-                key={`${item.latitude}-${item.longitude}-${idx}`}
+                key={`${item.placeId ?? idx}-${item.latitude ?? ''}-${item.longitude ?? ''}`}
                 type="button"
                 className={styles.searchResultItem}
-                onClick={() => handleSelectCandidate(item)}
+                onClick={() => void handleSelectCandidate(item)}
               >
                 {item.displayName}
               </button>
@@ -265,8 +372,10 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
 
         <GoongMapCanvas
           center={mapCenter}
-          zoom={13}
+          zoom={12.8}
+          focusZoom={focusZoom}
           height="320px"
+          maptilesKey={config.maptilesKey}
           depot={config.depot}
           freeRadiusKm={config.freeApproachRadiusKm}
           showRadius
@@ -274,6 +383,9 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
           approachGeometry={preview?.approachGeometry ?? null}
           transitGeometry={preview?.transitGeometry ?? null}
           onMapClick={handleMapClick}
+          onOutOfBoundsClick={() =>
+            setQuoteError('Vị trí bạn chọn nằm ngoài phạm vi phục vụ TP. Đà Nẵng.')
+          }
         />
 
         {isQuoting && (
@@ -324,7 +436,7 @@ export const BookingRouteMap: React.FC<BookingRouteMapProps> = ({
 
         {!preview && !isQuoting && !quoteError && (
           <Text variant="caption" color="secondary">
-            Click chọn trên bản đồ hoặc tìm địa điểm để xem lộ trình và chi phí tham khảo. Nếu không tìm được vị trí chính xác, bạn có thể nhập tay địa chỉ ở bên dưới — điều phối viên sẽ tính phí lại sau.
+            Click chọn trên bản đồ Đà Nẵng hoặc tìm địa điểm để xem lộ trình và chi phí tham khảo.
           </Text>
         )}
       </Stack>

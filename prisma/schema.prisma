@@ -176,6 +176,8 @@ model Booking {
   dropoffLng         Float?        @map("dropoff_lng")
   approachDistanceKm Decimal?      @map("approach_distance_km") @db.Decimal(10, 2)
   transitDistanceKm  Decimal?      @map("transit_distance_km") @db.Decimal(10, 2)
+  approachPolyline   String?       @map("approach_polyline") @db.Text
+  transitPolyline    String?       @map("transit_polyline") @db.Text
   estimatedPrice     Int?          @map("estimated_price")
   finalPrice         Int?          @map("final_price")
   pricingSource      PricingSource @default(PENDING_MANUAL) @map("pricing_source")

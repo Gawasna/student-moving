@@ -12,12 +12,12 @@
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
-    "@goongmaps/goong-js": "^1.0.9",
     "@student-moving/android": "*",
     "@student-moving/shared": "*",
     "antd": "^6.6.5",
     "dexie": "^4.0.11",
     "lucide-react": "^0.475.0",
+    "maplibre-gl": "^6.21.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "socket.io-client": "^4.8.4"
