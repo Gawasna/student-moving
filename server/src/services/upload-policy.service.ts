@@ -1,6 +1,11 @@
 import { ENV } from '../config/env';
 import { prisma } from '../db/prisma';
 import { getStorage } from '../storage';
+import { classifyError } from '../utils/error-classifier';
+import { createLogger } from '../utils/logger';
+
+const uploadPolicyLogger = createLogger('UploadPolicy');
+const SWEEP_ERROR_COOLDOWN_MS = 60_000;
 
 export class UploadPolicyError extends Error {
   public readonly statusCode: number;
@@ -382,9 +387,29 @@ let orphanTimer: NodeJS.Timeout | null = null;
 export function startOrphanCleanupScheduler(intervalMs: number = 5 * 60 * 1000): void {
   if (orphanTimer) return;
   orphanTimer = setInterval(() => {
-    purgeExpiredOrphans().catch((err) => {
-      console.error('[upload-policy] Orphan cleanup failed:', err);
-    });
+    purgeExpiredOrphans()
+      .then((purgedCount) => {
+        if (purgedCount > 0) {
+          uploadPolicyLogger.info('Purged expired orphan assets', { count: purgedCount });
+        }
+      })
+      .catch((err) => {
+        const classified = classifyError(err);
+        if (classified.kind === 'db_unreachable') {
+          uploadPolicyLogger.warnOnce(
+            classified.dedupeKey || 'upload-policy:db',
+            SWEEP_ERROR_COOLDOWN_MS,
+            'Orphan cleanup skipped (database unreachable)',
+            { code: classified.code, detail: classified.message }
+          );
+          return;
+        }
+        uploadPolicyLogger.error(
+          'Orphan cleanup failed',
+          { code: classified.code, detail: classified.message },
+          classified.shortStack
+        );
+      });
   }, intervalMs);
   orphanTimer.unref();
 }

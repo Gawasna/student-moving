@@ -14,7 +14,11 @@ import { AuthActorType } from '@prisma/client';
 import { prisma } from '../db/prisma';
 import { ENV } from '../config/env';
 import { authenticateToken, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { logClassifiedError, sendRouteError } from '../middlewares/errorHandler';
 import { phoneBloomService } from '../services/phone-bloom.service';
+import { createLogger } from '../utils/logger';
+
+const authLogger = createLogger('Auth');
 import {
   issueAuthSession,
   refreshAuthSession,
@@ -122,6 +126,7 @@ async function handleCustomerSignup(req: Request, res: Response): Promise<void> 
       ...getRequestSessionMeta(req),
     });
 
+    authLogger.info('Customer signed up', { userId: customer.id });
     res.status(201).json({
       success: true,
       data: {
@@ -150,10 +155,7 @@ async function handleCustomerSignup(req: Request, res: Response): Promise<void> 
       });
       return;
     }
-    res.status(500).json({
-      success: false,
-      error: { code: 'SERVER_ERROR', message: (error as Error).message },
-    });
+    sendRouteError(req, res, error, 'SERVER_ERROR');
   }
 }
 
@@ -218,6 +220,7 @@ async function handleCustomerLogin(req: Request, res: Response): Promise<void> {
       ...getRequestSessionMeta(req),
     });
 
+    authLogger.info('Customer logged in', { userId: customer.id });
     res.json({
       success: true,
       data: {
@@ -246,10 +249,7 @@ async function handleCustomerLogin(req: Request, res: Response): Promise<void> {
       });
       return;
     }
-    res.status(500).json({
-      success: false,
-      error: { code: 'SERVER_ERROR', message: (error as Error).message },
-    });
+    sendRouteError(req, res, error, 'SERVER_ERROR');
   }
 }
 
@@ -330,6 +330,7 @@ async function handleStaffLogin(req: Request, res: Response): Promise<void> {
       ...getRequestSessionMeta(req),
     });
 
+    authLogger.info('Staff logged in', { userId: staff.id, role: actualRole });
     res.json({
       success: true,
       data: {
@@ -349,10 +350,7 @@ async function handleStaffLogin(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: { code: 'SERVER_ERROR', message: (error as Error).message },
-    });
+    sendRouteError(req, res, error, 'SERVER_ERROR');
   }
 }
 
@@ -423,10 +421,7 @@ authRouter.post('/login', async (req: Request, res: Response<ApiResponse<AuthLog
       },
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: { code: 'AUTH_FAILED', message: (error as Error).message },
-    });
+    sendRouteError(req, res, error, 'AUTH_FAILED');
   }
 });
 
@@ -460,10 +455,7 @@ async function handleCheckPhoneAvailability(req: Request, res: Response): Promis
       },
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: { code: 'SERVER_ERROR', message: (error as Error).message },
-    });
+    sendRouteError(req, res, error, 'SERVER_ERROR');
   }
 }
 
@@ -516,16 +508,14 @@ authRouter.post('/refresh', async (req: Request, res: Response) => {
     });
   } catch (error) {
     if (error instanceof SessionAuthError) {
+      logClassifiedError(req, res, error, error.statusCode);
       res.status(error.statusCode).json({
         success: false,
         error: { code: error.code, message: error.message },
       });
       return;
     }
-    res.status(500).json({
-      success: false,
-      error: { code: 'SERVER_ERROR', message: (error as Error).message },
-    });
+    sendRouteError(req, res, error, 'SERVER_ERROR');
   }
 });
 

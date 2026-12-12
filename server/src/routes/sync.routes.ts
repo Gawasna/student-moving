@@ -15,6 +15,10 @@ import {
   UpdateJobStatusSyncPayload,
 } from '@student-moving/shared';
 import { authenticateToken, AuthenticatedRequest, requireRoles } from '../middlewares/auth.middleware';
+import { classifyError } from '../utils/error-classifier';
+import { createLogger } from '../utils/logger';
+
+const syncLogger = createLogger('OfflineSync');
 import {
   JobMutationError,
   attachJobEvidence,
@@ -170,16 +174,33 @@ syncRouter.post('/', async (req: AuthenticatedRequest, res: Response<ApiResponse
           processedAt: new Date().toISOString(),
         });
       } else {
+        const classified = classifyError(err);
+        syncLogger.error(
+          'Sync operation failed',
+          { operationId: op.operationId, type: op.type, jobId: op.jobId, code: classified.code, detail: classified.message },
+          classified.shortStack
+        );
         results.push({
           operationId: op.operationId,
           success: false,
-          error: (err as Error).message,
+          error: classified.message,
           errorCode: 'SERVER_ERROR',
           processedAt: new Date().toISOString(),
         });
       }
     }
   }
+
+  const applied = results.filter((r) => r.success).length;
+  const conflicts = results.filter((r) => !r.success && r.conflict).length;
+  const failed = results.length - applied - conflicts;
+  syncLogger.info('Batch processed', {
+    actorId: actor.id,
+    total: operations.length,
+    applied,
+    conflicts,
+    failed,
+  });
 
   res.json({
     success: true,

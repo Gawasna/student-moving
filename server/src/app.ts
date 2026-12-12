@@ -3,6 +3,7 @@ import cors from 'cors';
 import { apiRouter } from './routes';
 import { healthRouter } from './routes/health.routes';
 import { errorHandler } from './middlewares/errorHandler';
+import { requestLogger } from './middlewares/requestLogger';
 
 export function createApp(): Express {
   const app = express();
@@ -11,6 +12,7 @@ export function createApp(): Express {
   app.use(cors());
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.use(requestLogger);
 
   // Health check directly at root /health and /api/health
   app.use('/health', healthRouter);

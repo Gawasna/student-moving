@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { ApiResponse, ItemInspectionModel, ItemModel } from '@student-moving/shared';
 import { authenticateToken, AuthenticatedRequest, requireRoles } from '../middlewares/auth.middleware';
+import { logClassifiedError, sendRouteError } from '../middlewares/errorHandler';
 import {
   JobMutationError,
   deleteJobItem,
@@ -15,16 +16,14 @@ itemRouter.use(requireRoles('staff', 'coordinator'));
 
 function handleItemError(res: Response, error: unknown, fallbackCode: string): void {
   if (error instanceof JobMutationError) {
+    logClassifiedError(res.req, res, error, error.statusCode);
     res.status(error.statusCode).json({
       success: false,
       error: { code: error.code, message: error.message },
     });
     return;
   }
-  res.status(500).json({
-    success: false,
-    error: { code: fallbackCode, message: (error as Error).message },
-  });
+  sendRouteError(res.req, res, error, fallbackCode);
 }
 
 // PATCH /api/items/:id
