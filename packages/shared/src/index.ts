@@ -9,6 +9,7 @@ export * from './sync-engine.js';
 export * from './bloom-filter.js';
 export * from './constants/moving-catalog.js';
 export * from './pricing.js';
+export * from './economy/index.js';
 export * from './chat.js';
 export * from './notification.js';
 export * from './presence.js';

@@ -3,6 +3,13 @@ export interface GeoPoint {
   longitude: number;
 }
 
+export interface GeoBounds {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+}
+
 export interface PricingConfig {
   depot: GeoPoint;
   depotLabel: string;
@@ -22,14 +29,25 @@ export interface RouteQuoteBreakdown {
 }
 
 /**
- * Default prototype Depot/Hub configuration (Thu Duc / VNU-HCM area).
+ * Bounding box covering Da Nang City districts (Hai Chau, Thanh Khe, Son Tra,
+ * Ngu Hanh Son, Lien Chieu, Cam Le, Hoa Vang).
+ */
+export const DANANG_BOUNDS: GeoBounds = {
+  minLat: 15.91,
+  maxLat: 16.22,
+  minLng: 107.82,
+  maxLng: 108.35,
+};
+
+/**
+ * Default prototype Depot/Hub configuration (Phan Dang Luu / Hai Chau - Cam Le, Da Nang).
  */
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
   depot: {
-    latitude: 10.8700,
-    longitude: 106.8030,
+    latitude: 16.032615,
+    longitude: 108.210875,
   },
-  depotLabel: 'Trạm điều phối Thủ Đức (Depot)',
+  depotLabel: 'Trạm điều phối Đà Nẵng (Depot)',
   freeApproachRadiusKm: 5,
   approachRatePerKmVnd: 10000,
   transitRatePerKmVnd: 25000,
@@ -46,6 +64,74 @@ function toRadians(deg: number): number {
  */
 export function roundDistanceKm(km: number): number {
   return Math.round(km * 100) / 100;
+}
+
+/**
+ * Checks whether a GeoPoint falls inside Da Nang service area bounds.
+ */
+export function isWithinDaNangBounds(point: GeoPoint): boolean {
+  return (
+    Number.isFinite(point.latitude) &&
+    Number.isFinite(point.longitude) &&
+    point.latitude >= DANANG_BOUNDS.minLat &&
+    point.latitude <= DANANG_BOUNDS.maxLat &&
+    point.longitude >= DANANG_BOUNDS.minLng &&
+    point.longitude <= DANANG_BOUNDS.maxLng
+  );
+}
+
+const OTHER_PROVINCE_PATTERNS: RegExp[] = [
+  /\b(tp\.?\s*hcm|hcm|hồ\s*chí\s*minh|ho\s*chi\s*minh|sài\s*gòn|sai\s*gon|thủ\s*đức|thu\s*duc)\b/i,
+  /\b(hà\s*nội|ha\s*noi)\b/i,
+  /\b(hải\s*phòng|hai\s*phong|cần\s*thơ|can\s*tho|bình\s*dương|binh\s*duong|đồng\s*nai|dong\s*nai)\b/i,
+  /\b(quảng\s*nam|quang\s*nam|hội\s*an|hoi\s*an|tam\s*kỳ|tam\s*ky|huế|hue|thừa\s*thiên\s*huế)\b/i,
+];
+
+/**
+ * Rejects text addresses explicitly referencing provinces/cities outside Da Nang.
+ */
+export function isLikelyOutsideDaNangAddress(address: string): boolean {
+  const normalized = address.trim();
+  if (!normalized) return false;
+  if (/đà\s*nẵng|da\s*nang/i.test(normalized)) {
+    return false;
+  }
+  return OTHER_PROVINCE_PATTERNS.some((pattern) => pattern.test(normalized));
+}
+
+/**
+ * Decodes Google/Goong encoded polyline string into [lat, lng] pairs.
+ */
+export function decodePolyline(encoded: string): [number, number][] {
+  const points: [number, number][] = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+
+  while (index < encoded.length) {
+    let shift = 0;
+    let result = 0;
+    let byte: number;
+    do {
+      byte = encoded.charCodeAt(index++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    lat += result & 1 ? ~(result >> 1) : result >> 1;
+
+    shift = 0;
+    result = 0;
+    do {
+      byte = encoded.charCodeAt(index++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    lng += result & 1 ? ~(result >> 1) : result >> 1;
+
+    points.push([lat / 1e5, lng / 1e5]);
+  }
+
+  return points;
 }
 
 /**
