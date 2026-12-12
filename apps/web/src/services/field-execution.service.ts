@@ -74,7 +74,7 @@ export class FieldExecutionService {
       ],
       async () => {
         for (const job of serverJobs) {
-          const pendingForJob = await this.db.syncQueue
+          const activeOps = await this.db.syncQueue
             .where('jobId')
             .equals(job.id)
             .filter(
@@ -84,28 +84,78 @@ export class FieldExecutionService {
                 op.status === SyncStatus.SYNCING ||
                 op.status === SyncStatus.CONFLICT
             )
-            .count();
+            .toArray();
 
-          if (pendingForJob > 0) {
-            // Preserve local un-synced state so offline edits are never overwritten
-            continue;
+          const hasPendingJobMeta = activeOps.some(
+            (op) =>
+              op.type === 'CHECK_IN' ||
+              op.type === 'UPDATE_JOB_STATUS' ||
+              op.type === 'COMPLETE_JOB'
+          );
+          const pendingItemIds = new Set<string>();
+          const deletedItemIds = new Set<string>();
+          const pendingInspectionKeys = new Set<string>();
+          const pendingEvidenceIds = new Set<string>();
+
+          for (const op of activeOps) {
+            if (op.type === 'CREATE_ITEM') {
+              const p = op.payload as CreateItemSyncPayload;
+              if (p?.id) pendingItemIds.add(p.id);
+            } else if (op.type === 'UPDATE_ITEM') {
+              const p = op.payload as UpdateItemSyncPayload;
+              if (p?.itemId) pendingItemIds.add(p.itemId);
+            } else if (op.type === 'DELETE_ITEM') {
+              const p = op.payload as DeleteItemSyncPayload;
+              if (p?.itemId) {
+                pendingItemIds.add(p.itemId);
+                deletedItemIds.add(p.itemId);
+              }
+            } else if (op.type === 'INSPECT_ITEM') {
+              const p = op.payload as InspectItemSyncPayload;
+              if (p?.itemId && p?.checkpoint) {
+                pendingInspectionKeys.add(`${p.itemId}:${p.checkpoint}`);
+              }
+            } else if (op.type === 'ATTACH_EVIDENCE') {
+              const p = op.payload as AttachEvidenceSyncPayload;
+              if (p?.id) pendingEvidenceIds.add(p.id);
+            }
           }
 
-          const localJob: LocalJobRecord = {
-            ...job,
-            localSyncStatus: SyncStatus.SYNCED,
-            localUpdatedAt: now,
-          };
-          await this.db.jobs.put(localJob);
+          if (!hasPendingJobMeta) {
+            const localJob: LocalJobRecord = {
+              ...job,
+              localSyncStatus:
+                activeOps.length > 0 ? SyncStatus.PENDING_SYNC : SyncStatus.SYNCED,
+              localUpdatedAt: now,
+            };
+            await this.db.jobs.put(localJob);
+          } else {
+            const existingJob = await this.db.jobs.get(job.id);
+            if (existingJob) {
+              await this.db.jobs.put({
+                ...existingJob,
+                assignedStaff: job.assignedStaff ?? existingJob.assignedStaff,
+                assignedStaffIds: job.assignedStaffIds ?? existingJob.assignedStaffIds,
+                assignedStaffList: job.assignedStaffList ?? existingJob.assignedStaffList,
+                booking: job.booking ?? existingJob.booking,
+              });
+            }
+          }
 
           for (const item of job.items || []) {
-            await this.db.items.put(item);
+            if (!pendingItemIds.has(item.id) && !deletedItemIds.has(item.id)) {
+              await this.db.items.put(item);
+            }
             for (const insp of item.inspections || []) {
-              await this.db.inspections.put(insp);
+              const inspKey = `${insp.itemId}:${insp.checkpoint}`;
+              if (!deletedItemIds.has(item.id) && !pendingInspectionKeys.has(inspKey)) {
+                await this.db.inspections.put(insp);
+              }
             }
           }
 
           for (const ev of job.evidences || []) {
+            if (pendingEvidenceIds.has(ev.id)) continue;
             const existing = await this.db.evidences.get(ev.id);
             await this.db.evidences.put({
               ...ev,
@@ -116,7 +166,7 @@ export class FieldExecutionService {
             });
           }
 
-          if (job.completionReceipt) {
+          if (!hasPendingJobMeta && job.completionReceipt) {
             await this.db.completionReceipts.put({
               ...job.completionReceipt,
               localSyncStatus: SyncStatus.SYNCED,
@@ -251,7 +301,12 @@ export class FieldExecutionService {
     });
   }
 
-  async createItemOffline(jobId: string, name: string, quantity: number): Promise<ItemModel> {
+  async createItemOffline(
+    jobId: string,
+    name: string,
+    quantity: number,
+    staffId?: string
+  ): Promise<ItemModel> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error('Tên đồ đạc không được để trống');
     if (!Number.isInteger(quantity) || quantity <= 0) {
@@ -262,6 +317,7 @@ export class FieldExecutionService {
     const item: ItemModel = {
       id: generateId(),
       jobId,
+      createdByStaffId: staffId ?? null,
       name: trimmed,
       quantity,
       createdAt: now,
@@ -351,7 +407,8 @@ export class FieldExecutionService {
     itemId: string,
     checkpoint: InspectionCheckpoint,
     condition: ItemCondition,
-    note?: string
+    note?: string,
+    staffId?: string
   ): Promise<ItemInspectionModel> {
     const now = new Date().toISOString();
     return this.db.transaction(
@@ -369,6 +426,7 @@ export class FieldExecutionService {
         const record: ItemInspectionModel = {
           id: existing?.id ?? generateId(),
           itemId,
+          inspectedByStaffId: staffId ?? existing?.inspectedByStaffId ?? null,
           checkpoint,
           quantity: item.quantity,
           condition,
@@ -391,6 +449,7 @@ export class FieldExecutionService {
             condition,
             note: record.note ?? undefined,
             inspectedAt: now,
+            expectedUpdatedAt: existing?.updatedAt ?? null,
           })
         );
         return record;
@@ -401,6 +460,7 @@ export class FieldExecutionService {
   async attachEvidenceOffline(params: {
     jobId: string;
     itemId?: string | null;
+    staffId?: string;
     type: EvidenceType;
     data: Blob | string;
     mimeType: string;
@@ -418,6 +478,7 @@ export class FieldExecutionService {
       id: evidenceId,
       jobId: params.jobId,
       itemId: params.itemId ?? null,
+      capturedByStaffId: params.staffId ?? null,
       type: params.type,
       storageKey: '',
       mimeType: params.mimeType,
@@ -573,6 +634,64 @@ export class FieldExecutionService {
         return { job: updatedJob, receipt, signature };
       }
     );
+  }
+
+  async getConflictOperations(jobId: string): Promise<SyncQueueItem[]> {
+    return this.db.syncQueue
+      .where('jobId')
+      .equals(jobId)
+      .filter((op) => op.status === SyncStatus.CONFLICT)
+      .toArray();
+  }
+
+  async resolveInspectionConflictKeepServer(
+    jobId: string,
+    operationId: string,
+    serverJob?: JobModel
+  ): Promise<void> {
+    await this.db.transaction('rw', [this.db.syncQueue, this.db.jobs], async () => {
+      await this.db.syncQueue.delete(operationId);
+      const remaining = await this.db.syncQueue.where('jobId').equals(jobId).toArray();
+      const hasConflict = remaining.some((o) => o.status === SyncStatus.CONFLICT);
+      const hasPending = remaining.some(
+        (o) => o.status === SyncStatus.PENDING_SYNC || o.status === SyncStatus.PENDING_RETRY
+      );
+      await this.db.jobs.update(jobId, {
+        localSyncStatus: hasConflict
+          ? SyncStatus.CONFLICT
+          : hasPending
+            ? SyncStatus.PENDING_SYNC
+            : SyncStatus.SYNCED,
+        localUpdatedAt: new Date().toISOString(),
+      });
+    });
+    if (serverJob) {
+      await this.seedOrMergeServerJobs([serverJob]);
+    }
+  }
+
+  async resolveInspectionConflictOverwrite(jobId: string, operationId: string): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db.transaction('rw', [this.db.syncQueue, this.db.jobs], async () => {
+      const op = await this.db.syncQueue.get(operationId);
+      if (!op || op.type !== 'INSPECT_ITEM') return;
+      const payload = op.payload as InspectItemSyncPayload;
+      await this.db.syncQueue.put({
+        ...op,
+        payload: {
+          ...payload,
+          forceOverwrite: true,
+        },
+        status: SyncStatus.PENDING_SYNC,
+        retryCount: 0,
+        errorMessage: undefined,
+        updatedAt: now,
+      });
+      await this.db.jobs.update(jobId, {
+        localSyncStatus: SyncStatus.PENDING_SYNC,
+        localUpdatedAt: now,
+      });
+    });
   }
 }
 

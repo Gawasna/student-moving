@@ -156,4 +156,91 @@ describe('FieldExecutionService & SyncService (Dexie + fake-indexeddb)', () => {
     assert.equal(queue[0].status, SyncStatus.PENDING_RETRY);
     assert.equal(queue[0].retryCount, 1);
   });
+
+  it('merges server items and evidences from Staff B even when Staff A has pending local mutations', async () => {
+    const localItemA = await service.createItemOffline('job-test-1', 'Tu quan ao A', 1, 'staff-1');
+
+    const now = new Date().toISOString();
+    const serverJobFromB: JobModel = {
+      ...makeDemoJob('job-test-1'),
+      assignedStaffIds: ['staff-1', 'staff-2'],
+      items: [
+        {
+          id: 'item-from-b',
+          jobId: 'job-test-1',
+          createdByStaffId: 'staff-2',
+          name: 'May giat B',
+          quantity: 1,
+          createdAt: now,
+          updatedAt: now,
+          inspections: [
+            {
+              id: 'insp-from-b',
+              itemId: 'item-from-b',
+              inspectedByStaffId: 'staff-2',
+              checkpoint: InspectionCheckpoint.PICKUP,
+              quantity: 1,
+              condition: ItemCondition.GOOD,
+              note: 'B kiem tra',
+              inspectedAt: now,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+        },
+      ],
+      evidences: [
+        {
+          id: 'ev-from-b',
+          jobId: 'job-test-1',
+          itemId: 'item-from-b',
+          capturedByStaffId: 'staff-2',
+          type: EvidenceType.PICKUP,
+          storageKey: 'evidences/job-test-1/ev-b.jpg',
+          mimeType: 'image/jpeg',
+          fileSize: 1234,
+          capturedAt: now,
+          latitude: null,
+          longitude: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    };
+
+    await service.seedOrMergeServerJobs([serverJobFromB]);
+
+    const bundle = await service.getJobBundle('job-test-1');
+    assert.equal(bundle.items.length, 2);
+    assert.ok(bundle.items.some((i) => i.id === localItemA.id && i.createdByStaffId === 'staff-1'));
+    assert.ok(bundle.items.some((i) => i.id === 'item-from-b' && i.createdByStaffId === 'staff-2'));
+    assert.equal(bundle.inspections.length, 1);
+    assert.equal(bundle.inspections[0].inspectedByStaffId, 'staff-2');
+    assert.equal(bundle.evidences.length, 1);
+    assert.equal(bundle.evidences[0].capturedByStaffId, 'staff-2');
+  });
+
+  it('resolves inspection conflict by overwriting with forceOverwrite=true', async () => {
+    const item = await service.createItemOffline('job-test-1', 'Ban go', 1, 'staff-1');
+    await service.inspectItemOffline(
+      'job-test-1',
+      item.id,
+      InspectionCheckpoint.PICKUP,
+      ItemCondition.GOOD,
+      'A note',
+      'staff-1'
+    );
+
+    const ops = await db.syncQueue.toArray();
+    const inspectOp = ops.find((o) => o.type === 'INSPECT_ITEM')!;
+    await db.syncQueue.update(inspectOp.operationId, {
+      status: SyncStatus.CONFLICT,
+      errorMessage: 'OCC_CONFLICT',
+    });
+
+    await service.resolveInspectionConflictOverwrite('job-test-1', inspectOp.operationId);
+    const updated = await db.syncQueue.get(inspectOp.operationId);
+    assert.equal(updated?.status, SyncStatus.PENDING_SYNC);
+    assert.equal((updated?.payload as { forceOverwrite?: boolean }).forceOverwrite, true);
+  });
 });

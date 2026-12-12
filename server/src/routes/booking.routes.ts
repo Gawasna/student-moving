@@ -355,11 +355,81 @@ function mapBookingBase(b: {
 }
 
 function mapBookingDetail(b: Parameters<typeof mapBookingBase>[0] & {
-  job?: Parameters<typeof resolveTracking>[0]['job'];
+  job?: (NonNullable<Parameters<typeof resolveTracking>[0]['job']> & {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    items?: any[];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    evidences?: any[];
+    assignments?: Array<{ staff: { id: string; displayName: string } }>;
+    assignedStaff?: { id: string; displayName: string } | null;
+  }) | null;
 }): CustomerBookingDetailDto {
+  const job = b.job;
+  const staffMap = new Map<string, { id: string; displayName: string }>();
+  if (job?.assignedStaff) {
+    staffMap.set(job.assignedStaff.id, {
+      id: job.assignedStaff.id,
+      displayName: job.assignedStaff.displayName,
+    });
+  }
+  for (const assignment of job?.assignments || []) {
+    if (assignment.staff) {
+      staffMap.set(assignment.staff.id, {
+        id: assignment.staff.id,
+        displayName: assignment.staff.displayName,
+      });
+    }
+  }
+
+  const checklist = job
+    ? {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        items: (job.items || []).map((i: any) => ({
+          id: i.id,
+          jobId: i.jobId,
+          createdByStaffId: i.createdByStaffId ?? null,
+          name: i.name,
+          quantity: i.quantity,
+          createdAt: i.createdAt.toISOString(),
+          updatedAt: i.updatedAt.toISOString(),
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          inspections: (i.inspections || []).map((insp: any) => ({
+            id: insp.id,
+            itemId: insp.itemId,
+            inspectedByStaffId: insp.inspectedByStaffId ?? null,
+            checkpoint: insp.checkpoint,
+            quantity: insp.quantity,
+            condition: insp.condition,
+            note: insp.note,
+            inspectedAt: insp.inspectedAt.toISOString(),
+            createdAt: insp.createdAt.toISOString(),
+            updatedAt: insp.updatedAt.toISOString(),
+          })),
+        })),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        evidences: (job.evidences || []).map((e: any) => ({
+          id: e.id,
+          jobId: e.jobId,
+          itemId: e.itemId,
+          capturedByStaffId: e.capturedByStaffId ?? null,
+          type: e.type,
+          storageKey: e.storageKey,
+          mimeType: e.mimeType,
+          fileSize: Number(e.fileSize),
+          capturedAt: e.capturedAt.toISOString(),
+          latitude: e.latitude !== null && e.latitude !== undefined ? Number(e.latitude) : null,
+          longitude: e.longitude !== null && e.longitude !== undefined ? Number(e.longitude) : null,
+          createdAt: e.createdAt.toISOString(),
+          updatedAt: e.updatedAt.toISOString(),
+        })),
+        assignedStaffList: Array.from(staffMap.values()),
+      }
+    : null;
+
   return {
     ...mapBookingBase(b),
     tracking: resolveTracking(b),
+    ...(job && (job.items || job.evidences) ? { checklist } : {}),
   };
 }
 
@@ -370,6 +440,29 @@ const bookingInclude = {
     include: {
       assignedStaff: true,
       assignments: { include: { staff: true } },
+      completionReceipt: {
+        include: {
+          signature: true,
+        },
+      },
+    },
+  },
+} as const;
+
+const bookingDetailInclude = {
+  customer: true,
+  assignedCoordinator: { select: { id: true, displayName: true } },
+  job: {
+    include: {
+      assignedStaff: true,
+      assignments: { include: { staff: true } },
+      items: {
+        include: { inspections: true },
+        orderBy: { createdAt: 'asc' },
+      },
+      evidences: {
+        orderBy: { capturedAt: 'asc' },
+      },
       completionReceipt: {
         include: {
           signature: true,
@@ -449,7 +542,7 @@ bookingRouter.get(
     try {
       const booking = await prisma.booking.findUnique({
         where: { id },
-        include: bookingInclude,
+        include: bookingDetailInclude,
       });
 
       if (!booking) {

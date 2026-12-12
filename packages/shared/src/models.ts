@@ -89,6 +89,7 @@ export interface BookingModel {
 export interface ItemInspectionModel {
   id: string;
   itemId: string;
+  inspectedByStaffId?: string | null;
   checkpoint: InspectionCheckpoint;
   quantity: number;
   condition: ItemCondition;
@@ -101,6 +102,7 @@ export interface ItemInspectionModel {
 export interface ItemModel {
   id: string;
   jobId: string;
+  createdByStaffId?: string | null;
   name: string;
   quantity: number;
   createdAt: string;
@@ -112,6 +114,7 @@ export interface EvidenceModel {
   id: string;
   jobId: string;
   itemId: string | null;
+  capturedByStaffId?: string | null;
   type: EvidenceType;
   storageKey: string;
   mimeType: string;

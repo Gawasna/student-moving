@@ -200,6 +200,7 @@ export function mapJobToModel(j: any): JobModel {
     items: (j.items || []).map((i: any) => ({
       id: i.id,
       jobId: i.jobId,
+      createdByStaffId: i.createdByStaffId ?? null,
       name: i.name,
       quantity: i.quantity,
       createdAt: i.createdAt.toISOString(),
@@ -208,6 +209,7 @@ export function mapJobToModel(j: any): JobModel {
       inspections: (i.inspections || []).map((insp: any) => ({
         id: insp.id,
         itemId: insp.itemId,
+        inspectedByStaffId: insp.inspectedByStaffId ?? null,
         checkpoint: insp.checkpoint,
         quantity: insp.quantity,
         condition: insp.condition,
@@ -222,6 +224,7 @@ export function mapJobToModel(j: any): JobModel {
       id: e.id,
       jobId: e.jobId,
       itemId: e.itemId,
+      capturedByStaffId: e.capturedByStaffId ?? null,
       type: e.type,
       storageKey: e.storageKey,
       mimeType: e.mimeType,
@@ -843,17 +846,18 @@ export async function createJobItem(
     ? await prisma.item.upsert({
         where: { id: dto.id },
         update: { name, quantity },
-        create: { id: dto.id, jobId, name, quantity },
+        create: { id: dto.id, jobId, createdByStaffId: actor.id, name, quantity },
         include: { inspections: true },
       })
     : await prisma.item.create({
-        data: { jobId, name, quantity },
+        data: { jobId, createdByStaffId: actor.id, name, quantity },
         include: { inspections: true },
       });
 
   return {
     id: item.id,
     jobId: item.jobId,
+    createdByStaffId: item.createdByStaffId,
     name: item.name,
     quantity: item.quantity,
     createdAt: item.createdAt.toISOString(),
@@ -861,6 +865,7 @@ export async function createJobItem(
     inspections: item.inspections.map((insp) => ({
       id: insp.id,
       itemId: insp.itemId,
+      inspectedByStaffId: insp.inspectedByStaffId,
       checkpoint: insp.checkpoint as InspectionCheckpoint,
       quantity: insp.quantity,
       condition: insp.condition as ItemCondition,
@@ -986,6 +991,41 @@ export async function upsertItemInspection(
   }
 
   const inspectedAt = dto.inspectedAt ? new Date(dto.inspectedAt) : new Date();
+  const normalizedNote = dto.note ?? null;
+
+  const existingInspection = await prisma.itemInspection.findUnique({
+    where: {
+      itemId_checkpoint: {
+        itemId,
+        checkpoint: dto.checkpoint,
+      },
+    },
+  });
+
+  if (
+    existingInspection &&
+    existingInspection.inspectedByStaffId &&
+    existingInspection.inspectedByStaffId !== actor.id &&
+    !dto.forceOverwrite
+  ) {
+    const hasDifference =
+      existingInspection.condition !== dto.condition ||
+      existingInspection.quantity !== quantity ||
+      (existingInspection.note ?? null) !== normalizedNote;
+    const isStaleBase =
+      !dto.expectedUpdatedAt ||
+      dto.expectedUpdatedAt !== existingInspection.updatedAt.toISOString();
+
+    if (hasDifference && isStaleBase) {
+      throw new JobMutationError(
+        409,
+        'OCC_CONFLICT',
+        `Mục "${item.name}" (${dto.checkpoint}) đã được nhân viên khác kiểm định (${existingInspection.condition}, SL ${existingInspection.quantity}). Vui lòng chọn giữ bản của đồng đội hoặc ghi đè.`,
+        true
+      );
+    }
+  }
+
   const inspection = await prisma.itemInspection.upsert({
     where: {
       itemId_checkpoint: {
@@ -994,17 +1034,19 @@ export async function upsertItemInspection(
       },
     },
     update: {
+      inspectedByStaffId: actor.id,
       quantity,
       condition: dto.condition,
-      note: dto.note ?? null,
+      note: normalizedNote,
       inspectedAt,
     },
     create: {
       itemId,
+      inspectedByStaffId: actor.id,
       checkpoint: dto.checkpoint,
       quantity,
       condition: dto.condition,
-      note: dto.note ?? null,
+      note: normalizedNote,
       inspectedAt,
     },
   });
@@ -1012,6 +1054,7 @@ export async function upsertItemInspection(
   return {
     id: inspection.id,
     itemId: inspection.itemId,
+    inspectedByStaffId: inspection.inspectedByStaffId,
     checkpoint: inspection.checkpoint as InspectionCheckpoint,
     quantity: inspection.quantity,
     condition: inspection.condition as ItemCondition,
@@ -1059,6 +1102,7 @@ export async function attachJobEvidence(
   const evidenceData = {
     jobId,
     itemId: dto.itemId ?? null,
+    capturedByStaffId: actor.id,
     type: dto.type,
     storageKey: dto.storageKey,
     mimeType: dto.mimeType,
@@ -1080,6 +1124,7 @@ export async function attachJobEvidence(
     id: evidence.id,
     jobId: evidence.jobId,
     itemId: evidence.itemId,
+    capturedByStaffId: evidence.capturedByStaffId,
     type: evidence.type as EvidenceType,
     storageKey: evidence.storageKey,
     mimeType: evidence.mimeType,

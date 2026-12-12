@@ -30,6 +30,7 @@ import { BookingDocumentSheet } from '../../features/booking-document/BookingDoc
 import { BookingTimeline } from './components/BookingTimeline';
 import { CancelBookingModal } from './components/CancelBookingModal';
 import { CompletionReceiptCard } from './components/CompletionReceiptCard';
+import { CustomerChecklistCard } from './components/CustomerChecklistCard';
 import styles from './BookingsPage.module.css';
 
 export interface BookingDetailPageProps {
@@ -229,6 +230,8 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
               booking.tracking.completionReceipt && (
                 <CompletionReceiptCard receipt={booking.tracking.completionReceipt} />
               )}
+
+            {booking.checklist && <CustomerChecklistCard checklist={booking.checklist} />}
 
             <div className={styles.sectionCard}>
               <Stack gap="sm">

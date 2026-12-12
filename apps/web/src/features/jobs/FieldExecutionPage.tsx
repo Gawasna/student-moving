@@ -34,6 +34,7 @@ import {
   StatusBadge,
 } from '@/design-system';
 import { useDexieLiveQuery } from '@/hooks/useDexieLiveQuery';
+import { authFetch } from '@/services/http';
 import { bookingService } from '@/services/booking.service';
 import { fieldExecutionService } from '@/services/field-execution.service';
 import { CameraError, mediaStorageService } from '@/services/media-storage.service';
@@ -105,6 +106,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   const [delayReason, setDelayReason] = useState<string>(STAFF_DELAY_REASONS[0]);
   const [delayMinutes, setDelayMinutes] = useState<number>(15);
   const [isSubmittingDelay, setIsSubmittingDelay] = useState(false);
+  const [isRefreshingTeam, setIsRefreshingTeam] = useState(false);
   const [localSave, setLocalSave] = useState<{ label: string; savedAt: string } | null>(null);
 
   const [capturePreview, setCapturePreview] = useState<{
@@ -130,10 +132,45 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     }
   );
 
+  const { data: conflictOps = [] } = useDexieLiveQuery(
+    () => fieldExecutionService.getConflictOperations(propJob.id),
+    [propJob.id],
+    []
+  );
+
   const activeJob = bundle.job ?? propJob;
   const items = bundle.items;
   const inspections = bundle.inspections;
   const evidences = bundle.evidences;
+
+  const staffNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    if (activeJob.assignedStaff) {
+      map[activeJob.assignedStaff.id] = activeJob.assignedStaff.displayName;
+    }
+    for (const st of activeJob.assignedStaffList || []) {
+      map[st.id] = st.displayName;
+    }
+    if (staffId && staffDisplayName && !map[staffId]) {
+      map[staffId] = staffDisplayName;
+    }
+    return map;
+  }, [activeJob.assignedStaff, activeJob.assignedStaffList, staffId, staffDisplayName]);
+
+  const teamStats = useMemo(() => {
+    const members =
+      activeJob.assignedStaffList && activeJob.assignedStaffList.length > 0
+        ? activeJob.assignedStaffList
+        : activeJob.assignedStaff
+          ? [activeJob.assignedStaff]
+          : [];
+    return members.map((st) => ({
+      staffId: st.id,
+      displayName: st.displayName,
+      itemCount: items.filter((it) => it.createdByStaffId === st.id).length,
+      evidenceCount: evidences.filter((ev) => ev.capturedByStaffId === st.id).length,
+    }));
+  }, [activeJob.assignedStaff, activeJob.assignedStaffList, items, evidences]);
 
   const isTerminal =
     activeJob.status === JobStatus.COMPLETED || activeJob.status === JobStatus.ABANDONED;
@@ -234,7 +271,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
 
   const handleAddItem = async (name: string, quantity: number) => {
     setActionError(null);
-    await fieldExecutionService.createItemOffline(activeJob.id, name, quantity);
+    await fieldExecutionService.createItemOffline(activeJob.id, name, quantity, staffId);
     markLocalSaved('Đã lưu món đồ mới trên thiết bị');
   };
 
@@ -262,7 +299,14 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     if (isTerminal) return;
     try {
       setActionError(null);
-      await fieldExecutionService.inspectItemOffline(activeJob.id, itemId, checkpoint, condition, note);
+      await fieldExecutionService.inspectItemOffline(
+        activeJob.id,
+        itemId,
+        checkpoint,
+        condition,
+        note,
+        staffId
+      );
       markLocalSaved('Đã lưu kiểm định trên thiết bị');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể lưu kiểm định');
@@ -304,6 +348,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     await fieldExecutionService.attachEvidenceOffline({
       jobId: activeJob.id,
       itemId: capturePreview.itemId,
+      staffId,
       type: selectedType,
       data: capturePreview.imageDataUrl,
       mimeType: capturePreview.mimeType,
@@ -312,6 +357,55 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     });
     setCapturePreview(null);
     markLocalSaved('Đã lưu ảnh bằng chứng vào bộ nhớ máy');
+  };
+
+  const fetchLatestServerJob = async (): Promise<JobModel | undefined> => {
+    const res = await authFetch(`/api/jobs/${encodeURIComponent(activeJob.id)}`, { actor: 'staff' });
+    if (!res.ok) return undefined;
+    const json = (await res.json()) as { success?: boolean; data?: JobModel };
+    return json.success && json.data ? json.data : undefined;
+  };
+
+  const handleRefreshTeamData = async () => {
+    if (isOffline) return;
+    try {
+      setIsRefreshingTeam(true);
+      setActionError(null);
+      await Promise.resolve(onTriggerSync?.());
+      const latest = await fetchLatestServerJob();
+      if (latest) {
+        await fieldExecutionService.seedOrMergeServerJobs([latest]);
+        markLocalSaved('Đã đồng bộ và gộp dữ liệu mới nhất từ nhóm');
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể đồng bộ dữ liệu nhóm');
+    } finally {
+      setIsRefreshingTeam(false);
+    }
+  };
+
+  const handleResolveConflictKeepServer = async (operationId: string) => {
+    try {
+      setActionError(null);
+      const latest = !isOffline ? await fetchLatestServerJob() : undefined;
+      await fieldExecutionService.resolveInspectionConflictKeepServer(activeJob.id, operationId, latest);
+      markLocalSaved('Đã giữ bản kiểm định từ máy chủ');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể xử lý xung đột');
+    }
+  };
+
+  const handleResolveConflictOverwrite = async (operationId: string) => {
+    try {
+      setActionError(null);
+      await fieldExecutionService.resolveInspectionConflictOverwrite(activeJob.id, operationId);
+      if (!isOffline) {
+        await Promise.resolve(onTriggerSync?.());
+      }
+      markLocalSaved('Đã chọn ghi đè bằng bản kiểm định của bạn');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể ghi đè kiểm định');
+    }
   };
 
   const handleProceedToDelivery = async () => {
@@ -499,7 +593,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
             <LocalSaveBadge label={localSave.label} savedAt={localSave.savedAt} />
           ) : null}
 
-          {localSyncStatus === SyncStatus.CONFLICT && (
+          {localSyncStatus === SyncStatus.CONFLICT && conflictOps.length === 0 && (
             <Alert
               type="error"
               showIcon
@@ -507,6 +601,34 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
               description="Dữ liệu công việc trên máy chủ đã thay đổi. Vui lòng kiểm tra hàng đợi đồng bộ hoặc làm mới dữ liệu."
             />
           )}
+
+          {conflictOps.map((op) => (
+            <Alert
+              key={op.operationId}
+              type="warning"
+              showIcon
+              message="Xung đột kiểm định đồ đạc với nhân viên khác"
+              description={op.errorMessage || 'Mục này đã được đồng đội kiểm định khác trên máy chủ.'}
+              action={
+                <Stack gap="xs">
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    onClick={() => handleResolveConflictKeepServer(op.operationId)}
+                  >
+                    Giữ bản đồng đội
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="danger"
+                    onClick={() => handleResolveConflictOverwrite(op.operationId)}
+                  >
+                    Ghi đè bản của tôi
+                  </Button>
+                </Stack>
+              }
+            />
+          ))}
 
           {(actionError || loadError) && (
             <Alert
@@ -672,6 +794,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                           onSelectCondition={handleSelectCondition}
                           onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
                           onRequestDelete={(it) => setDeletingItem(it)}
+                          staffNameMap={staffNameMap}
                           disabled={isTerminal}
                         />
                       );
@@ -714,6 +837,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                           evidenceUrls={evidenceUrls}
                           onSelectCondition={handleSelectCondition}
                           onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
+                          staffNameMap={staffNameMap}
                           disabled={isTerminal}
                         />
                       );
@@ -731,6 +855,11 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                     staffDisplayName || activeJob.assignedStaff?.displayName || 'Nhân viên hiện trường'
                   }
                   defaultSignerName={activeJob.booking?.customer?.displayName || ''}
+                  isOffline={isOffline}
+                  conflictCount={conflictOps.length}
+                  teamStats={teamStats}
+                  isRefreshingTeam={isRefreshingTeam}
+                  onRefreshTeamData={handleRefreshTeamData}
                   onComplete={handleCompleteJob}
                   disabled={isTerminal}
                 />

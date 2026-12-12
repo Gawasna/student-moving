@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Alert } from 'antd';
-import { AlertTriangle, CheckCircle2, ClipboardCheck, UserCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, RefreshCw, UserCheck, Users } from 'lucide-react';
 import {
   InspectionCheckpoint,
   ItemInspectionModel,
@@ -11,12 +11,24 @@ import {
 import { Box, Button, FormField, Input, Stack, Text } from '@/design-system';
 import { SignatureCanvas, SignatureCanvasHandle } from './SignatureCanvas';
 
+export interface TeamContributionStat {
+  staffId: string;
+  displayName: string;
+  itemCount: number;
+  evidenceCount: number;
+}
+
 export interface HandoverSummaryStepProps {
   items: ItemModel[];
   inspections: ItemInspectionModel[];
   evidences: LocalEvidenceRecord[];
   confirmedByName: string;
   defaultSignerName: string;
+  isOffline?: boolean;
+  conflictCount?: number;
+  teamStats?: TeamContributionStat[];
+  isRefreshingTeam?: boolean;
+  onRefreshTeamData?: () => Promise<void> | void;
   onComplete: (payload: {
     confirmedByName: string;
     signerName: string;
@@ -32,6 +44,11 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
   evidences,
   confirmedByName,
   defaultSignerName,
+  isOffline = false,
+  conflictCount = 0,
+  teamStats = [],
+  isRefreshingTeam = false,
+  onRefreshTeamData,
   onComplete,
   disabled = false,
 }) => {
@@ -52,6 +69,8 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
     );
     return isConditionDegraded(pickup?.condition, delivery?.condition);
   });
+
+  const signoffBlocked = disabled || isOffline || conflictCount > 0;
 
   const validateSigner = (val: string): string | null => {
     if (val.trim().length < 2) {
@@ -110,6 +129,51 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
               Tổng số đồ đạc kiểm kê: <strong>{items.length} món</strong> · Ảnh bằng chứng:{' '}
               <strong>{evidences.length} ảnh</strong>
             </Text>
+            {teamStats.length > 0 && (
+              <Stack gap="xs" style={{ marginTop: 4 }}>
+                <Text variant="caption" weight="semibold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Users size={14} aria-hidden="true" />
+                  <span>Đóng góp theo nhân viên ({teamStats.length} người):</span>
+                </Text>
+                {teamStats.map((stat) => (
+                  <Text key={stat.staffId} variant="caption">
+                    • {stat.displayName}: {stat.itemCount} món đồ · {stat.evidenceCount} ảnh
+                  </Text>
+                ))}
+              </Stack>
+            )}
+            {onRefreshTeamData && (
+              <div style={{ marginTop: 4 }}>
+                <Button
+                  htmlType="button"
+                  variant="secondary"
+                  size="small"
+                  loading={isRefreshingTeam}
+                  disabled={isOffline || disabled}
+                  onClick={() => onRefreshTeamData()}
+                  icon={<RefreshCw size={14} aria-hidden="true" />}
+                  style={{ minHeight: 40 }}
+                >
+                  Đồng bộ &amp; gộp dữ liệu nhóm
+                </Button>
+              </div>
+            )}
+            {isOffline && (
+              <Alert
+                type="warning"
+                showIcon
+                message="Cần kết nối mạng để gộp dữ liệu trước khi ký"
+                description="Vui lòng kết nối mạng (ra xe hoặc bật 4G) và đồng bộ dữ liệu nhóm trước khi khách hàng ký xác nhận."
+              />
+            )}
+            {conflictCount > 0 && (
+              <Alert
+                type="error"
+                showIcon
+                message={`Còn ${conflictCount} xung đột kiểm định chưa xử lý`}
+                description="Vui lòng chọn giữ bản đồng đội hoặc ghi đè ở thông báo phía trên trước khi ký hoàn tất."
+              />
+            )}
             {degradedItems.length > 0 && (
               <Alert
                 type="warning"
@@ -157,7 +221,7 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
                 }}
                 onBlur={() => setSignerError(validateSigner(signerName))}
                 placeholder="Nhập họ tên sinh viên ký nhận"
-                disabled={disabled || submitting}
+                disabled={signoffBlocked || submitting}
                 style={{ minHeight: 44 }}
               />
             </FormField>
@@ -167,7 +231,7 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Ví dụ: Đã bàn giao đầy đủ tại phòng trọ mới..."
-                disabled={disabled || submitting}
+                disabled={signoffBlocked || submitting}
                 style={{ minHeight: 44 }}
               />
             </FormField>
@@ -175,7 +239,7 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
             <SignatureCanvas
               ref={sigRef}
               error={signatureError}
-              disabled={disabled || submitting}
+              disabled={signoffBlocked || submitting}
               onChange={(drawn) => {
                 if (drawn && signatureError) setSignatureError(null);
               }}
@@ -185,7 +249,7 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
               htmlType="submit"
               variant="primary"
               loading={submitting}
-              disabled={disabled}
+              disabled={signoffBlocked}
               icon={<CheckCircle2 size={18} aria-hidden="true" />}
               style={{ minHeight: 48, width: '100%' }}
             >

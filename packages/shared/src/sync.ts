@@ -45,6 +45,8 @@ export interface InspectItemSyncPayload {
   condition: ItemCondition;
   note?: string;
   inspectedAt: string;
+  expectedUpdatedAt?: string | null;
+  forceOverwrite?: boolean;
 }
 
 export interface AttachEvidenceSyncPayload {

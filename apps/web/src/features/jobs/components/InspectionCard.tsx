@@ -29,6 +29,7 @@ export interface InspectionCardProps {
   ) => void;
   onCapturePhoto: (itemId: string, suggestedType: EvidenceType) => void;
   onRequestDelete?: (item: ItemModel) => void;
+  staffNameMap?: Record<string, string>;
   disabled?: boolean;
 }
 
@@ -49,6 +50,7 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
   onSelectCondition,
   onCapturePhoto,
   onRequestDelete,
+  staffNameMap,
   disabled = false,
 }) => {
   const activeInspection = mode === InspectionCheckpoint.PICKUP ? pickupInspection : deliveryInspection;
@@ -73,6 +75,23 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
             <Text variant="body" weight="semibold">
               {item.quantity}x {item.name}
             </Text>
+            {staffNameMap && (item.createdByStaffId || activeInspection?.inspectedByStaffId) && (
+              <Text variant="caption" style={{ display: 'block', marginTop: 2 }}>
+                {item.createdByStaffId && staffNameMap[item.createdByStaffId]
+                  ? `Tạo: ${staffNameMap[item.createdByStaffId]}`
+                  : ''}
+                {item.createdByStaffId &&
+                staffNameMap[item.createdByStaffId] &&
+                activeInspection?.inspectedByStaffId &&
+                staffNameMap[activeInspection.inspectedByStaffId]
+                  ? ' · '
+                  : ''}
+                {activeInspection?.inspectedByStaffId &&
+                staffNameMap[activeInspection.inspectedByStaffId]
+                  ? `Kiểm định: ${staffNameMap[activeInspection.inspectedByStaffId]}`
+                  : ''}
+              </Text>
+            )}
             <div style={{ marginTop: 4 }}>
               <DamageBadge
                 condition={activeInspection?.condition ?? ItemCondition.UNKNOWN}

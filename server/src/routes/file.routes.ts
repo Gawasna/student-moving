@@ -76,7 +76,10 @@ fileRouter.post(
         return;
       }
 
-      const job = await prisma.job.findUnique({ where: { id: jobId } });
+      const job = await prisma.job.findUnique({
+        where: { id: jobId },
+        include: { assignments: { select: { staffId: true } } },
+      });
       if (!job) {
         res.status(404).json({
           success: false,

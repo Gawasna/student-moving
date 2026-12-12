@@ -107,6 +107,8 @@ syncRouter.post('/', async (req: AuthenticatedRequest, res: Response<ApiResponse
               condition: payload.condition,
               note: payload.note,
               inspectedAt: payload.inspectedAt,
+              expectedUpdatedAt: payload.expectedUpdatedAt,
+              forceOverwrite: payload.forceOverwrite,
             },
             op.jobId
           );

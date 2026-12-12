@@ -208,6 +208,9 @@ model Staff {
   createdBookings        Booking[]              @relation("CoordinatorCreatedBookings")
   assignedBookings       Booking[]              @relation("CoordinatorAssignedBookings")
   attendanceLogs         StaffAttendanceLog[]
+  createdItems           Item[]
+  itemInspections        ItemInspection[]
+  capturedEvidences      Evidence[]
 
   @@map("staff")
 }
@@ -340,57 +343,66 @@ model JobAssignment {
 }
 
 model Item {
-  id        String   @id @default(uuid()) @db.Uuid
-  jobId     String   @map("job_id") @db.Uuid
-  name      String   @db.VarChar(255)
-  quantity  Int      @default(1)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  id               String   @id @default(uuid()) @db.Uuid
+  jobId            String   @map("job_id") @db.Uuid
+  createdByStaffId String?  @map("created_by_staff_id") @db.Uuid
+  name             String   @db.VarChar(255)
+  quantity         Int      @default(1)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  job         Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  inspections ItemInspection[]
-  evidences   Evidence[]
+  job            Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdByStaff Staff?           @relation(fields: [createdByStaffId], references: [id], onDelete: SetNull)
+  inspections    ItemInspection[]
+  evidences      Evidence[]
 
   @@index([jobId])
+  @@index([createdByStaffId])
   @@map("items")
 }
 
 model ItemInspection {
-  id          String               @id @default(uuid()) @db.Uuid
-  itemId      String               @map("item_id") @db.Uuid
-  checkpoint  InspectionCheckpoint
-  quantity    Int                  @default(1)
-  condition   ItemCondition        @default(GOOD)
-  note        String?              @db.Text
-  inspectedAt DateTime             @default(now()) @map("inspected_at") @db.Timestamptz
-  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  id                 String               @id @default(uuid()) @db.Uuid
+  itemId             String               @map("item_id") @db.Uuid
+  inspectedByStaffId String?              @map("inspected_by_staff_id") @db.Uuid
+  checkpoint         InspectionCheckpoint
+  quantity           Int                  @default(1)
+  condition          ItemCondition        @default(GOOD)
+  note               String?              @db.Text
+  inspectedAt        DateTime             @default(now()) @map("inspected_at") @db.Timestamptz
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz
 
-  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  item             Item   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  inspectedByStaff Staff? @relation(fields: [inspectedByStaffId], references: [id], onDelete: SetNull)
 
   @@unique([itemId, checkpoint])
+  @@index([inspectedByStaffId])
   @@map("item_inspections")
 }
 
 model Evidence {
-  id         String       @id @default(uuid()) @db.Uuid
-  jobId      String       @map("job_id") @db.Uuid
-  itemId     String?      @map("item_id") @db.Uuid
-  type       EvidenceType
-  storageKey String       @map("storage_key") @db.Text
-  mimeType   String       @map("mime_type") @db.VarChar(100)
-  fileSize   BigInt       @map("file_size")
-  capturedAt DateTime     @default(now()) @map("captured_at") @db.Timestamptz
-  latitude   Decimal?     @db.Decimal(10, 7)
-  longitude  Decimal?     @db.Decimal(10, 7)
-  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  id                String       @id @default(uuid()) @db.Uuid
+  jobId             String       @map("job_id") @db.Uuid
+  itemId            String?      @map("item_id") @db.Uuid
+  capturedByStaffId String?      @map("captured_by_staff_id") @db.Uuid
+  type              EvidenceType
+  storageKey        String       @map("storage_key") @db.Text
+  mimeType          String       @map("mime_type") @db.VarChar(100)
+  fileSize          BigInt       @map("file_size")
+  capturedAt        DateTime     @default(now()) @map("captured_at") @db.Timestamptz
+  latitude          Decimal?     @db.Decimal(10, 7)
+  longitude         Decimal?     @db.Decimal(10, 7)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
-  job  Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  item Item? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  job             Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  item            Item?  @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  capturedByStaff Staff? @relation(fields: [capturedByStaffId], references: [id], onDelete: SetNull)
 
   @@index([jobId])
   @@index([itemId])
+  @@index([capturedByStaffId])
   @@map("evidences")
 }
 

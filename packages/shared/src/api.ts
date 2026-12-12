@@ -290,6 +290,8 @@ export interface InspectItemRequest {
   condition: ItemCondition;
   note?: string;
   inspectedAt: string;
+  expectedUpdatedAt?: string | null;
+  forceOverwrite?: boolean;
 }
 
 export interface AttachEvidenceRequest {
@@ -370,8 +372,20 @@ export interface CustomerBookingTrackingDto {
   completionReceipt: CustomerBookingTrackingReceiptDto | null;
 }
 
+export interface CustomerBookingChecklistStaffDto {
+  id: string;
+  displayName: string;
+}
+
+export interface CustomerBookingChecklistDto {
+  items: ItemModel[];
+  evidences: EvidenceModel[];
+  assignedStaffList: CustomerBookingChecklistStaffDto[];
+}
+
 export interface CustomerBookingDetailDto extends BookingModel {
   tracking: CustomerBookingTrackingDto;
+  checklist?: CustomerBookingChecklistDto | null;
 }
 
 export interface CancelBookingRequest {
