@@ -231,8 +231,8 @@ function mapBookingBase(b: {
   dropoffLng: number | null;
   approachDistanceKm: unknown;
   transitDistanceKm: unknown;
-  approachPolyline: string | null;
-  transitPolyline: string | null;
+  approachPolyline?: string | null;
+  transitPolyline?: string | null;
   estimatedPrice: number | null;
   finalPrice: number | null;
   pricingSource: string;
@@ -381,6 +381,11 @@ bookingRouter.get(
         where: {
           ...(effectiveCustomerId ? { customerId: effectiveCustomerId } : {}),
           ...(statusParam ? { status: statusParam as BookingStatus } : {}),
+        },
+        omit: {
+          approachPolyline: true,
+          transitPolyline: true,
+          quoteBreakdown: true,
         },
         include: bookingInclude,
         orderBy: { createdAt: 'desc' },

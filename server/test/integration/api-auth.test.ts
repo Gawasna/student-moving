@@ -27,6 +27,8 @@ describe('API Integration: Authentication Pipeline', () => {
   const testStaffPassword = process.env.SEED_STAFF_PASSWORD || 'Staff@2026';
 
   let createdCustomerId: string;
+  let testStaffFixture: { id: string; phone: string };
+  let testCoordinatorFixture: { id: string; phone: string };
   let customerJwtToken: string;
   let customerRefreshToken: string;
   let staffJwtToken: string;
@@ -34,6 +36,30 @@ describe('API Integration: Authentication Pipeline', () => {
   let coordinatorJwtToken: string;
 
   before(async () => {
+    const hashed = await hashPassword(testStaffPassword);
+    const [createdStaff, createdCoordinator] = await Promise.all([
+      prisma.staff.create({
+        data: {
+          phone: `0973${uniqueSuffix}`,
+          displayName: 'Auth Test Field Staff',
+          passwordHash: hashed,
+          role: 'STAFF',
+          status: 'ACTIVE',
+        },
+      }),
+      prisma.staff.create({
+        data: {
+          phone: `0974${uniqueSuffix}`,
+          displayName: 'Auth Test Coordinator',
+          passwordHash: hashed,
+          role: 'COORDINATOR',
+          status: 'ACTIVE',
+        },
+      }),
+    ]);
+    testStaffFixture = { id: createdStaff.id, phone: createdStaff.phone };
+    testCoordinatorFixture = { id: createdCoordinator.id, phone: createdCoordinator.phone };
+
     const app = createApp();
     await new Promise<void>((resolve) => {
       server = app.listen(0, '127.0.0.1', () => {
@@ -47,11 +73,14 @@ describe('API Integration: Authentication Pipeline', () => {
   let inactiveStaffId: string;
 
   after(async () => {
-    if (inactiveStaffId) {
-      await prisma.staff.delete({ where: { id: inactiveStaffId } }).catch(() => {});
+    const staffIds = [inactiveStaffId, testStaffFixture?.id, testCoordinatorFixture?.id].filter(Boolean);
+    if (staffIds.length > 0) {
+      await prisma.authSession.deleteMany({ where: { actorId: { in: staffIds } } }).catch(() => {});
+      await prisma.staff.deleteMany({ where: { id: { in: staffIds } } }).catch(() => {});
     }
 
     if (createdCustomerId) {
+      await prisma.authSession.deleteMany({ where: { actorId: createdCustomerId } }).catch(() => {});
       await prisma.booking.deleteMany({ where: { customerId: createdCustomerId } }).catch(() => {});
       await prisma.customer.delete({ where: { id: createdCustomerId } }).catch(() => {});
     }
@@ -250,9 +279,7 @@ describe('API Integration: Authentication Pipeline', () => {
     });
 
     it('should reject staff login without password (HTTP 400 VALIDATION_ERROR)', async () => {
-      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
-      assert.ok(staffList.length > 0, 'Database seed must contain at least 1 active staff');
-      const sampleStaff = staffList[0];
+      const sampleStaff = testStaffFixture;
 
       const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
         method: 'POST',
@@ -269,8 +296,7 @@ describe('API Integration: Authentication Pipeline', () => {
     });
 
     it('should reject staff login with wrong password (HTTP 401 INVALID_CREDENTIALS)', async () => {
-      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
-      const sampleStaff = staffList[0];
+      const sampleStaff = testStaffFixture;
 
       const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
         method: 'POST',
@@ -288,9 +314,7 @@ describe('API Integration: Authentication Pipeline', () => {
     });
 
     it('should authenticate registered field staff and issue JWT token (HTTP 200)', async () => {
-      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
-      assert.ok(staffList.length > 0, 'Database seed must contain at least 1 active staff');
-      const sampleStaff = staffList[0];
+      const sampleStaff = testStaffFixture;
 
       const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
         method: 'POST',
@@ -314,9 +338,7 @@ describe('API Integration: Authentication Pipeline', () => {
     });
 
     it('should authenticate registered coordinator and issue JWT token (HTTP 200)', async () => {
-      const coordinatorList = await prisma.staff.findMany({ where: { role: 'COORDINATOR', status: 'ACTIVE' } });
-      assert.ok(coordinatorList.length > 0, 'Database seed must contain at least 1 active coordinator');
-      const sampleCoordinator = coordinatorList[0];
+      const sampleCoordinator = testCoordinatorFixture;
 
       const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
         method: 'POST',
@@ -339,8 +361,7 @@ describe('API Integration: Authentication Pipeline', () => {
     });
 
     it('should prevent role mismatch: field staff attempting coordinator login returns HTTP 403 ROLE_MISMATCH', async () => {
-      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
-      const sampleStaff = staffList[0];
+      const sampleStaff = testStaffFixture;
 
       const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
         method: 'POST',
@@ -359,8 +380,7 @@ describe('API Integration: Authentication Pipeline', () => {
     });
 
     it('should prevent role mismatch: coordinator attempting staff login returns HTTP 403 ROLE_MISMATCH', async () => {
-      const coordinatorList = await prisma.staff.findMany({ where: { role: 'COORDINATOR', status: 'ACTIVE' } });
-      const sampleCoordinator = coordinatorList[0];
+      const sampleCoordinator = testCoordinatorFixture;
 
       const res = await fetch(`${baseUrl}/api/v1/auth/staff/login`, {
         method: 'POST',
@@ -408,8 +428,7 @@ describe('API Integration: Authentication Pipeline', () => {
 
   describe('4. Legacy Login Endpoint Compatibility (POST /api/auth/login)', () => {
     it('should authenticate registered field staff on /api/auth/login (HTTP 200) and revoke prior staff session', async () => {
-      const staffList = await prisma.staff.findMany({ where: { role: 'STAFF', status: 'ACTIVE' } });
-      const sampleStaff = staffList[0];
+      const sampleStaff = testStaffFixture;
 
       const res = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
@@ -441,8 +460,7 @@ describe('API Integration: Authentication Pipeline', () => {
     });
 
     it('should authenticate registered coordinator on /api/auth/login (HTTP 200)', async () => {
-      const coordinatorList = await prisma.staff.findMany({ where: { role: 'COORDINATOR', status: 'ACTIVE' } });
-      const sampleCoordinator = coordinatorList[0];
+      const sampleCoordinator = testCoordinatorFixture;
 
       const res = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',

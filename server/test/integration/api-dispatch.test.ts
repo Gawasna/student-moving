@@ -241,4 +241,25 @@ describe('API Integration: Dispatch & Booking-to-Job Conversion', () => {
     });
     assert.equal(reassignRes.status, 409);
   });
+
+  it('5. PATCH /api/jobs/:id/assign rejects reassignment on terminal Job statuses', async () => {
+    assert.ok(createdJobId);
+    await prisma.job.update({
+      where: { id: createdJobId! },
+      data: { status: JobStatus.COMPLETED, completedAt: new Date() },
+    });
+
+    const res = await fetch(`${baseUrl}/api/jobs/${createdJobId}/assign`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${coordinatorToken}`,
+      },
+      body: JSON.stringify({ staffId: activeStaffId }),
+    });
+
+    assert.equal(res.status, 409);
+    const body = await res.json();
+    assert.equal(body.error?.code, 'STATE_TRANSITION_ERROR');
+  });
 });
