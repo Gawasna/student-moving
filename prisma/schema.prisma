@@ -17,6 +17,14 @@ enum StaffStatus {
   INACTIVE
 }
 
+enum StaffDutyStatus {
+  OFF_DUTY
+  AVAILABLE
+  ON_DUTY
+  BUSY
+  ON_LEAVE
+}
+
 enum BookingStatus {
   CREATED
   PENDING_CUSTOMER_CONFIRM
@@ -179,6 +187,9 @@ model Staff {
   passwordHash           String?                @map("password_hash") @db.Text
   role                   StaffRole              @default(STAFF)
   status                 StaffStatus            @default(ACTIVE)
+  dutyStatus             StaffDutyStatus        @default(OFF_DUTY) @map("duty_status")
+  lastCheckinAt          DateTime?              @map("last_checkin_at") @db.Timestamptz
+  lastCheckoutAt         DateTime?              @map("last_checkout_at") @db.Timestamptz
   createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz
   updatedAt              DateTime               @updatedAt @map("updated_at") @db.Timestamptz
   jobs                   Job[]
@@ -186,8 +197,25 @@ model Staff {
   coordinatorAssignments CoordinatorAssignment[]
   createdBookings        Booking[]              @relation("CoordinatorCreatedBookings")
   assignedBookings       Booking[]              @relation("CoordinatorAssignedBookings")
+  attendanceLogs         StaffAttendanceLog[]
 
   @@map("staff")
+}
+
+model StaffAttendanceLog {
+  id         String          @id @default(uuid()) @db.Uuid
+  staffId    String          @map("staff_id") @db.Uuid
+  dutyStatus StaffDutyStatus @map("duty_status")
+  action     String          @db.VarChar(120)
+  latitude   Float?
+  longitude  Float?
+  note       String?         @db.VarChar(500)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, createdAt])
+  @@map("staff_attendance_logs")
 }
 
 model Booking {

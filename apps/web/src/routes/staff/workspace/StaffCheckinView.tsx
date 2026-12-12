@@ -9,17 +9,23 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { JobModel, JobStatus } from '@student-moving/shared';
+import {
+  JobModel,
+  JobStatus,
+  StaffDutyStatus,
+  type StaffAttendanceSummaryDTO,
+} from '@student-moving/shared';
 import { Button, StatusBadge } from '@/design-system';
-import { StaffDutyStatus } from '../coordinator/types';
 import { coordinatorMockService } from '../coordinator/coordinatorMockService';
 import { mediaStorageService } from '../../../services/media-storage.service';
+import { staffAttendanceService } from '../../../services/staff-attendance.service';
 import { formatJobSchedule } from './jobQuickHelpers';
 import styles from './StaffWorkspace.module.css';
 
 export interface StaffCheckinViewProps {
   staffId: string;
   staffName: string;
+  authToken?: string;
   jobs: JobModel[];
   isOffline: boolean;
   onSelectJob: (jobId: string) => void;
@@ -39,6 +45,7 @@ interface StoredAttendanceState {
   checkedInAt: string | null;
   checkedOutAt: string | null;
   logs: AttendanceLogEntry[];
+  pendingSync?: boolean;
 }
 
 function getTodayKey(): string {
@@ -61,6 +68,7 @@ function readAttendanceState(staffId: string): StoredAttendanceState {
     checkedInAt: null,
     checkedOutAt: null,
     logs: [],
+    pendingSync: false,
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -81,6 +89,26 @@ function writeAttendanceState(staffId: string, state: StoredAttendanceState): vo
   } catch {
     // Ignore storage quota or privacy mode errors
   }
+}
+
+function mapSummaryToStored(summary: StaffAttendanceSummaryDTO): StoredAttendanceState {
+  return {
+    dateKey: getTodayKey(),
+    dutyStatus: summary.dutyStatus,
+    checkedInAt: summary.lastCheckinAt,
+    checkedOutAt: summary.lastCheckoutAt,
+    pendingSync: false,
+    logs: summary.logs.map((log) => ({
+      id: log.id,
+      action: log.action,
+      status: log.dutyStatus,
+      timestamp: log.createdAt,
+      coords:
+        typeof log.latitude === 'number' && typeof log.longitude === 'number'
+          ? { latitude: log.latitude, longitude: log.longitude }
+          : null,
+    })),
+  };
 }
 
 const DUTY_META: Record<
@@ -124,6 +152,7 @@ function formatClock(iso: string | null): string {
 export const StaffCheckinView: React.FC<StaffCheckinViewProps> = ({
   staffId,
   staffName,
+  authToken,
   jobs,
   isOffline,
   onSelectJob,
@@ -134,11 +163,44 @@ export const StaffCheckinView: React.FC<StaffCheckinViewProps> = ({
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'info'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'info' | 'warning'; text: string } | null>(
+    null
+  );
 
   useEffect(() => {
     setAttendance(readAttendanceState(staffId));
   }, [staffId]);
+
+  const syncWithServer = useCallback(async () => {
+    if (isOffline || !authToken) return;
+    const cached = readAttendanceState(staffId);
+    try {
+      if (cached.pendingSync) {
+        const latestLog = cached.logs[0];
+        const pushed = await staffAttendanceService.updateMyAttendance(authToken, {
+          dutyStatus: cached.dutyStatus,
+          action: latestLog?.action,
+          latitude: latestLog?.coords?.latitude ?? null,
+          longitude: latestLog?.coords?.longitude ?? null,
+        });
+        const syncedState = mapSummaryToStored(pushed);
+        setAttendance(syncedState);
+        writeAttendanceState(staffId, syncedState);
+        return;
+      }
+
+      const summary = await staffAttendanceService.getMyAttendance(authToken);
+      const nextState = mapSummaryToStored(summary);
+      setAttendance(nextState);
+      writeAttendanceState(staffId, nextState);
+    } catch {
+      // Retain local cache if backend endpoint is temporarily unavailable
+    }
+  }, [authToken, isOffline, staffId]);
+
+  useEffect(() => {
+    void syncWithServer();
+  }, [syncWithServer]);
 
   const refreshLocation = useCallback(async () => {
     setLocating(true);
@@ -172,6 +234,29 @@ export const StaffCheckinView: React.FC<StaffCheckinViewProps> = ({
     try {
       const latestCoords = coords ?? (await refreshLocation());
       const nowIso = new Date().toISOString();
+
+      if (!isOffline && authToken) {
+        try {
+          const summary = await staffAttendanceService.updateMyAttendance(authToken, {
+            dutyStatus: nextStatus,
+            action: actionLabel,
+            latitude: latestCoords?.latitude ?? null,
+            longitude: latestCoords?.longitude ?? null,
+          });
+          const synced = mapSummaryToStored(summary);
+          setAttendance(synced);
+          writeAttendanceState(staffId, synced);
+          await syncWithCoordinatorMock(nextStatus);
+          setFeedback({
+            type: 'success',
+            text: `${actionLabel} lúc ${formatClock(nowIso)} (đã lưu lên hệ thống).`,
+          });
+          return;
+        } catch {
+          // Fall back to local persistence with pendingSync flag
+        }
+      }
+
       const entry: AttendanceLogEntry = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         action: actionLabel,
@@ -188,7 +273,8 @@ export const StaffCheckinView: React.FC<StaffCheckinViewProps> = ({
             ? attendance.checkedInAt ?? nowIso
             : attendance.checkedInAt,
         checkedOutAt: nextStatus === StaffDutyStatus.OFF_DUTY ? nowIso : null,
-        logs: [entry, ...attendance.logs].slice(0, 12),
+        logs: [entry, ...attendance.logs].slice(0, 20),
+        pendingSync: true,
       };
 
       setAttendance(nextState);
@@ -196,10 +282,8 @@ export const StaffCheckinView: React.FC<StaffCheckinViewProps> = ({
       await syncWithCoordinatorMock(nextStatus);
 
       setFeedback({
-        type: 'success',
-        text: `${actionLabel} lúc ${formatClock(nowIso)}${
-          isOffline ? ' (đã lưu cục bộ trên thiết bị)' : ''
-        }.`,
+        type: 'warning',
+        text: `${actionLabel} lúc ${formatClock(nowIso)} (đã lưu cục bộ, sẽ tự đồng bộ khi có mạng).`,
       });
     } finally {
       setSubmitting(false);

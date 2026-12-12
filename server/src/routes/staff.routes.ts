@@ -1,0 +1,317 @@
+import { Router, Response } from 'express';
+import {
+  ApiResponse,
+  StaffAttendanceLogDTO,
+  StaffAttendanceSummaryDTO,
+  StaffDutyStatus,
+  StaffDutyUpdatedEvent,
+  UpdateStaffDutyStatusRequest,
+} from '@student-moving/shared';
+import { prisma } from '../db/prisma';
+import { authenticateToken, AuthenticatedRequest, requireRoles } from '../middlewares/auth.middleware';
+import { sendRouteError } from '../middlewares/errorHandler';
+import { realtimeHub } from '../realtime/socket';
+
+export const staffRouter = Router();
+
+staffRouter.use(authenticateToken);
+
+const VALID_DUTY_STATUSES = new Set<string>(Object.values(StaffDutyStatus));
+
+const DEFAULT_ACTION_LABEL: Record<StaffDutyStatus, string> = {
+  [StaffDutyStatus.OFF_DUTY]: 'Check-out kết thúc ca',
+  [StaffDutyStatus.AVAILABLE]: 'Check-in Sẵn sàng nhận việc',
+  [StaffDutyStatus.ON_DUTY]: 'Chuyển Đang làm việc',
+  [StaffDutyStatus.BUSY]: 'Chuyển Đang bận',
+  [StaffDutyStatus.ON_LEAVE]: 'Chuyển Nghỉ phép',
+};
+
+interface AttendanceLogRow {
+  id: string;
+  staffId: string;
+  dutyStatus: string;
+  action: string;
+  latitude: number | null;
+  longitude: number | null;
+  note: string | null;
+  createdAt: Date;
+}
+
+interface StaffDutyRow {
+  id: string;
+  displayName: string;
+  phone: string;
+  role: string;
+  status: string;
+  dutyStatus: StaffDutyStatus;
+  lastCheckinAt: Date | null;
+  lastCheckoutAt: Date | null;
+}
+
+// Local typed facade until `prisma generate` refreshes generated .d.ts after dev server restart
+type PrismaWithAttendance = typeof prisma & {
+  staffAttendanceLog: {
+    findMany: (args: {
+      where: { staffId: string; createdAt?: { gte: Date } };
+      orderBy: { createdAt: 'desc' };
+      take?: number;
+    }) => Promise<AttendanceLogRow[]>;
+    create: (args: {
+      data: {
+        staffId: string;
+        dutyStatus: StaffDutyStatus;
+        action: string;
+        latitude: number | null;
+        longitude: number | null;
+        note: string | null;
+      };
+    }) => Promise<AttendanceLogRow>;
+  };
+};
+
+function mapLogToDto(row: AttendanceLogRow): StaffAttendanceLogDTO {
+  return {
+    id: row.id,
+    staffId: row.staffId,
+    dutyStatus: row.dutyStatus as StaffDutyStatus,
+    action: row.action,
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
+    note: row.note ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function getStartOfToday(): Date {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+}
+
+async function applyDutyStatusChange(
+  staffId: string,
+  payload: UpdateStaffDutyStatusRequest
+): Promise<{ summary: StaffAttendanceSummaryDTO; event: StaffDutyUpdatedEvent }> {
+  const { dutyStatus, action, latitude, longitude, note } = payload;
+  const now = new Date();
+  const isCheckingOut =
+    dutyStatus === StaffDutyStatus.OFF_DUTY || dutyStatus === StaffDutyStatus.ON_LEAVE;
+
+  const existing = (await prisma.staff.findUnique({
+    where: { id: staffId },
+  })) as unknown as StaffDutyRow | null;
+
+  if (!existing) {
+    throw new Error('STAFF_NOT_FOUND');
+  }
+
+  const nextCheckinAt = !isCheckingOut ? existing.lastCheckinAt ?? now : existing.lastCheckinAt;
+  const nextCheckoutAt = isCheckingOut ? now : null;
+  const actionLabel =
+    typeof action === 'string' && action.trim()
+      ? action.trim().slice(0, 120)
+      : DEFAULT_ACTION_LABEL[dutyStatus];
+
+  const lat = typeof latitude === 'number' && Number.isFinite(latitude) ? latitude : null;
+  const lng = typeof longitude === 'number' && Number.isFinite(longitude) ? longitude : null;
+  const trimmedNote = typeof note === 'string' && note.trim() ? note.trim().slice(0, 500) : null;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const txTyped = tx as unknown as PrismaWithAttendance;
+
+    const updatedStaff = (await tx.staff.update({
+      where: { id: staffId },
+      data: {
+        dutyStatus,
+        lastCheckinAt: nextCheckinAt,
+        lastCheckoutAt: nextCheckoutAt,
+      } as Record<string, unknown>,
+    })) as unknown as StaffDutyRow;
+
+    await txTyped.staffAttendanceLog.create({
+      data: {
+        staffId,
+        dutyStatus,
+        action: actionLabel,
+        latitude: lat,
+        longitude: lng,
+        note: trimmedNote,
+      },
+    });
+
+    const todayLogs = await txTyped.staffAttendanceLog.findMany({
+      where: {
+        staffId,
+        createdAt: { gte: getStartOfToday() },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+
+    return { updatedStaff, todayLogs };
+  });
+
+  const event: StaffDutyUpdatedEvent = {
+    staffId: result.updatedStaff.id,
+    displayName: result.updatedStaff.displayName,
+    dutyStatus: result.updatedStaff.dutyStatus,
+    lastCheckinAt: result.updatedStaff.lastCheckinAt
+      ? result.updatedStaff.lastCheckinAt.toISOString()
+      : null,
+    lastCheckoutAt: result.updatedStaff.lastCheckoutAt
+      ? result.updatedStaff.lastCheckoutAt.toISOString()
+      : null,
+    updatedAt: now.toISOString(),
+  };
+
+  realtimeHub.emitToCoordinators('staff:duty_updated', event);
+
+  return {
+    summary: {
+      staffId: result.updatedStaff.id,
+      dutyStatus: result.updatedStaff.dutyStatus,
+      lastCheckinAt: event.lastCheckinAt,
+      lastCheckoutAt: event.lastCheckoutAt,
+      logs: result.todayLogs.map(mapLogToDto),
+    },
+    event,
+  };
+}
+
+// GET /api/staff/attendance/me
+staffRouter.get(
+  '/attendance/me',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<StaffAttendanceSummaryDTO>>) => {
+    try {
+      const staffId = req.user!.id;
+      const db = prisma as unknown as PrismaWithAttendance;
+
+      const [staffRow, todayLogs] = await Promise.all([
+        prisma.staff.findUnique({ where: { id: staffId } }) as Promise<StaffDutyRow | null>,
+        db.staffAttendanceLog.findMany({
+          where: {
+            staffId,
+            createdAt: { gte: getStartOfToday() },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+      ]);
+
+      if (!staffRow) {
+        res.status(404).json({
+          success: false,
+          error: { code: 'STAFF_NOT_FOUND', message: 'Không tìm thấy hồ sơ nhân sự.' },
+        });
+        return;
+      }
+
+      res.json({
+        success: true,
+        data: {
+          staffId: staffRow.id,
+          dutyStatus: staffRow.dutyStatus ?? StaffDutyStatus.OFF_DUTY,
+          lastCheckinAt: staffRow.lastCheckinAt ? staffRow.lastCheckinAt.toISOString() : null,
+          lastCheckoutAt: staffRow.lastCheckoutAt ? staffRow.lastCheckoutAt.toISOString() : null,
+          logs: todayLogs.map(mapLogToDto),
+        },
+      });
+    } catch (error) {
+      sendRouteError(req, res, error, 'FETCH_ATTENDANCE_FAILED');
+    }
+  }
+);
+
+// PATCH /api/staff/attendance/me
+staffRouter.patch(
+  '/attendance/me',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<StaffAttendanceSummaryDTO>>) => {
+    try {
+      const body = req.body as Partial<UpdateStaffDutyStatusRequest>;
+      if (!body.dutyStatus || !VALID_DUTY_STATUSES.has(body.dutyStatus)) {
+        res.status(400).json({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'Trạng thái ca trực (dutyStatus) không hợp lệ.' },
+        });
+        return;
+      }
+
+      const { summary } = await applyDutyStatusChange(
+        req.user!.id,
+        body as UpdateStaffDutyStatusRequest
+      );
+      res.json({ success: true, data: summary });
+    } catch (error) {
+      if ((error as Error).message === 'STAFF_NOT_FOUND') {
+        res.status(404).json({
+          success: false,
+          error: { code: 'STAFF_NOT_FOUND', message: 'Không tìm thấy hồ sơ nhân sự.' },
+        });
+        return;
+      }
+      sendRouteError(req, res, error, 'UPDATE_ATTENDANCE_FAILED');
+    }
+  }
+);
+
+// GET /api/staff/duty-statuses (Coordinator overview)
+staffRouter.get(
+  '/duty-statuses',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<StaffDutyUpdatedEvent[]>>) => {
+    try {
+      const rows = (await prisma.staff.findMany({
+        where: { status: 'ACTIVE' },
+        orderBy: { displayName: 'asc' },
+      })) as unknown as StaffDutyRow[];
+
+      res.json({
+        success: true,
+        data: rows.map((row) => ({
+          staffId: row.id,
+          displayName: row.displayName,
+          dutyStatus: row.dutyStatus ?? StaffDutyStatus.OFF_DUTY,
+          lastCheckinAt: row.lastCheckinAt ? row.lastCheckinAt.toISOString() : null,
+          lastCheckoutAt: row.lastCheckoutAt ? row.lastCheckoutAt.toISOString() : null,
+          updatedAt: new Date().toISOString(),
+        })),
+      });
+    } catch (error) {
+      sendRouteError(req, res, error, 'FETCH_STAFF_DUTY_STATUSES_FAILED');
+    }
+  }
+);
+
+// PATCH /api/staff/:id/duty-status (Coordinator override)
+staffRouter.patch(
+  '/:id/duty-status',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<StaffAttendanceSummaryDTO>>) => {
+    try {
+      const body = req.body as Partial<UpdateStaffDutyStatusRequest>;
+      if (!body.dutyStatus || !VALID_DUTY_STATUSES.has(body.dutyStatus)) {
+        res.status(400).json({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'Trạng thái ca trực (dutyStatus) không hợp lệ.' },
+        });
+        return;
+      }
+
+      const { summary } = await applyDutyStatusChange(
+        req.params.id,
+        body as UpdateStaffDutyStatusRequest
+      );
+      res.json({ success: true, data: summary });
+    } catch (error) {
+      if ((error as Error).message === 'STAFF_NOT_FOUND') {
+        res.status(404).json({
+          success: false,
+          error: { code: 'STAFF_NOT_FOUND', message: 'Không tìm thấy nhân sự.' },
+        });
+        return;
+      }
+      sendRouteError(req, res, error, 'UPDATE_STAFF_DUTY_STATUS_FAILED');
+    }
+  }
+);

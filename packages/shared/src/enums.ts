@@ -10,6 +10,15 @@ export const StaffStatus = {
 } as const;
 export type StaffStatus = (typeof StaffStatus)[keyof typeof StaffStatus];
 
+export const StaffDutyStatus = {
+  OFF_DUTY: 'OFF_DUTY',
+  AVAILABLE: 'AVAILABLE',
+  ON_DUTY: 'ON_DUTY',
+  BUSY: 'BUSY',
+  ON_LEAVE: 'ON_LEAVE',
+} as const;
+export type StaffDutyStatus = (typeof StaffDutyStatus)[keyof typeof StaffDutyStatus];
+
 export const BookingStatus = {
   CREATED: 'CREATED',
   PENDING_CUSTOMER_CONFIRM: 'PENDING_CUSTOMER_CONFIRM',

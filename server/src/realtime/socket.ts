@@ -505,6 +505,10 @@ export const realtimeHub = {
     ioInstance?.to(`user:${userId}`).emit(event, payload);
   },
 
+  emitToCoordinators(event: string, payload: unknown): void {
+    ioInstance?.to(COORDINATOR_PRESENCE_ROOM).emit(event, payload);
+  },
+
   emitToRoom(roomId: string, event: string, payload: unknown): void {
     ioInstance?.to(`room:${roomId}`).emit(event, payload);
   },

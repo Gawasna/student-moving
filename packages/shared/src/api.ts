@@ -5,6 +5,7 @@ import {
   ItemCondition,
   JobStatus,
   PricingSource,
+  StaffDutyStatus,
   StaffStatus
 } from './enums.js';
 import {
@@ -372,3 +373,38 @@ export interface CancelBookingResponse {
 export type CustomerBookingsListResponse = CustomerBookingDetailDto[];
 export type CustomerBookingDetailResponse = CustomerBookingDetailDto;
 
+export interface StaffAttendanceLogDTO {
+  id: string;
+  staffId: string;
+  dutyStatus: StaffDutyStatus;
+  action: string;
+  latitude: number | null;
+  longitude: number | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface StaffAttendanceSummaryDTO {
+  staffId: string;
+  dutyStatus: StaffDutyStatus;
+  lastCheckinAt: string | null;
+  lastCheckoutAt: string | null;
+  logs: StaffAttendanceLogDTO[];
+}
+
+export interface UpdateStaffDutyStatusRequest {
+  dutyStatus: StaffDutyStatus;
+  action?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  note?: string;
+}
+
+export interface StaffDutyUpdatedEvent {
+  staffId: string;
+  displayName: string;
+  dutyStatus: StaffDutyStatus;
+  lastCheckinAt: string | null;
+  lastCheckoutAt: string | null;
+  updatedAt: string;
+}

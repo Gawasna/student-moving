@@ -29,6 +29,10 @@ import {
   StaffProfile,
   StaffSkillTag,
 } from '../types';
+import { StaffDutyStatus as SharedStaffDutyStatus, type StaffDutyUpdatedEvent } from '@student-moving/shared';
+import { authService } from '../../../../services/auth.service';
+import { staffAttendanceService } from '../../../../services/staff-attendance.service';
+import { connectRealtimeSocket } from '../../../../features/chat/chat.service';
 import {
   CoordinatorMockService,
   coordinatorMockService,
@@ -73,6 +77,24 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
     setIsLoading(true);
     try {
       const fetched = await service.getStaffList();
+      const token = authService.getStaffSession()?.token;
+      if (token) {
+        try {
+          const liveStatuses = await staffAttendanceService.listDutyStatuses(token);
+          const statusById = new Map(liveStatuses.map((item) => [item.staffId, item]));
+          setStaffList(
+            fetched.map((staff) => {
+              const live = statusById.get(staff.id);
+              return live
+                ? { ...staff, dutyStatus: live.dutyStatus as unknown as StaffDutyStatus }
+                : staff;
+            })
+          );
+          return;
+        } catch {
+          // Fall back to mock list when backend is unavailable
+        }
+      }
       setStaffList(fetched);
     } catch (err) {
       console.error('Failed to load staff list:', err);
@@ -80,6 +102,25 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
       setIsLoading(false);
     }
   }, [service]);
+
+  useEffect(() => {
+    const token = authService.getStaffSession()?.token;
+    if (!token) return;
+    const socket = connectRealtimeSocket(token);
+    const handleDutyUpdated = (event: StaffDutyUpdatedEvent) => {
+      setStaffList((prev) =>
+        prev.map((s) =>
+          s.id === event.staffId
+            ? { ...s, dutyStatus: event.dutyStatus as unknown as StaffDutyStatus }
+            : s
+        )
+      );
+    };
+    socket.on('staff:duty_updated', handleDutyUpdated);
+    return () => {
+      socket.off('staff:duty_updated', handleDutyUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     if (!initialStaff) {
@@ -91,6 +132,14 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
   const handleUpdateDutyStatus = async (staffId: string, newStatus: StaffDutyStatus) => {
     try {
       await service.updateStaffDutyStatus(staffId, newStatus);
+      const token = authService.getStaffSession()?.token;
+      if (token) {
+        void staffAttendanceService
+          .updateStaffDutyStatus(token, staffId, {
+            dutyStatus: newStatus as unknown as SharedStaffDutyStatus,
+          })
+          .catch(() => {});
+      }
       setStaffList((prev) =>
         prev.map((s) => (s.id === staffId ? { ...s, dutyStatus: newStatus } : s))
       );
