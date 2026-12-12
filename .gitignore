@@ -74,3 +74,5 @@ AGENTS.md
 *.md
 .jubilant
 .scratchs
+apps/android/android/app/google-services.json
+studentmoving-8241f-firebase-adminsdk-fbsvc-d9e5023eab.json

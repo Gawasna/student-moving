@@ -1,10 +1,25 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   PushNotifications,
   type PushNotificationSchema,
   type Token,
 } from '@capacitor/push-notifications';
 import { PushPlatform } from '@student-moving/shared';
+
+interface DeviceBridgeNotifyPlugin {
+  showSystemNotification(options: { title: string; body: string }): Promise<{ shown: boolean }>;
+}
+
+const DeviceBridgeNotify = registerPlugin<DeviceBridgeNotifyPlugin>('DeviceBridge');
+
+export async function showNativeSystemNotification(title: string, body: string): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await DeviceBridgeNotify.showSystemNotification({ title, body });
+  } catch {
+    // Ignore native notification errors
+  }
+}
 
 export interface RegisteredPushToken {
   platform: PushPlatform;
@@ -83,6 +98,9 @@ export class CapacitorPushAdapter implements PushNotificationPort {
     const handlePromise = PushNotifications.addListener(
       'pushNotificationReceived',
       (notification: PushNotificationSchema) => {
+        const title = notification.title || 'Student Moving';
+        const body = notification.body || '';
+        void showNativeSystemNotification(title, body);
         handler({
           title: notification.title,
           body: notification.body,
