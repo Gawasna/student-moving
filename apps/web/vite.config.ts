@@ -4,6 +4,10 @@ import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 
 export default defineConfig({
+  envDir: path.resolve(__dirname, '../..'),
+  optimizeDeps: {
+    exclude: ['maplibre-gl'],
+  },
   plugins: [
     react(),
     VitePWA({
@@ -47,11 +51,42 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:4000',
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            const code = (err as NodeJS.ErrnoException).code;
+            if (code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'ECONNABORTED') {
+              console.warn(`[vite-proxy] /api backend unavailable (${code})`);
+              return;
+            }
+            console.error('[vite-proxy] /api error:', err.message);
+          });
+        },
       },
       '/socket.io': {
         target: 'http://localhost:4000',
         ws: true,
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            const code = (err as NodeJS.ErrnoException).code;
+            if (code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'ECONNABORTED') {
+              if (code !== 'ECONNABORTED') {
+                console.warn(`[vite-proxy] /socket.io connection reset (${code})`);
+              }
+              return;
+            }
+            console.error('[vite-proxy] /socket.io error:', err.message);
+          });
+          proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
+            socket.on('error', (err) => {
+              const code = (err as NodeJS.ErrnoException).code;
+              if (code === 'ECONNRESET' || code === 'ECONNABORTED' || code === 'EPIPE') {
+                return;
+              }
+              console.warn('[vite-proxy] ws socket error:', err.message);
+            });
+          });
+        },
       },
     },
   },

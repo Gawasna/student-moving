@@ -16,7 +16,9 @@ import {
   buildLoginRedirectPath,
   isCustomerProtectedNav,
   isCustomerProtectedPath,
+  isStaffPortalNav,
   resolveCustomerRouteGuard,
+  resolveStaffPortalRouteGuard,
 } from '../src/routes/bookingAuthGuard';
 import type { CustomerBookingPageProps } from '../src/features/customer/CustomerBookingPage';
 import { setupWebTestEnvironment } from './setup';
@@ -162,6 +164,79 @@ describe('Booking Auth Guard (Route, CTA, Form & Service)', () => {
       const redirectedLogin = resolveCustomerRouteGuard('/login', '?redirect=%2Fbooking', false);
       assert.equal(redirectedLogin.nav, 'login');
       assert.equal(redirectedLogin.redirectUrl, '/booking');
+    });
+
+    it('enforces strict role-based redirects for /staff-login, /staff, and /coordinator', () => {
+      assert.equal(isStaffPortalNav('staff-login'), true);
+      assert.equal(isStaffPortalNav('staff'), true);
+      assert.equal(isStaffPortalNav('coordinator'), true);
+      assert.equal(isStaffPortalNav('home'), false);
+
+      assert.equal(resolveCustomerRouteGuard('/staff-login', '', false).nav, 'staff-login');
+      assert.equal(resolveCustomerRouteGuard('/staff', '', false).nav, 'staff');
+      assert.equal(resolveCustomerRouteGuard('/coordinator', '', false).nav, 'coordinator');
+
+      // Unauthenticated: /staff -> /staff-login?role=staff, /coordinator -> /staff-login?role=coordinator
+      assert.deepStrictEqual(resolveStaffPortalRouteGuard('/staff', '', null), {
+        nav: 'staff-login',
+        path: '/staff-login?role=staff',
+        roleParam: 'staff',
+        shouldReplaceUrl: true,
+      });
+      assert.deepStrictEqual(resolveStaffPortalRouteGuard('/coordinator', '', null), {
+        nav: 'staff-login',
+        path: '/staff-login?role=coordinator',
+        roleParam: 'coordinator',
+        shouldReplaceUrl: true,
+      });
+      assert.deepStrictEqual(resolveStaffPortalRouteGuard('/staff-login', '?role=coordinator', null), {
+        nav: 'staff-login',
+        path: '/staff-login?role=coordinator',
+        roleParam: 'coordinator',
+        shouldReplaceUrl: false,
+      });
+
+      // Authenticated STAFF: strictly /staff
+      assert.deepStrictEqual(resolveStaffPortalRouteGuard('/coordinator', '', 'STAFF'), {
+        nav: 'staff',
+        path: '/staff',
+        roleParam: null,
+        shouldReplaceUrl: true,
+      });
+      assert.deepStrictEqual(resolveStaffPortalRouteGuard('/staff-login', '?role=coordinator', 'STAFF'), {
+        nav: 'staff',
+        path: '/staff',
+        roleParam: null,
+        shouldReplaceUrl: true,
+      });
+      assert.deepStrictEqual(resolveStaffPortalRouteGuard('/staff', '', 'STAFF'), {
+        nav: 'staff',
+        path: '/staff',
+        roleParam: null,
+        shouldReplaceUrl: false,
+      });
+
+      // Authenticated COORDINATOR: strictly /coordinator
+      assert.deepStrictEqual(resolveStaffPortalRouteGuard('/staff', '', 'COORDINATOR'), {
+        nav: 'coordinator',
+        path: '/coordinator',
+        roleParam: null,
+        shouldReplaceUrl: true,
+      });
+      assert.deepStrictEqual(resolveStaffPortalRouteGuard('/staff-login', '?role=staff', 'COORDINATOR'), {
+        nav: 'coordinator',
+        path: '/coordinator',
+        roleParam: null,
+        shouldReplaceUrl: true,
+      });
+      assert.deepStrictEqual(resolveStaffPortalRouteGuard('/coordinator', '', 'COORDINATOR'), {
+        nav: 'coordinator',
+        path: '/coordinator',
+        roleParam: null,
+        shouldReplaceUrl: false,
+      });
+
+      assert.equal(resolveStaffPortalRouteGuard('/booking', '', 'COORDINATOR'), null);
     });
   });
 

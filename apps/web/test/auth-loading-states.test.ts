@@ -491,8 +491,23 @@ describe('Auth Flow Loading & Transition States', () => {
       );
     });
 
+    const coordProfileTrigger = container.querySelector(
+      'button[aria-label^="Tài khoản điều phối viên"]'
+    ) as HTMLButtonElement | null;
+    assert.ok(coordProfileTrigger, 'Coordinator profile trigger should exist');
+
     await act(async () => {
-      findButtonByText('Đăng xuất', container)!.click();
+      coordProfileTrigger!.click();
+    });
+    await flushUi();
+
+    const coordLogoutMenuItem = Array.from(
+      dom.window.document.body.querySelectorAll('[role="menuitem"], li')
+    ).find((el) => el.textContent?.includes('Đăng xuất')) as HTMLElement | undefined;
+    assert.ok(coordLogoutMenuItem, 'Coordinator dropdown should contain Đăng xuất');
+
+    await act(async () => {
+      coordLogoutMenuItem!.click();
     });
     await flushUi();
 

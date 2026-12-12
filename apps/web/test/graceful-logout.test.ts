@@ -272,13 +272,23 @@ describe('Graceful Logout Flow', () => {
         );
       });
 
-      const logoutTrigger = container.querySelector(
-        'button[aria-label="Đăng xuất"]'
+      const profileTrigger = container.querySelector(
+        'button[aria-label^="Tài khoản điều phối viên"]'
       ) as HTMLButtonElement | null;
-      assert.ok(logoutTrigger);
+      assert.ok(profileTrigger, 'Coordinator profile dropdown trigger should exist');
 
       await act(async () => {
-        logoutTrigger!.click();
+        profileTrigger!.click();
+      });
+      await flushUi();
+
+      const menuLogoutItem = Array.from(dom.window.document.body.querySelectorAll('[role="menuitem"], li')).find(
+        (el) => el.textContent?.includes('Đăng xuất')
+      ) as HTMLElement | undefined;
+      assert.ok(menuLogoutItem, 'Dropdown menu should contain Đăng xuất item');
+
+      await act(async () => {
+        menuLogoutItem!.click();
       });
       await flushUi();
 

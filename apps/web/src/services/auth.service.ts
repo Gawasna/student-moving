@@ -66,6 +66,27 @@ class AuthService {
   private staffLogoutInFlight: Promise<void> | null = null;
   private customerRefreshInFlight: Promise<string | null> | null = null;
   private staffRefreshInFlight: Promise<string | null> | null = null;
+  private listeners = new Set<() => void>();
+
+  /**
+   * Subscribe to customer/staff session updates (set, refresh, clear)
+   */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notifyListeners(): void {
+    for (const listener of [...this.listeners]) {
+      try {
+        listener();
+      } catch {
+        // Ignore subscriber errors so other listeners still receive updates
+      }
+    }
+  }
 
   private async notifyServerLogout(token: string | undefined, refreshToken?: string): Promise<void> {
     if ((!token && !refreshToken) || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
@@ -183,6 +204,7 @@ class AuthService {
    */
   setSession(session: CustomerSession): void {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    this.notifyListeners();
   }
 
   /**
@@ -190,6 +212,7 @@ class AuthService {
    */
   clearSession(): void {
     localStorage.removeItem(SESSION_STORAGE_KEY);
+    this.notifyListeners();
   }
 
   /**
@@ -454,10 +477,12 @@ class AuthService {
 
   setStaffSession(session: StaffSession): void {
     localStorage.setItem(STAFF_SESSION_STORAGE_KEY, JSON.stringify(session));
+    this.notifyListeners();
   }
 
   clearStaffSession(): void {
     localStorage.removeItem(STAFF_SESSION_STORAGE_KEY);
+    this.notifyListeners();
   }
 
   isStaffAuthenticated(): boolean {
@@ -581,6 +606,13 @@ class AuthService {
       return session.token;
     }
     return this.performTokenRefresh('staff');
+  }
+
+  /**
+   * Refresh access token for the given actor using the in-flight deduplication lock
+   */
+  async refreshToken(actor: 'customer' | 'staff'): Promise<string | null> {
+    return this.performTokenRefresh(actor);
   }
 
   /**
