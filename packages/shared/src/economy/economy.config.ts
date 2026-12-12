@@ -28,7 +28,7 @@ export const DEFAULT_ECONOMY_CONFIG: EconomyConfig = {
         { upToKm: 10, ratePerKmVnd: 10000 },
         { upToKm: null, ratePerKmVnd: 8000 },
       ],
-      laborRatePerHelperVnd: 100000,
+      laborRatePerHelperVnd: 65000,
     },
     VAN_500: {
       label: 'Xe tải Van 500kg',
@@ -39,7 +39,7 @@ export const DEFAULT_ECONOMY_CONFIG: EconomyConfig = {
         { upToKm: 10, ratePerKmVnd: 12000 },
         { upToKm: null, ratePerKmVnd: 9000 },
       ],
-      laborRatePerHelperVnd: 120000,
+      laborRatePerHelperVnd: 80000,
     },
     TRUCK_1000: {
       label: 'Xe tải nhỏ 1 – 1.25 tấn',
@@ -50,7 +50,7 @@ export const DEFAULT_ECONOMY_CONFIG: EconomyConfig = {
         { upToKm: 10, ratePerKmVnd: 14000 },
         { upToKm: null, ratePerKmVnd: 10000 },
       ],
-      laborRatePerHelperVnd: 140000,
+      laborRatePerHelperVnd: 95000,
     },
   },
   bulkyItemRatesVnd: {

@@ -38,9 +38,9 @@ test('calculateEconomyQuote handles 3.04km within tolerance & free radius (3 sce
     laborHelperCount: 1,
     bulkyItems: [{ type: 'REFRIGERATOR', quantity: 1 }],
   });
-  assert.equal(s2.subtotals.laborVnd, 120000);
+  assert.equal(s2.subtotals.laborVnd, 80000);
   assert.equal(s2.subtotals.bulkyItemsVnd, 30000);
-  assert.equal(s2.baseTotalVnd, 275000);
+  assert.equal(s2.baseTotalVnd, 235000);
 
   // Scenario 3: 2 helpers + fridge + washing machine + 1st floor stairs (1 level above ground)
   const s3 = calculateEconomyQuote({
@@ -57,7 +57,7 @@ test('calculateEconomyQuote handles 3.04km within tolerance & free radius (3 sce
     ],
     dropoffAccess: { stairFloors: 1, hasElevator: false, alleyDistanceMeters: 10 },
   });
-  assert.equal(s3.baseTotalVnd, 450000);
+  assert.equal(s3.baseTotalVnd, 370000);
 });
 
 test('calculateEconomyQuote charges only excess approach distance and caps deadhead fee', () => {
@@ -153,7 +153,7 @@ test('calculateEconomySettlement reconciles locked quote with post-confirm adjus
     laborHelperCount: 1,
     bulkyItems: [{ type: 'REFRIGERATOR', quantity: 1 }],
   });
-  assert.equal(locked.baseTotalVnd, 275000);
+  assert.equal(locked.baseTotalVnd, 235000);
 
   const settlement = calculateEconomySettlement(locked, [
     {
@@ -176,12 +176,12 @@ test('calculateEconomySettlement reconciles locked quote with post-confirm adjus
     },
   ]);
 
-  assert.equal(settlement.lockedBaseTotalVnd, 275000);
+  assert.equal(settlement.lockedBaseTotalVnd, 235000);
   assert.equal(settlement.adjustmentTotalVnd, 20000);
-  assert.equal(settlement.finalTotalVnd, 295000);
+  assert.equal(settlement.finalTotalVnd, 255000);
   assert.equal(settlement.categoryTotals.BULKY_ITEM, 0);
   assert.equal(settlement.categoryTotals.FRICTION, 50000);
-  assert.equal(settlement.categoryTotals.LABOR, 120000);
+  assert.equal(settlement.categoryTotals.LABOR, 80000);
   assert.equal(settlement.categoryTotals.TRANSPORT, 125000);
 });
 
