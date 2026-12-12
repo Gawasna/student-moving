@@ -10,11 +10,12 @@ import {
   UpdateBookingPricingRequest,
 } from '@student-moving/shared';
 import { authFetch } from './http';
+import { resolveApiPath } from './api-url';
 
 export const mapService = {
   async getConfig(): Promise<MapConfigResponse> {
     try {
-      const res = await fetch('/api/map/config');
+      const res = await fetch(resolveApiPath('/api/map/config'));
       const json = (await res.json()) as ApiResponse<MapConfigResponse>;
       if (res.ok && json.success && json.data) {
         return json.data;
@@ -28,7 +29,7 @@ export const mapService = {
   async geocode(query: string): Promise<GeocodeCandidate[]> {
     const trimmed = query.trim();
     if (trimmed.length < 2) return [];
-    const res = await fetch(`/api/map/geocode?q=${encodeURIComponent(trimmed)}`);
+    const res = await fetch(resolveApiPath(`/api/map/geocode?q=${encodeURIComponent(trimmed)}`));
     const json = (await res.json()) as ApiResponse<GeocodeCandidate[]>;
     if (!res.ok || !json.success || !json.data) {
       throw new Error(json.error?.message || 'Không thể tìm kiếm địa chỉ trên bản đồ.');
@@ -37,7 +38,7 @@ export const mapService = {
   },
 
   async getPlaceDetail(placeId: string): Promise<GeocodeCandidate> {
-    const res = await fetch(`/api/map/place-detail?placeId=${encodeURIComponent(placeId)}`);
+    const res = await fetch(resolveApiPath(`/api/map/place-detail?placeId=${encodeURIComponent(placeId)}`));
     const json = (await res.json()) as ApiResponse<GeocodeCandidate>;
     if (!res.ok || !json.success || !json.data) {
       throw new Error(json.error?.message || 'Không thể lấy tọa độ địa điểm đã chọn.');
@@ -48,7 +49,7 @@ export const mapService = {
   async reverseGeocode(point: GeoPoint): Promise<string | null> {
     try {
       const res = await fetch(
-        `/api/map/reverse?lat=${encodeURIComponent(point.latitude)}&lng=${encodeURIComponent(point.longitude)}`
+        resolveApiPath(`/api/map/reverse?lat=${encodeURIComponent(point.latitude)}&lng=${encodeURIComponent(point.longitude)}`)
       );
       const json = (await res.json()) as ApiResponse<{ displayName: string | null }>;
       if (res.ok && json.success && json.data?.displayName) {
@@ -64,7 +65,7 @@ export const mapService = {
     pickup: GeoPoint,
     dropoff: GeoPoint
   ): Promise<RoutePreviewResponse> {
-    const res = await fetch('/api/map/quote', {
+    const res = await fetch(resolveApiPath('/api/map/quote'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pickup, dropoff }),
@@ -83,7 +84,7 @@ export const mapService = {
     origin: GeoPoint,
     destination: GeoPoint
   ): Promise<DirectionsResponse> {
-    const res = await fetch('/api/map/directions', {
+    const res = await fetch(resolveApiPath('/api/map/directions'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ origin, destination }),

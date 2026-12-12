@@ -1,3 +1,5 @@
+import { resolveApiPath } from './api-url';
+
 /**
  * Customer Authentication Service
  * Manages customer registration, login, and session persistence in Secure LocalStorage.
@@ -94,7 +96,7 @@ class AuthService {
       return;
     }
     try {
-      await fetch('/api/v1/auth/logout', {
+      await fetch(resolveApiPath('/api/v1/auth/logout'), {
         method: 'POST',
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -280,7 +282,7 @@ class AuthService {
 
     try {
       const res = await fetch(
-        `/api/v1/auth/check-phone?phone=${encodeURIComponent(trimmed)}`,
+        resolveApiPath(`/api/v1/auth/check-phone?phone=${encodeURIComponent(trimmed)}`),
         signal ? { signal } : undefined
       );
 
@@ -320,7 +322,7 @@ class AuthService {
     }
 
     try {
-      const res = await fetch('/api/v1/auth/customer/signup', {
+      const res = await fetch(resolveApiPath('/api/v1/auth/customer/signup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -404,7 +406,7 @@ class AuthService {
     }
 
     try {
-      const res = await fetch('/api/v1/auth/customer/login', {
+      const res = await fetch(resolveApiPath('/api/v1/auth/customer/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -509,7 +511,7 @@ class AuthService {
     const sendRequest = async (token: string) => {
       const formData = new FormData();
       formData.append('file', file);
-      return fetch('/api/staff/me/avatar', {
+      return fetch(resolveApiPath('/api/staff/me/avatar'), {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -545,7 +547,7 @@ class AuthService {
     }
 
     const sendRequest = async (token: string) =>
-      fetch('/api/staff/me/avatar', {
+      fetch(resolveApiPath('/api/staff/me/avatar'), {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -617,7 +619,7 @@ class AuthService {
       }
 
       try {
-        const res = await fetch('/api/v1/auth/refresh', {
+        const res = await fetch(resolveApiPath('/api/v1/auth/refresh'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ refreshToken: session.refreshToken }),
@@ -723,13 +725,13 @@ class AuthService {
     }
 
     try {
-      let res = await fetch('/api/v1/auth/me', {
+      let res = await fetch(resolveApiPath('/api/v1/auth/me'), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.status === 401) {
         const refreshed = await this.performTokenRefresh(actor);
         if (refreshed) {
-          res = await fetch('/api/v1/auth/me', {
+          res = await fetch(resolveApiPath('/api/v1/auth/me'), {
             headers: { Authorization: `Bearer ${refreshed}` },
           });
         }
@@ -809,7 +811,7 @@ class AuthService {
     }
 
     try {
-      const res = await fetch('/api/v1/auth/login', {
+      const res = await fetch(resolveApiPath('/api/v1/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

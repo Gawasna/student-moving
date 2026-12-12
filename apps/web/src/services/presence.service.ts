@@ -1,6 +1,7 @@
 import type { Socket } from 'socket.io-client';
 import type { PresenceClientKind, PresenceStatsResponse } from '@student-moving/shared';
 import { authFetch } from './http';
+import { resolveApiPath } from './api-url';
 
 export interface PresenceTrackerDeps {
   doc?: Document;
@@ -50,11 +51,11 @@ export class PresenceService {
 
     if (nav && typeof nav.sendBeacon === 'function') {
       const blob = new Blob([payload], { type: 'application/json' });
-      return nav.sendBeacon('/api/v1/presence/leave', blob);
+      return nav.sendBeacon(resolveApiPath('/api/v1/presence/leave'), blob);
     }
 
     if (typeof fetch === 'function') {
-      void fetch('/api/v1/presence/leave', {
+      void fetch(resolveApiPath('/api/v1/presence/leave'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

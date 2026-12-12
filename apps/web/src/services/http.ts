@@ -1,4 +1,5 @@
 import { authService } from './auth.service';
+import { resolveApiUrl } from './api-url';
 
 export type AuthActor = 'staff' | 'customer';
 
@@ -67,7 +68,8 @@ export async function authFetch(
 
   const headers = buildAuthHeaders(init.headers, token);
 
-  const res = await fetch(input, { ...init, headers });
+  const resolvedInput = resolveApiUrl(input);
+  const res = await fetch(resolvedInput, { ...init, headers });
   if (res.status !== 401) {
     return res;
   }
@@ -91,7 +93,7 @@ export async function authFetch(
 
   const retryHeaders = buildAuthHeaders(init.headers, refreshedToken);
 
-  const retryRes = await fetch(input, { ...init, headers: retryHeaders });
+  const retryRes = await fetch(resolvedInput, { ...init, headers: retryHeaders });
   if (retryRes.status === 401) {
     if (actor === 'staff') {
       authService.clearStaffSession();

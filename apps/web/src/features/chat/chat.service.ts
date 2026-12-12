@@ -1,6 +1,7 @@
 import { io, Socket } from 'socket.io-client';
 import { presenceService } from '../../services/presence.service';
 import { authFetch } from '../../services/http';
+import { getSocketOrigin } from '../../services/api-url';
 import type {
   ApiResponse,
   ChatAttachmentUploadResponse,
@@ -59,7 +60,7 @@ export function connectRealtimeSocket(token: string): Socket {
     socketInstance.disconnect();
   }
   socketToken = token;
-  socketInstance = io('/', {
+  socketInstance = io(getSocketOrigin(), {
     auth: { token, clientKind: 'WINDOW' },
     transports: ['websocket', 'polling'],
     autoConnect: true,

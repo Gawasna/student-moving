@@ -56,9 +56,35 @@ export class MediaStorageService {
     return this.cameraPort.capturePhoto(options);
   }
 
-  async getCurrentCoordinates(): Promise<LocationCoordinates | null> {
+  async isDeviceLocationEnabled(openSettings = false): Promise<boolean> {
+    if (typeof this.locationPort.isDeviceLocationEnabled !== 'function') {
+      return true;
+    }
     try {
-      return await this.locationPort.getCurrentLocation();
+      return await this.locationPort.isDeviceLocationEnabled(openSettings);
+    } catch {
+      return true;
+    }
+  }
+
+  async getCurrentCoordinates(options?: { promptToEnable?: boolean }): Promise<LocationCoordinates | null> {
+    try {
+      return await this.locationPort.getCurrentLocation(options);
+    } catch {
+      return null;
+    }
+  }
+
+  async watchConvergedCoordinates(options?: {
+    maxDurationMs?: number;
+    targetAccuracyMeters?: number;
+    onSample?: (coords: LocationCoordinates) => void;
+  }): Promise<LocationCoordinates | null> {
+    try {
+      if (typeof this.locationPort.watchConvergedLocation === 'function') {
+        return await this.locationPort.watchConvergedLocation(options);
+      }
+      return await this.locationPort.getCurrentLocation({ promptToEnable: true });
     } catch {
       return null;
     }

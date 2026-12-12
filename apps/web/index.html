@@ -4,14 +4,74 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#2563EB" />
+    <meta name="theme-color" content="#f8fafc" />
     <meta name="description" content="Hệ thống quản lý và thực hiện dịch vụ chuyển trọ sinh viên - Offline First & Cross Platform" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <title>Student Moving Service | Dịch vụ Chuyển Trọ Sinh Viên</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #f8fafc;
+      }
+
+      #app-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background-color: #f8fafc;
+        color: #0f172a;
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        transition: opacity 240ms ease;
+      }
+
+      #app-splash.is-hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .sm-splash-title {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: #0f172a;
+      }
+
+      .sm-splash-spinner {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid #e2e8f0;
+        border-top-color: #2563eb;
+        animation: sm-spin 0.75s linear infinite;
+      }
+
+      @keyframes sm-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="app-splash" role="status" aria-live="polite" aria-label="Đang tải ứng dụng">
+      <svg width="52" height="52" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="1" y="1" width="30" height="30" rx="7" fill="#2563EB" />
+        <path d="M8.5 12.2L16 8L23.5 12.2V20.6L16 24.8L8.5 20.6V12.2Z" stroke="#FFFFFF" stroke-width="1.75" stroke-linejoin="round" />
+        <path d="M8.5 12.2L16 16.4L23.5 12.2M16 16.4V24.8" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M12.5 10.1L19.8 14.2" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <h1 class="sm-splash-title">Student Moving</h1>
+      <div class="sm-splash-spinner" aria-hidden="true"></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

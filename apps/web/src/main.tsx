@@ -8,3 +8,13 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <App />
   </React.StrictMode>
 );
+
+const splashEl = document.getElementById('app-splash');
+if (splashEl) {
+  window.requestAnimationFrame(() => {
+    splashEl.classList.add('is-hidden');
+    window.setTimeout(() => {
+      splashEl.remove();
+    }, 340);
+  });
+}
