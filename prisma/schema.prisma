@@ -187,6 +187,7 @@ model Staff {
   passwordHash           String?                @map("password_hash") @db.Text
   role                   StaffRole              @default(STAFF)
   status                 StaffStatus            @default(ACTIVE)
+  avatarKey              String?                @map("avatar_key") @db.VarChar(512)
   dutyStatus             StaffDutyStatus        @default(OFF_DUTY) @map("duty_status")
   lastCheckinAt          DateTime?              @map("last_checkin_at") @db.Timestamptz
   lastCheckoutAt         DateTime?              @map("last_checkout_at") @db.Timestamptz

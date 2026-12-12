@@ -23,6 +23,7 @@ import {
   readStaffUiState,
   type StaffInboxRoleFilter,
 } from './staffUiState';
+import { StaffAvatar } from '../components/StaffAvatar';
 import styles from './StaffWorkspace.module.css';
 
 export interface StaffInboxViewProps {
@@ -429,7 +430,16 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
                   } ${hasUnread ? styles.inboxRoomItemUnread : ''}`.trim()}
                 >
                   <span className={styles.inboxAvatar} aria-hidden="true">
-                    {getInitials(contact.displayName)}
+                    {contact.actorType === 'CUSTOMER' ? (
+                      getInitials(contact.displayName)
+                    ) : (
+                      <StaffAvatar
+                        avatarKey={contact.avatarKey}
+                        displayName={contact.displayName}
+                        size={36}
+                        roleVariant={contact.actorType === 'COORDINATOR' ? 'coordinator' : 'staff'}
+                      />
+                    )}
                     <span
                       className={`${styles.inboxPresenceDot} ${
                         contact.isOnline ? styles.inboxPresenceOnline : styles.inboxPresenceOffline

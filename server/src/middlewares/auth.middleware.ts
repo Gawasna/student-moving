@@ -101,6 +101,7 @@ export async function authenticateToken(
         displayName: staff.displayName,
         role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
         status: staff.status,
+        avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
       };
       next();
       return;
@@ -138,6 +139,7 @@ export async function authenticateToken(
         displayName: staff.displayName,
         role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
         status: staff.status,
+        avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
       };
       next();
       return;
@@ -165,6 +167,7 @@ export async function authenticateToken(
           displayName: staff.displayName,
           role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
           status: staff.status,
+          avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
         };
         next();
         return;
@@ -256,6 +259,7 @@ export async function authenticateToken(
               displayName: staff.displayName,
               role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
               status: staff.status,
+              avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
               sid: payload.sid,
             };
             next();

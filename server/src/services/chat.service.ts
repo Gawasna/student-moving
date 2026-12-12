@@ -266,10 +266,15 @@ export async function listRoomsForActor(actor: AuthPrincipal): Promise<ChatRoomD
 
   const peerStaffRows =
     directPeerIds.size > 0
-      ? await prisma.staff.findMany({
+      ? ((await prisma.staff.findMany({
           where: { id: { in: Array.from(directPeerIds) } },
-          select: { id: true, displayName: true, role: true },
-        })
+          select: { id: true, displayName: true, role: true, avatarKey: true } as Record<string, boolean>,
+        })) as unknown as Array<{
+          id: string;
+          displayName: string;
+          role: string;
+          avatarKey: string | null;
+        }>)
       : [];
   const peerStaffMap = new Map(peerStaffRows.map((s) => [s.id, s]));
 
@@ -295,6 +300,7 @@ export async function listRoomsForActor(actor: AuthPrincipal): Promise<ChatRoomD
       peerStaffId: peerStaff?.id ?? null,
       peerName: isDirect ? peerStaff?.displayName ?? 'Đồng nghiệp' : m.room.customer?.displayName ?? null,
       peerRole: (peerStaff?.role as StaffRole | undefined) ?? null,
+      peerAvatarKey: isDirect ? peerStaff?.avatarKey ?? null : null,
       status: m.room.status as ChatRoomDTO['status'],
       createdAt: m.room.createdAt.toISOString(),
       updatedAt: m.room.updatedAt.toISOString(),
@@ -1238,6 +1244,7 @@ export async function getOrCreateDirectRoom(
     peerStaffId: targetStaff.id,
     peerName: targetStaff.displayName,
     peerRole: targetStaff.role as StaffRole,
+    peerAvatarKey: (targetStaff as { avatarKey?: string | null }).avatarKey ?? null,
     status: room.status as ChatRoomDTO['status'],
     createdAt: room.createdAt.toISOString(),
     updatedAt: (lastMessage?.createdAt ?? now).toISOString(),
@@ -1427,7 +1434,7 @@ export async function listInternalInboxContacts(
 ): Promise<CoordinatorInboxContactDTO[]> {
   const contacts: CoordinatorInboxContactDTO[] = [];
 
-  const colleagues = await prisma.staff.findMany({
+  const colleagues = (await prisma.staff.findMany({
     where: {
       status: StaffStatus.ACTIVE,
       id: { not: actorId },
@@ -1437,9 +1444,16 @@ export async function listInternalInboxContacts(
       displayName: true,
       phone: true,
       role: true,
-    },
+      avatarKey: true,
+    } as Record<string, boolean>,
     orderBy: { displayName: 'asc' },
-  });
+  })) as unknown as Array<{
+    id: string;
+    displayName: string;
+    phone: string;
+    role: string;
+    avatarKey: string | null;
+  }>;
 
   const staffIds = colleagues.filter((c) => c.role === StaffRole.STAFF).map((c) => c.id);
   const coordinatorIds = colleagues
@@ -1595,6 +1609,7 @@ export async function listInternalInboxContacts(
         peerStaffId: colleague.id,
         peerName: colleague.displayName,
         peerRole: colleague.role as StaffRole,
+        peerAvatarKey: colleague.avatarKey ?? null,
         status: directRoom.status as ChatRoomDTO['status'],
         createdAt: directRoom.createdAt.toISOString(),
         updatedAt: directRoom.updatedAt.toISOString(),
@@ -1617,6 +1632,7 @@ export async function listInternalInboxContacts(
       actorId: colleague.id,
       displayName: colleague.displayName,
       phone: colleague.phone,
+      avatarKey: colleague.avatarKey ?? null,
       isOnline,
       assignmentStatus: null,
       activeJobId,

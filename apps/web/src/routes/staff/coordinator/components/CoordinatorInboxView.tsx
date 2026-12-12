@@ -34,6 +34,7 @@ import {
   loadUtilityDrawerOpenState,
   saveUtilityDrawerOpenState,
 } from './utility-drawer/utilityDrawerHelpers';
+import { StaffAvatar } from '../../components/StaffAvatar';
 import styles from './CoordinatorInboxView.module.css';
 
 export type InboxSortMode = 'recent' | 'work_status';
@@ -326,7 +327,16 @@ export const CoordinatorInboxView: React.FC<CoordinatorInboxViewProps> = ({
         className={`${styles.contactRow} ${isActive ? styles.contactRowActive : ''}`.trim()}
       >
         <div className={`${styles.avatarWrap} ${avatarClass}`}>
-          {getInitials(contact.displayName)}
+          {contact.actorType === 'CUSTOMER' ? (
+            getInitials(contact.displayName)
+          ) : (
+            <StaffAvatar
+              avatarKey={contact.avatarKey}
+              displayName={contact.displayName}
+              size={36}
+              roleVariant={contact.actorType === 'COORDINATOR' ? 'coordinator' : 'staff'}
+            />
+          )}
           <span
             className={`${styles.onlineDot} ${!contact.isOnline ? styles.offlineDot : ''}`.trim()}
             aria-label={contact.isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}

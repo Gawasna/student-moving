@@ -32,6 +32,7 @@ export interface StaffModel {
   displayName: string;
   role?: StaffRole;
   status: StaffStatus;
+  avatarKey?: string | null;
   createdAt: string;
   updatedAt: string;
 }

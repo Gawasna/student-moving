@@ -307,6 +307,12 @@ export interface FileUploadResponse {
   fileSize: number;
 }
 
+export interface StaffAvatarUpdateResponse {
+  avatarKey: string | null;
+  mimeType: 'image/webp' | null;
+  fileSize: number | null;
+}
+
 export interface CompleteJobRequest {
   confirmedByName: string;
   signerName: string;

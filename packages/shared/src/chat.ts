@@ -21,6 +21,7 @@ export interface ChatRoomDTO {
   peerStaffId?: string | null;
   peerName?: string | null;
   peerRole?: StaffRole | null;
+  peerAvatarKey?: string | null;
   status: ChatRoomStatus;
   createdAt: string;
   updatedAt: string;
@@ -158,6 +159,7 @@ export interface CoordinatorInboxContactDTO {
   actorId: string;
   displayName: string;
   phone: string | null;
+  avatarKey?: string | null;
   isOnline: boolean;
   assignmentStatus: CoordinatorAssignmentStatus | null;
   activeJobId: string | null;

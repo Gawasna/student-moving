@@ -1,8 +1,10 @@
 import { Router, Response } from 'express';
+import multer from 'multer';
 import {
   ApiResponse,
   StaffAttendanceLogDTO,
   StaffAttendanceSummaryDTO,
+  StaffAvatarUpdateResponse,
   StaffDutyStatus,
   StaffDutyUpdatedEvent,
   UpdateStaffDutyStatusRequest,
@@ -11,12 +13,34 @@ import { prisma } from '../db/prisma';
 import { authenticateToken, AuthenticatedRequest, requireRoles } from '../middlewares/auth.middleware';
 import { sendRouteError } from '../middlewares/errorHandler';
 import { realtimeHub } from '../realtime/socket';
+import { deleteStaffAvatar, updateStaffAvatar } from '../services/avatar.service';
+import { JobMutationError } from '../services/job-mutation.service';
 
 export const staffRouter = Router();
 
 staffRouter.use(authenticateToken);
 
 const VALID_DUTY_STATUSES = new Set<string>(Object.values(StaffDutyStatus));
+const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AVATAR_BYTES },
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.mimetype)) {
+      cb(
+        new JobMutationError(
+          400,
+          'VALIDATION_ERROR',
+          `Định dạng ảnh đại diện không được hỗ trợ: ${file.mimetype}`
+        )
+      );
+      return;
+    }
+    cb(null, true);
+  },
+});
 
 const DEFAULT_ACTION_LABEL: Record<StaffDutyStatus, string> = {
   [StaffDutyStatus.OFF_DUTY]: 'Check-out kết thúc ca',
@@ -312,6 +336,86 @@ staffRouter.patch(
         return;
       }
       sendRouteError(req, res, error, 'UPDATE_STAFF_DUTY_STATUS_FAILED');
+    }
+  }
+);
+
+// PUT /api/staff/me/avatar
+staffRouter.put(
+  '/me/avatar',
+  requireRoles('staff', 'coordinator'),
+  (req: AuthenticatedRequest, res: Response, next) => {
+    avatarUpload.single('file')(req, res, (err) => {
+      if (!err) {
+        next();
+        return;
+      }
+      if (err instanceof JobMutationError) {
+        res.status(err.statusCode).json({
+          success: false,
+          error: { code: err.code, message: err.message },
+        });
+        return;
+      }
+      if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: 'FILE_TOO_LARGE',
+            message: 'Kích thước ảnh đại diện tối đa 5MB.',
+          },
+        });
+        return;
+      }
+      res.status(400).json({
+        success: false,
+        error: { code: 'UPLOAD_ERROR', message: (err as Error).message },
+      });
+    });
+  },
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<StaffAvatarUpdateResponse>>) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        res.status(400).json({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'Thiếu tệp ảnh "file" để tải lên.' },
+        });
+        return;
+      }
+
+      const data = await updateStaffAvatar(req.user!.id, file.buffer);
+      res.json({ success: true, data });
+    } catch (error) {
+      if (error instanceof JobMutationError) {
+        res.status(error.statusCode).json({
+          success: false,
+          error: { code: error.code, message: error.message },
+        });
+        return;
+      }
+      sendRouteError(req, res, error, 'AVATAR_UPLOAD_FAILED');
+    }
+  }
+);
+
+// DELETE /api/staff/me/avatar
+staffRouter.delete(
+  '/me/avatar',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<StaffAvatarUpdateResponse>>) => {
+    try {
+      const data = await deleteStaffAvatar(req.user!.id);
+      res.json({ success: true, data });
+    } catch (error) {
+      if (error instanceof JobMutationError) {
+        res.status(error.statusCode).json({
+          success: false,
+          error: { code: error.code, message: error.message },
+        });
+        return;
+      }
+      sendRouteError(req, res, error, 'AVATAR_DELETE_FAILED');
     }
   }
 );

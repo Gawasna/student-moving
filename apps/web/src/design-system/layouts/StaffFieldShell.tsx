@@ -3,6 +3,7 @@ import { Dropdown, type MenuProps } from 'antd';
 import {
   AlertTriangle,
   ArrowLeft,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ClipboardList,
@@ -91,6 +92,8 @@ export interface StaffFieldShellProps {
   pageTitle?: string;
   onRefresh?: () => void;
   onLogout: () => void | Promise<void>;
+  staffAvatar?: React.ReactNode;
+  onEditAvatar?: () => void;
 }
 
 export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
@@ -113,6 +116,8 @@ export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
   backLabel = 'Danh sách việc',
   onRefresh,
   onLogout,
+  staffAvatar,
+  onEditAvatar,
 }) => {
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -247,6 +252,19 @@ export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
       ),
       onClick: onOpenSyncDrawer,
     },
+    ...(onEditAvatar
+      ? [
+          {
+            type: 'divider' as const,
+          },
+          {
+            key: 'edit-avatar',
+            label: 'Đổi ảnh đại diện',
+            icon: <Camera size={15} aria-hidden="true" />,
+            onClick: onEditAvatar,
+          },
+        ]
+      : []),
     ...(onRefresh
       ? [
           {
@@ -374,7 +392,7 @@ export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
                 title={`${staffName} • ${roleLabel} • ${syncLabel}`}
               >
                 <span className={styles.profileAvatar}>
-                  <User size={16} aria-hidden="true" />
+                  {staffAvatar ?? <User size={16} aria-hidden="true" />}
                   <span className={`${styles.statusDot} ${statusDotClass}`} aria-hidden="true" />
                 </span>
                 <span className={styles.userName}>{staffName}</span>

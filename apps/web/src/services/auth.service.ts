@@ -37,6 +37,7 @@ export interface StaffProfile {
   displayName: string;
   role: 'STAFF' | 'COORDINATOR';
   status: 'ACTIVE' | 'INACTIVE';
+  avatarKey?: string | null;
 }
 
 export interface StaffSession {
@@ -485,6 +486,90 @@ class AuthService {
     this.notifyListeners();
   }
 
+  updateStaffAvatarInSession(avatarKey: string | null): void {
+    const current = this.getStaffSession();
+    if (!current) return;
+    this.setStaffSession({
+      ...current,
+      staff: {
+        ...current.staff,
+        avatarKey,
+      },
+    });
+  }
+
+  async uploadMyAvatar(
+    file: File
+  ): Promise<{ avatarKey: string | null; mimeType: 'image/webp' | null; fileSize: number | null }> {
+    const session = this.getStaffSession();
+    if (!session) {
+      throw new Error('Phiên đăng nhập nhân sự đã hết hạn.');
+    }
+
+    const sendRequest = async (token: string) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return fetch('/api/staff/me/avatar', {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+    };
+
+    let res = await sendRequest(session.token);
+    if (res.status === 401) {
+      const refreshed = await this.performTokenRefresh('staff');
+      if (refreshed) {
+        res = await sendRequest(refreshed);
+      }
+    }
+
+    const json = (await res.json().catch(() => null)) as {
+      success?: boolean;
+      data?: { avatarKey: string | null; mimeType: 'image/webp' | null; fileSize: number | null };
+      error?: { message?: string };
+    } | null;
+
+    if (!res.ok || !json?.success || !json.data) {
+      throw new Error(json?.error?.message || `Không thể tải lên ảnh đại diện (${res.status}).`);
+    }
+
+    this.updateStaffAvatarInSession(json.data.avatarKey ?? null);
+    return json.data;
+  }
+
+  async deleteMyAvatar(): Promise<void> {
+    const session = this.getStaffSession();
+    if (!session) {
+      throw new Error('Phiên đăng nhập nhân sự đã hết hạn.');
+    }
+
+    const sendRequest = async (token: string) =>
+      fetch('/api/staff/me/avatar', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+    let res = await sendRequest(session.token);
+    if (res.status === 401) {
+      const refreshed = await this.performTokenRefresh('staff');
+      if (refreshed) {
+        res = await sendRequest(refreshed);
+      }
+    }
+
+    const json = (await res.json().catch(() => null)) as {
+      success?: boolean;
+      error?: { message?: string };
+    } | null;
+
+    if (!res.ok || !json?.success) {
+      throw new Error(json?.error?.message || `Không thể xóa ảnh đại diện (${res.status}).`);
+    }
+
+    this.updateStaffAvatarInSession(null);
+  }
+
   isStaffAuthenticated(): boolean {
     return this.getStaffSession() !== null;
   }
@@ -663,6 +748,18 @@ class AuthService {
               displayName: json.data.user.displayName || latestCustomer.customer.displayName,
             },
           });
+        } else if (actor === 'staff' && json?.data?.user) {
+          const latestStaff = this.getStaffSession();
+          if (latestStaff) {
+            this.setStaffSession({
+              ...latestStaff,
+              staff: {
+                ...latestStaff.staff,
+                displayName: json.data.user.displayName || latestStaff.staff.displayName,
+                avatarKey: json.data.user.avatarKey ?? latestStaff.staff.avatarKey ?? null,
+              },
+            });
+          }
         }
         return true;
       }

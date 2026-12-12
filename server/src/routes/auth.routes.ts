@@ -344,6 +344,7 @@ async function handleStaffLogin(req: Request, res: Response): Promise<void> {
           displayName: staff.displayName,
           role: staff.role,
           status: staff.status,
+          avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
           createdAt: staff.createdAt.toISOString(),
           updatedAt: staff.updatedAt.toISOString(),
         },
@@ -599,6 +600,7 @@ authRouter.get('/me', authenticateToken, async (req: AuthenticatedRequest, res: 
         displayName: user.displayName,
         role: (user.role as string).toUpperCase(),
         status: user.status || 'ACTIVE',
+        avatarKey: user.avatarKey ?? null,
       },
     },
   });

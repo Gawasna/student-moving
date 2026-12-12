@@ -148,6 +148,7 @@ export interface StaffProfileDto {
   displayName: string;
   role: StaffRole;
   status: StaffStatus;
+  avatarKey?: string | null;
   createdAt: string;
   updatedAt?: string;
 }
@@ -161,6 +162,7 @@ export interface AuthPrincipal {
   displayName: string;
   role: AuthRole;
   status?: StaffStatus;
+  avatarKey?: string | null;
   sid?: string;
 }
 

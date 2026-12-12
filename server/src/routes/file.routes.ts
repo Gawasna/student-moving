@@ -130,6 +130,45 @@ fileRouter.get(
         return;
       }
 
+      // Internal-only avatars: staff and coordinator may read; customers are strictly forbidden
+      if (storageKey.startsWith('avatars/')) {
+        if (req.user!.role === 'customer') {
+          res.status(403).json({
+            success: false,
+            error: { code: 'FORBIDDEN', message: 'Không có quyền truy cập ảnh đại diện nội bộ.' },
+          });
+          return;
+        }
+        const avatarParts = storageKey.split('/');
+        if (avatarParts.length !== 3 || !avatarParts[1] || !avatarParts[2]) {
+          res.status(400).json({
+            success: false,
+            error: { code: 'VALIDATION_ERROR', message: 'Invalid avatar storageKey' },
+          });
+          return;
+        }
+
+        const storage = getStorage();
+        const exists = await storage.exists(storageKey);
+        if (!exists) {
+          res.status(404).json({
+            success: false,
+            error: { code: 'NOT_FOUND', message: `File ${storageKey} not found` },
+          });
+          return;
+        }
+
+        let avatarMime = 'image/webp';
+        if (storageKey.endsWith('.png')) avatarMime = 'image/png';
+        else if (storageKey.endsWith('.jpg') || storageKey.endsWith('.jpeg')) avatarMime = 'image/jpeg';
+
+        const buffer = await storage.get(storageKey);
+        res.setHeader('Content-Type', avatarMime);
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        res.send(buffer);
+        return;
+      }
+
       const evidence = await prisma.evidence.findFirst({
         where: { storageKey },
         include: {

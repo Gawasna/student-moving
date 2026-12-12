@@ -1,15 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   BarChart3,
   LayoutGrid,
   LogOut,
   Map as MapIcon,
-  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { Button } from '@/design-system';
 import { StaffSession } from '../../../services/auth.service';
+import { StaffAvatar } from '../components/StaffAvatar';
+import { StaffAvatarModal } from '../components/StaffAvatarModal';
 import styles from './CoordinatorWorkspace.module.css';
 
 export type CoordinatorWorkspaceTab = 'metrics' | 'dispatch' | 'map' | 'staff' | 'presence' | 'inbox';
@@ -43,6 +44,7 @@ export const CoordinatorWorkspaceHeader: React.FC<CoordinatorWorkspaceHeaderProp
   pendingCount = 0,
 }) => {
   const pageTitle = TAB_PAGE_TITLES[activeTab] ?? TAB_PAGE_TITLES.dispatch;
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
 
   return (
     <div className={styles.headerWrapper}>
@@ -61,11 +63,23 @@ export const CoordinatorWorkspaceHeader: React.FC<CoordinatorWorkspaceHeaderProp
 
           {/* Operational Status & Session Controls */}
           <div className={styles.headerActions}>
-            <div className={styles.userCard}>
-              <ShieldCheck size={15} className={styles.userIcon} aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setAvatarModalOpen(true)}
+              className={styles.userCard}
+              style={{ cursor: 'pointer' }}
+              title="Cập nhật ảnh đại diện"
+              aria-label="Cập nhật ảnh đại diện điều phối viên"
+            >
+              <StaffAvatar
+                avatarKey={session.staff.avatarKey}
+                displayName={session.staff.displayName}
+                size={28}
+                roleVariant="coordinator"
+              />
               <span className={styles.userName}>{session.staff.displayName}</span>
               <span className={styles.rolePill}>Điều phối viên</span>
-            </div>
+            </button>
 
             <Button
               variant="secondary"
@@ -138,6 +152,14 @@ export const CoordinatorWorkspaceHeader: React.FC<CoordinatorWorkspaceHeaderProp
           </div>
         </div>
       )}
+
+      <StaffAvatarModal
+        open={avatarModalOpen}
+        onClose={() => setAvatarModalOpen(false)}
+        displayName={session.staff.displayName}
+        currentAvatarKey={session.staff.avatarKey}
+        roleVariant="coordinator"
+      />
     </div>
   );
 };
