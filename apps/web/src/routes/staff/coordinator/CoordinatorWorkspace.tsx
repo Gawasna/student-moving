@@ -20,6 +20,8 @@ import {
   BookingModel,
   BookingStatus,
   JobModel,
+  StaffDutyStatus as SharedStaffDutyStatus,
+  StaffRole,
 } from '@student-moving/shared';
 import {
   AccessDeniedState,
@@ -35,6 +37,7 @@ import {
 import { authFetch } from '../../../services/http';
 import { bookingService } from '../../../services/booking.service';
 import { BookingDocumentSheet } from '../../../features/booking-document/BookingDocumentSheet';
+import { BookingDispatchModal } from './components/BookingDispatchModal';
 import { StaffSession } from '../../../services/auth.service';
 import { CoordinatorWorkspaceHeader } from './CoordinatorWorkspaceHeader';
 import {
@@ -55,7 +58,7 @@ import {
   CoordinatorMockService,
   coordinatorMockService,
 } from './coordinatorMockService';
-import { CoordinatorJobModel, DispatchOverviewMetrics } from './types';
+import { CoordinatorJobModel, DispatchOverviewMetrics, StaffDutyStatus, StaffProfile } from './types';
 import styles from './CoordinatorWorkspace.module.css';
 
 export interface CoordinatorWorkspaceProps {
@@ -113,6 +116,8 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [claimingBookingId, setClaimingBookingId] = useState<string | null>(null);
   const [activeDocBookingId, setActiveDocBookingId] = useState<string | null>(null);
+  const [dispatchingBooking, setDispatchingBooking] = useState<BookingModel | null>(null);
+  const [realStaffProfiles, setRealStaffProfiles] = useState<StaffProfile[] | undefined>(undefined);
 
   const isEmbeddedInShell = Boolean(embeddedInShell || hideHeader);
 
@@ -138,6 +143,41 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
     }
   }, [isOffline]);
 
+  const loadRealStaffCandidates = useCallback(async () => {
+    if (isOffline) return;
+    const res = await bookingService.listStaffCandidates();
+    if (res.success && res.data) {
+      const nowIso = new Date().toISOString();
+      setRealStaffProfiles(
+        res.data.map((s) => ({
+          id: s.id,
+          name: s.displayName,
+          displayName: s.displayName,
+          phone: s.phone,
+          role: StaffRole.STAFF,
+          status: s.status,
+          dutyStatus:
+            s.dutyStatus === SharedStaffDutyStatus.ON_DUTY
+              ? StaffDutyStatus.ON_DUTY
+              : StaffDutyStatus.OFF_DUTY,
+          skills: [],
+          vehicleType: 'Xe tải / Ba gác',
+          activeJobIds: [],
+          workload: {
+            activeJobs: s.activeJobCount,
+            maxCapacity: 5,
+            completedToday: 0,
+            incidentCount: 0,
+            utilizationRate: Math.min(100, Math.round((s.activeJobCount / 5) * 100)),
+          },
+          rating: 5,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        }))
+      );
+    }
+  }, [isOffline]);
+
   // Load KPI overview metrics
   const loadMetrics = useCallback(async () => {
     try {
@@ -153,8 +193,9 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
     loadMetrics();
     if (activeTab === 'dispatch') {
       void loadPendingBookings();
+      void loadRealStaffCandidates();
     }
-  }, [loadMetrics, loadPendingBookings, activeTab]);
+  }, [loadMetrics, loadPendingBookings, loadRealStaffCandidates, activeTab]);
 
   const handleTabChange = (key: CoordinatorModuleTab) => {
     setInternalActiveTab(key);
@@ -449,6 +490,16 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
                   >
                     {isOwnedByOther ? 'Xem tờ đơn' : 'Mở tờ đơn'}
                   </Button>
+                  {b.status === BookingStatus.CONFIRMED && !isOwnedByOther && (
+                    <Button
+                      variant="accent"
+                      size="small"
+                      onClick={() => setDispatchingBooking(b)}
+                      icon={<Truck size={14} aria-hidden="true" />}
+                    >
+                      Điều phối nhân sự
+                    </Button>
+                  )}
                 </Inline>
               </div>
               );
@@ -459,11 +510,27 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
 
       <DispatchBoard
         initialJobs={jobs as unknown as CoordinatorJobModel[] | undefined}
+        initialStaff={realStaffProfiles}
         service={service}
         showMetrics={false}
         initialMetricFilter={selectedMetricFilter}
+        onAssignStaff={
+          jobs
+            ? async (req) => {
+                const target = jobs.find((j) => j.id === req.jobId);
+                const res = await bookingService.reassignJobStaff(req.jobId, {
+                  staffId: req.staffId,
+                  expectedVersion: target?.version,
+                });
+                if (!res.success) {
+                  throw new Error(res.error?.message || 'Không thể phân công lại nhân sự.');
+                }
+              }
+            : undefined
+        }
         onRefresh={() => {
           void loadPendingBookings();
+          void loadRealStaffCandidates();
           handleWorkspaceRefresh();
         }}
       />
@@ -596,6 +663,17 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
         onClose={() => setActiveDocBookingId(null)}
         onSaved={() => {
           void loadPendingBookings();
+          onRefresh?.();
+        }}
+      />
+
+      <BookingDispatchModal
+        booking={dispatchingBooking}
+        open={Boolean(dispatchingBooking)}
+        onClose={() => setDispatchingBooking(null)}
+        onDispatched={() => {
+          void loadPendingBookings();
+          void loadRealStaffCandidates();
           onRefresh?.();
         }}
       />

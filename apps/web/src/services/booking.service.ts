@@ -1,9 +1,14 @@
 import {
   ApiResponse,
+  AssignJobStaffRequest,
+  AssignJobStaffResponse,
   BookingModel,
   CancelBookingResponse,
   CreateBookingRequest,
   CustomerBookingDetailDto,
+  DispatchBookingRequest,
+  DispatchBookingResponse,
+  StaffCandidateDto,
   UpdateBookingDocumentRequest,
 } from '@student-moving/shared';
 import { authService } from './auth.service';
@@ -280,6 +285,53 @@ class BookingService {
       },
       'CLAIM_BOOKING_FAILED',
       'Không thể nhận xử lý đơn lúc này.',
+    );
+  }
+
+  async listStaffCandidates(): Promise<BookingServiceResult<StaffCandidateDto[]>> {
+    return this.requestBookingMutation<StaffCandidateDto[]>(
+      '/api/jobs/staff-candidates',
+      'staff',
+      {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      },
+      'FETCH_STAFF_CANDIDATES_FAILED',
+      'Không thể tải danh sách nhân sự thực địa.',
+    );
+  }
+
+  async dispatchBooking(
+    bookingId: string,
+    payload: DispatchBookingRequest,
+  ): Promise<BookingServiceResult<DispatchBookingResponse>> {
+    return this.requestBookingMutation<DispatchBookingResponse>(
+      `/api/bookings/${encodeURIComponent(bookingId)}/dispatch`,
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'DISPATCH_BOOKING_FAILED',
+      'Không thể điều phối đơn hàng lúc này.',
+    );
+  }
+
+  async reassignJobStaff(
+    jobId: string,
+    payload: AssignJobStaffRequest,
+  ): Promise<BookingServiceResult<AssignJobStaffResponse>> {
+    return this.requestBookingMutation<AssignJobStaffResponse>(
+      `/api/jobs/${encodeURIComponent(jobId)}/assign`,
+      'staff',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'ASSIGN_STAFF_FAILED',
+      'Không thể cập nhật phân công nhân sự.',
     );
   }
 

@@ -166,8 +166,16 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
   useEffect(() => {
     if (!initialJobs) {
       loadData();
+    } else {
+      setJobs(initialJobs);
     }
   }, [loadData, initialJobs]);
+
+  useEffect(() => {
+    if (initialStaff) {
+      setStaffList(initialStaff);
+    }
+  }, [initialStaff]);
 
   useEffect(() => {
     setActiveMetricFilter(initialMetricFilter);
@@ -206,11 +214,12 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
   const handleAssignConfirm = async (request: JobAssignmentRequest) => {
     if (onAssignStaff) {
       await onAssignStaff(request);
+      onRefresh?.();
     } else {
       await service.assignJob(request);
+      await loadData();
+      onRefresh?.();
     }
-    await loadData();
-    onRefresh?.();
     setAssignModalOpen(false);
   };
 

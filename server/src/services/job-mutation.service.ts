@@ -26,6 +26,7 @@ import {
   NotificationType,
   STAFF_JOB_CONFLICT_WINDOW_HOURS,
   StaffCandidateDto,
+  StaffDutyStatus,
   StaffRole,
   StaffStatus,
   SyncErrorCode,
@@ -504,12 +505,13 @@ export async function listDispatchStaffCandidates(): Promise<StaffCandidateDto[]
         role: StaffRole.STAFF,
         status: StaffStatus.ACTIVE,
       },
-      orderBy: { displayName: 'asc' },
+      orderBy: [{ dutyStatus: 'desc' }, { displayName: 'asc' }],
       select: {
         id: true,
         phone: true,
         displayName: true,
         status: true,
+        dutyStatus: true,
       },
     }),
     prisma.jobAssignment.groupBy({
@@ -540,6 +542,7 @@ export async function listDispatchStaffCandidates(): Promise<StaffCandidateDto[]
     phone: s.phone,
     displayName: s.displayName,
     status: s.status as StaffStatus,
+    dutyStatus: s.dutyStatus as StaffDutyStatus,
     activeJobCount: countMap.get(s.id) ?? 0,
   }));
 }
@@ -702,6 +705,19 @@ export async function assignJobStaff(
     });
     if (!job) {
       throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+    }
+
+    if (
+      job.status === JobStatus.COMPLETED ||
+      job.status === JobStatus.CLIENT_CONFIRMED ||
+      job.status === JobStatus.CLOSED ||
+      job.status === JobStatus.ABANDONED
+    ) {
+      throw new JobMutationError(
+        409,
+        'STATE_TRANSITION_ERROR',
+        `Không thể đổi nhân viên khi công việc đã ở trạng thái ${job.status}.`
+      );
     }
 
     if (dto.expectedVersion !== undefined && Number(dto.expectedVersion) !== job.version) {

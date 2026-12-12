@@ -204,6 +204,7 @@ export interface StaffCandidateDto {
   phone: string;
   displayName: string;
   status: StaffStatus;
+  dutyStatus: StaffDutyStatus;
   activeJobCount: number;
 }
 
