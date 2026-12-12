@@ -1,8 +1,11 @@
 import React from 'react';
 import { JobModel } from '@student-moving/shared';
-import { AccessDeniedState, OfflineBanner } from '@/design-system';
+import { AccessDeniedState, OfflineBanner, type StaffModuleTab } from '@/design-system';
 import { StaffSession } from '../../../services/auth.service';
 import { AssignedJobList } from './AssignedJobList';
+import { StaffCheckinView } from './StaffCheckinView';
+import { StaffInboxView } from './StaffInboxView';
+import type { StaffJobFilterGroup } from './jobQuickHelpers';
 import styles from './StaffWorkspace.module.css';
 
 export interface StaffWorkspaceProps {
@@ -12,23 +15,30 @@ export interface StaffWorkspaceProps {
   isOffline: boolean;
   isSyncing: boolean;
   pendingSyncCount: number;
+  activeTab?: StaffModuleTab;
   onSelectJob: (jobId: string) => void;
+  onTriggerSync?: () => void;
   onOpenSyncDrawer: () => void;
   onLogout: () => void;
   onRefresh?: () => void;
-  onChangeRole?: () => void;
   hideHeader?: boolean;
 }
+
+const TAB_TO_FILTER: Record<Exclude<StaffModuleTab, 'checkin' | 'inbox'>, StaffJobFilterGroup> = {
+  jobs: 'ALL',
+  active: 'ACTIVE',
+  history: 'COMPLETED',
+};
 
 export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
   session,
   jobs,
   isLoading = false,
   isOffline,
+  activeTab = 'jobs',
   onSelectJob,
   onLogout,
   onRefresh,
-  onChangeRole,
 }) => {
   const isAuthorizedStaff = session.staff.role === 'STAFF';
 
@@ -39,7 +49,6 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
           userName={session.staff.displayName}
           currentRole={session.staff.role}
           targetArea="Khu vực Nhân viên hiện trường"
-          onChangeRole={onChangeRole}
           onLogout={onLogout}
         />
       </div>
@@ -51,13 +60,31 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
       <div className={styles.contentContainer}>
         <OfflineBanner isOffline={isOffline} />
 
-        <AssignedJobList
-          jobs={jobs}
-          isLoading={isLoading}
-          isOffline={isOffline}
-          onSelectJob={onSelectJob}
-          onRefresh={onRefresh}
-        />
+        {activeTab === 'checkin' ? (
+          <StaffCheckinView
+            staffId={session.staff.id}
+            staffName={session.staff.displayName}
+            jobs={jobs}
+            isOffline={isOffline}
+            onSelectJob={onSelectJob}
+          />
+        ) : activeTab === 'inbox' ? (
+          <StaffInboxView
+            token={session.token}
+            staffId={session.staff.id}
+            isOffline={isOffline}
+            jobs={jobs}
+          />
+        ) : (
+          <AssignedJobList
+            jobs={jobs}
+            isLoading={isLoading}
+            isOffline={isOffline}
+            initialFilterGroup={TAB_TO_FILTER[activeTab]}
+            onSelectJob={onSelectJob}
+            onRefresh={onRefresh}
+          />
+        )}
       </div>
     </div>
   );

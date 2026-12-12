@@ -318,6 +318,92 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
     }
   };
 
+  const renderJobStatusBadges = (record: CoordinatorJobModel, withTestId: boolean) => {
+    const hasActiveIncident =
+      record.status === CoordinatorJobStatus.INCIDENT ||
+      Boolean(
+        record.incidents &&
+          record.incidents.some((i) => i.status !== 'RESOLVED')
+      );
+
+    const hasConflict =
+      Boolean(record.hasSyncConflict) ||
+      (typeof record.serverVersion === 'number' &&
+        record.serverVersion !== record.version);
+
+    const statusBadge =
+      record.status === CoordinatorJobStatus.PENDING ? (
+        <StatusBadge status={JobStatus.ASSIGNED} label="Chờ phân công" />
+      ) : record.status === CoordinatorJobStatus.INCIDENT ? (
+        <StatusBadge status="CONFLICT" label="Có sự cố" />
+      ) : (
+        <StatusBadge status={record.status} />
+      );
+
+    return (
+      <div className={styles.statusCellStack}>
+        {withTestId ? (
+          <span data-testid={`job-status-${record.id}`}>{statusBadge}</span>
+        ) : (
+          <span>{statusBadge}</span>
+        )}
+        {hasActiveIncident && record.status !== CoordinatorJobStatus.INCIDENT && (
+          <StatusBadge status="CONFLICT" label="Cảnh báo sự cố" />
+        )}
+        {hasConflict ? (
+          <StatusBadge status="CONFLICT" label="Xung đột OCC" />
+        ) : record.localSyncStatus &&
+          record.localSyncStatus !== SyncStatus.SYNCED ? (
+          <StatusBadge status={record.localSyncStatus} />
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderJobActions = (record: CoordinatorJobModel, withTestId: boolean) => (
+    <div className={styles.actionsCell}>
+      <Button
+        variant="primary"
+        size="small"
+        icon={<UserCheck size={14} aria-hidden="true" />}
+        data-testid={withTestId ? `btn-assign-${record.id}` : undefined}
+        onClick={() => handleOpenAssignModal(record)}
+      >
+        {record.assignedStaffId ? 'Đổi nhân sự' : 'Phân công'}
+      </Button>
+
+      <Select
+        size="small"
+        className={styles.statusQuickSelect}
+        aria-label={`Đổi trạng thái đơn ${record.id}`}
+        value={record.status}
+        data-testid={withTestId ? `select-status-${record.id}` : undefined}
+        onChange={(val) =>
+          handleJobStatusChange(record, val as CoordinatorJobStatus)
+        }
+        options={[
+          { value: CoordinatorJobStatus.PENDING, label: 'Chờ gán' },
+          { value: CoordinatorJobStatus.ASSIGNED, label: 'Đã gán' },
+          { value: CoordinatorJobStatus.IN_PROGRESS, label: 'Đang làm' },
+          { value: CoordinatorJobStatus.COMPLETED, label: 'Hoàn tất' },
+          { value: CoordinatorJobStatus.INCIDENT, label: 'Sự cố' },
+          { value: CoordinatorJobStatus.ABANDONED, label: 'Hủy bỏ' },
+        ]}
+      />
+
+      <Tooltip title="Xem hồ sơ & chi tiết">
+        <Button
+          variant="secondary"
+          size="small"
+          aria-label={`Xem hồ sơ đơn ${record.id}`}
+          icon={<Eye size={14} aria-hidden="true" />}
+          data-testid={withTestId ? `btn-view-${record.id}` : undefined}
+          onClick={() => handleViewJob(record)}
+        />
+      </Tooltip>
+    </div>
+  );
+
   const columns = [
     {
       title: 'Mã Job',
@@ -401,97 +487,13 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
       title: 'Trạng thái',
       key: 'status',
       width: 165,
-      render: (_: unknown, record: CoordinatorJobModel) => {
-        const hasActiveIncident =
-          record.status === CoordinatorJobStatus.INCIDENT ||
-          Boolean(
-            record.incidents &&
-              record.incidents.some((i) => i.status !== 'RESOLVED')
-          );
-
-        const hasConflict =
-          Boolean(record.hasSyncConflict) ||
-          (typeof record.serverVersion === 'number' &&
-            record.serverVersion !== record.version);
-
-        return (
-          <div className={styles.statusCellStack}>
-            {record.status === CoordinatorJobStatus.PENDING ? (
-              <span data-testid={`job-status-${record.id}`}>
-                <StatusBadge status={JobStatus.ASSIGNED} label="Chờ phân công" />
-              </span>
-            ) : record.status === CoordinatorJobStatus.INCIDENT ? (
-              <span data-testid={`job-status-${record.id}`}>
-                <StatusBadge status="CONFLICT" label="Có sự cố" />
-              </span>
-            ) : (
-              <span data-testid={`job-status-${record.id}`}>
-                <StatusBadge status={record.status} />
-              </span>
-            )}
-            {hasActiveIncident && record.status !== CoordinatorJobStatus.INCIDENT && (
-              <StatusBadge status="CONFLICT" label="Cảnh báo sự cố" />
-            )}
-            {hasConflict ? (
-              <StatusBadge status="CONFLICT" label="Xung đột OCC" />
-            ) : record.localSyncStatus &&
-              record.localSyncStatus !== SyncStatus.SYNCED ? (
-              <StatusBadge status={record.localSyncStatus} />
-            ) : null}
-          </div>
-        );
-      },
+      render: (_: unknown, record: CoordinatorJobModel) => renderJobStatusBadges(record, true),
     },
     {
       title: 'Thao tác nghiệp vụ',
       key: 'actions',
       width: 260,
-      render: (_: unknown, record: CoordinatorJobModel) => (
-        <div className={styles.actionsCell}>
-          {/* Action 1: Phân công nhân sự */}
-          <Button
-            variant="primary"
-            size="small"
-            icon={<UserCheck size={14} aria-hidden="true" />}
-            data-testid={`btn-assign-${record.id}`}
-            onClick={() => handleOpenAssignModal(record)}
-          >
-            {record.assignedStaffId ? 'Đổi nhân sự' : 'Phân công'}
-          </Button>
-
-          {/* Action 2: Đổi trạng thái nhanh */}
-          <Select
-            size="small"
-            className={styles.statusQuickSelect}
-            aria-label={`Đổi trạng thái đơn ${record.id}`}
-            value={record.status}
-            data-testid={`select-status-${record.id}`}
-            onChange={(val) =>
-              handleJobStatusChange(record, val as CoordinatorJobStatus)
-            }
-            options={[
-              { value: CoordinatorJobStatus.PENDING, label: 'Chờ gán' },
-              { value: CoordinatorJobStatus.ASSIGNED, label: 'Đã gán' },
-              { value: CoordinatorJobStatus.IN_PROGRESS, label: 'Đang làm' },
-              { value: CoordinatorJobStatus.COMPLETED, label: 'Hoàn tất' },
-              { value: CoordinatorJobStatus.INCIDENT, label: 'Sự cố' },
-              { value: CoordinatorJobStatus.ABANDONED, label: 'Hủy bỏ' },
-            ]}
-          />
-
-          {/* Action 3: Xem hồ sơ hoàn tất / chi tiết */}
-          <Tooltip title="Xem hồ sơ & chi tiết">
-            <Button
-              variant="secondary"
-              size="small"
-              aria-label={`Xem hồ sơ đơn ${record.id}`}
-              icon={<Eye size={14} aria-hidden="true" />}
-              data-testid={`btn-view-${record.id}`}
-              onClick={() => handleViewJob(record)}
-            />
-          </Tooltip>
-        </div>
-      ),
+      render: (_: unknown, record: CoordinatorJobModel) => renderJobActions(record, true),
     },
   ];
 
@@ -541,6 +543,61 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
             pagination={{ pageSize: 10, showSizeChanger: true }}
             locale={{ emptyText: 'Không tìm thấy đơn hàng nào phù hợp với điều kiện lọc' }}
           />
+        </div>
+
+        <div className={styles.mobileCardsList} aria-label="Danh sách đơn hàng dạng thẻ">
+          {jobs.length === 0 ? (
+            <div className={styles.mobileEmptyState}>
+              Không tìm thấy đơn hàng nào phù hợp với điều kiện lọc
+            </div>
+          ) : (
+            jobs.map((record) => (
+              <article key={record.id} className={styles.mobileJobCard}>
+                <div className={styles.mobileCardHeader}>
+                  <div className={styles.mobileCardIdGroup}>
+                    <span className={styles.jobIdCode}>#{record.id.slice(0, 8)}</span>
+                    <span className={styles.versionTag}>v{record.version}</span>
+                  </div>
+                  {renderJobStatusBadges(record, false)}
+                </div>
+
+                <div className={styles.mobileCardBody}>
+                  <div className={styles.mobileCardRow}>
+                    <span className={styles.mobileCardLabel}>Khách hàng</span>
+                    <span className={styles.mobileCardValue}>
+                      {record.booking?.customer?.displayName || 'Khách hàng SV'}
+                      {record.booking?.customer?.phone ? ` • ${record.booking.customer.phone}` : ''}
+                    </span>
+                  </div>
+                  <div className={styles.mobileCardRow}>
+                    <span className={styles.mobileCardLabel}>Lộ trình</span>
+                    <span className={styles.mobileCardValue}>
+                      {record.booking?.pickupAddress || 'KTX'} →{' '}
+                      {record.booking?.dropoffAddress || 'Điểm đến'}
+                    </span>
+                  </div>
+                  <div className={styles.mobileCardRow}>
+                    <span className={styles.mobileCardLabel}>Lịch hẹn</span>
+                    <span className={styles.mobileCardValue}>
+                      {formatSchedule(record.scheduledAt || record.booking?.preferredTime)}
+                    </span>
+                  </div>
+                  <div className={styles.mobileCardRow}>
+                    <span className={styles.mobileCardLabel}>Phụ trách</span>
+                    <span className={styles.mobileCardValue}>
+                      {record.assignedStaff
+                        ? `${record.assignedStaff.displayName} (${record.assignedStaff.phone})`
+                        : 'Chưa phân công'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className={styles.mobileCardFooter}>
+                  {renderJobActions(record, false)}
+                </div>
+              </article>
+            ))
+          )}
         </div>
       </div>
 

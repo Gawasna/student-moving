@@ -12,7 +12,7 @@ import { Button } from '@/design-system';
 import { StaffSession } from '../../../services/auth.service';
 import styles from './CoordinatorWorkspace.module.css';
 
-export type CoordinatorWorkspaceTab = 'metrics' | 'dispatch' | 'map' | 'staff' | 'presence';
+export type CoordinatorWorkspaceTab = 'metrics' | 'dispatch' | 'map' | 'staff' | 'presence' | 'inbox';
 
 const TAB_PAGE_TITLES: Record<CoordinatorWorkspaceTab, string> = {
   metrics: 'BẢNG CHỈ SỐ VẬN HÀNH',
@@ -20,6 +20,7 @@ const TAB_PAGE_TITLES: Record<CoordinatorWorkspaceTab, string> = {
   map: 'BẢN ĐỒ ĐIỀU PHỐI TẬP TRUNG',
   staff: 'QUẢN LÝ ĐỘI NGŨ NHÂN SỰ',
   presence: 'TRẠNG THÁI TRỰC TUYẾN',
+  inbox: 'HỘP THƯ ĐIỀU PHỐI',
 };
 
 export interface CoordinatorWorkspaceHeaderProps {

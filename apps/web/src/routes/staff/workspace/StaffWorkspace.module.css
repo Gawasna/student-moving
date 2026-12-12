@@ -1,4 +1,4 @@
-/* Staff Workspace - Design System Tokenized Field Styles */
+/* Staff Workspace - Mobile-First, Productive, Quick-Action Field Styles */
 
 .workspaceWrapper {
   flex: 1 1 0;
@@ -8,7 +8,7 @@
   flex-direction: column;
   overflow: hidden;
   background-color: var(--ds-color-bg-canvas);
-  padding-top: var(--ds-space-4);
+  padding-top: var(--ds-space-3);
   padding-bottom: 0;
 }
 
@@ -92,51 +92,194 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  gap: var(--ds-space-3);
+  overflow-y: auto;
+  padding-bottom: var(--ds-space-4);
 }
 
-/* Toolbar */
+/* Priority Pinned Active / Next Job Card */
+.priorityCard {
+  flex-shrink: 0;
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background-color: var(--ds-color-bg-surface);
+  border: 1.5px solid var(--ds-color-primary-border);
+  box-shadow: var(--ds-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.priorityCardActive {
+  border-color: var(--ds-color-accent);
+  background: linear-gradient(
+    180deg,
+    var(--ds-color-bg-surface) 0%,
+    var(--ds-color-bg-subtle) 100%
+  );
+}
+
+.priorityCardUpcoming {
+  border-color: var(--ds-color-primary-border);
+}
+
+.priorityHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+.priorityTitleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-width: 0;
+}
+
+.priorityEyebrow {
+  font-size: 11px;
+  font-weight: var(--ds-font-weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ds-color-primary);
+  white-space: nowrap;
+}
+
+.priorityCardActive .priorityEyebrow {
+  color: var(--ds-color-accent);
+}
+
+.priorityHint {
+  margin: 0;
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.priorityAddressRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+  line-height: 1.4;
+}
+
+.priorityAddressIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--ds-color-primary);
+}
+
+.priorityAddressText {
+  min-width: 0;
+}
+
+.priorityAddressLabel {
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.priorityMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+/* Compact Search + 1-Tap Filter Chips Toolbar */
 .toolbarCard {
   flex-shrink: 0;
   background-color: var(--ds-color-bg-surface);
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
-  padding: var(--ds-space-4);
-  margin-bottom: var(--ds-space-5);
+  padding: var(--ds-space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-3);
+  gap: var(--ds-space-2);
 }
 
-.filterControls {
+.searchRow {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ds-space-3);
+  gap: var(--ds-space-2);
 }
 
 .searchInput {
-  min-width: 220px;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .searchIcon {
   color: var(--ds-color-text-muted);
 }
 
-.statusSelect {
-  min-width: 190px;
-}
-
 .refreshButton {
   flex-shrink: 0;
+  min-height: 44px;
 }
 
-.summaryCount {
-  font-size: var(--ds-font-size-caption);
-  color: var(--ds-color-text-muted);
+.filterChipsRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.filterChipsRow::-webkit-scrollbar {
+  display: none;
+}
+
+.filterChip {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-subtle);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-body-sm);
   font-weight: var(--ds-font-weight-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--ds-duration-fast) var(--ds-ease),
+    border-color var(--ds-duration-fast) var(--ds-ease),
+    color var(--ds-duration-fast) var(--ds-ease);
+}
+
+.filterChip:hover {
+  border-color: var(--ds-color-primary-border);
+  color: var(--ds-color-primary);
+}
+
+.filterChipActive {
+  background-color: var(--ds-color-primary-subtle);
+  border-color: var(--ds-color-primary);
+  color: var(--ds-color-primary);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.filterChipCount {
+  font-family: var(--ds-font-mono);
   font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: var(--ds-font-weight-bold);
+  padding: 1px 6px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-bg-surface);
+  color: var(--ds-color-text);
+}
+
+.filterChipActive .filterChipCount {
+  background-color: var(--ds-color-primary);
+  color: var(--ds-color-text-inverse);
 }
 
 /* Loading & Empty States */
@@ -150,13 +293,9 @@
 
 /* Job List */
 .jobListStack {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: 2px;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-4);
+  gap: var(--ds-space-3);
 }
 
 /* Job Card (AssignedJobItem) */
@@ -164,7 +303,10 @@
   background-color: var(--ds-color-bg-surface);
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
-  padding: var(--ds-space-4);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
   transition: border-color var(--ds-duration-fast) var(--ds-ease),
     box-shadow var(--ds-duration-fast) var(--ds-ease);
 }
@@ -174,15 +316,16 @@
   box-shadow: var(--ds-shadow-sm);
 }
 
+.jobCardActive {
+  border-left: 3px solid var(--ds-color-accent);
+}
+
 .cardHeader {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--ds-space-2);
-  padding-bottom: var(--ds-space-3);
-  border-bottom: 1px solid var(--ds-color-border-subtle);
-  margin-bottom: var(--ds-space-3);
 }
 
 .jobMetaLeft {
@@ -204,71 +347,88 @@
   border-radius: var(--ds-radius-sm);
 }
 
+.stepHintInline {
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+  font-weight: var(--ds-font-weight-medium);
+}
+
 .cardBadges {
   display: flex;
   align-items: center;
   gap: var(--ds-space-2);
 }
 
-/* Route Display */
-.routeSection {
+/* Compact Route Timeline */
+.routeTimeline {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-2);
-  margin-bottom: var(--ds-space-3);
+  padding-left: 2px;
 }
 
-.routePoint {
+.routeStop {
   display: flex;
   align-items: flex-start;
   gap: var(--ds-space-2);
-  font-size: var(--ds-font-size-body);
+  font-size: var(--ds-font-size-body-sm);
+  line-height: 1.4;
 }
 
-.routePointIcon {
-  margin-top: 3px;
+.routeDot {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--ds-radius-pill);
+  margin-top: 5px;
   flex-shrink: 0;
 }
 
-.pickupPoint .routePointIcon {
-  color: var(--ds-color-primary);
+.routeDotPickup {
+  background-color: var(--ds-color-primary);
 }
 
-.dropoffPoint .routePointIcon {
-  color: var(--ds-color-success);
+.routeDotDropoff {
+  background-color: var(--ds-color-success);
 }
 
 .pointLabel {
   font-weight: var(--ds-font-weight-semibold);
   color: var(--ds-color-text-secondary);
-  min-width: 44px;
+  min-width: 34px;
   flex-shrink: 0;
 }
 
 .pointAddress {
   font-weight: var(--ds-font-weight-medium);
   color: var(--ds-color-text);
-  line-height: var(--ds-line-height-body);
+  min-width: 0;
+  word-break: break-word;
 }
 
-/* Meta Details & Customer */
-.detailsGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-3);
+/* Meta Strip */
+.metaStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
   background-color: var(--ds-color-bg-subtle);
   border: 1px solid var(--ds-color-border-subtle);
   border-radius: var(--ds-radius-md);
-  margin-bottom: var(--ds-space-4);
-  font-size: var(--ds-font-size-body-sm);
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
 }
 
-.detailItem {
-  display: flex;
+.metaChip {
+  display: inline-flex;
   align-items: center;
-  gap: var(--ds-space-2);
-  color: var(--ds-color-text-secondary);
+  gap: 5px;
+}
+
+.metaChip strong {
+  color: var(--ds-color-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .detailIcon {
@@ -276,49 +436,695 @@
   color: var(--ds-color-text-muted);
 }
 
-.detailItem strong {
-  color: var(--ds-color-text);
+/* Single-Row Quick Action Bar (Thumb-Friendly >= 44px with >= 8px gap) */
+.quickActionBar {
+  display: flex;
+  align-items: stretch;
+  gap: var(--ds-space-2);
 }
 
-/* Card Action Footer: >= 48px touch targets with >= 12px gap */
-.cardFooter {
+.quickIconButton {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--ds-space-3);
+  flex-shrink: 0;
+}
+
+.executeButton {
+  flex: 1 1 0;
+  min-height: 44px;
+  min-width: 0;
+}
+
+/* Mobile Sticky Bottom Thumb Dock */
+.mobileThumbDock {
+  display: none;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinIcon {
+  animation: spin 1s linear infinite;
+}
+
+/* Check-in Screen */
+.checkinRoot {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: stretch;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding-bottom: var(--ds-space-4);
+}
+
+.gpsCard {
+  flex-shrink: 0;
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--ds-space-3);
 }
 
-.callButton,
-.executeButton {
+.gpsInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gpsTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.gpsIcon {
+  color: var(--ds-color-primary);
+  flex-shrink: 0;
+}
+
+.gpsTitle {
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.gpsCoords {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+}
+
+.gpsRefreshBtn {
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
+.checkinSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.sectionHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sectionHeading {
+  margin: 0;
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+}
+
+.statusIconSuccess {
+  color: var(--ds-color-success);
+}
+
+/* Shift Attendance Check-in Card */
+.attendanceCard {
+  flex-shrink: 0;
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.attendanceHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.attendanceIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.attendanceEyebrow {
+  font-size: 11px;
+  font-weight: var(--ds-font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ds-color-text-secondary);
+}
+
+.attendanceName {
+  margin: 0;
+  font-size: var(--ds-font-size-h4, 18px);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+}
+
+.dutyBadge {
+  padding: 4px 10px;
+  border-radius: var(--ds-radius-pill);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-bold);
+  white-space: nowrap;
+}
+
+.dutyBadgeOff {
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border);
+  color: var(--ds-color-text-secondary);
+}
+
+.dutyBadgeAvailable {
+  background-color: var(--ds-color-success-subtle, #ecfdf5);
+  border: 1px solid var(--ds-color-success, #10b981);
+  color: var(--ds-color-success, #047857);
+}
+
+.dutyBadgeOnDuty {
+  background-color: var(--ds-color-primary-subtle);
+  border: 1px solid var(--ds-color-primary-border);
+  color: var(--ds-color-primary);
+}
+
+.dutyBadgeBusy {
+  background-color: var(--ds-color-warning-subtle);
+  border: 1px solid var(--ds-color-warning);
+  color: var(--ds-color-warning);
+}
+
+.attendanceHint {
+  margin: 0;
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+  line-height: 1.4;
+}
+
+.attendanceMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ds-space-2);
+}
+
+.attendanceMetricBox {
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border-subtle);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.attendanceMetricLabel {
+  font-size: 11px;
+  color: var(--ds-color-text-secondary);
+}
+
+.attendanceMetricValue {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text);
+}
+
+.gpsInlineBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px dashed var(--ds-color-border);
+}
+
+.gpsInlineBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 var(--ds-space-2);
+  border-radius: var(--ds-radius-md);
+  border: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-surface);
+  color: var(--ds-color-text);
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.attendancePrimaryCta {
+  width: 100%;
   min-height: 48px;
 }
 
-/* Responsive Rules */
+.attendanceActionsGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.dutySwitchRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ds-space-2);
+}
+
+.dutySwitchBtn {
+  min-height: 44px;
+  padding: var(--ds-space-2);
+  border-radius: var(--ds-radius-md);
+  border: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-subtle);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.dutySwitchBtnActive {
+  background-color: var(--ds-color-primary-subtle);
+  border-color: var(--ds-color-primary);
+  color: var(--ds-color-primary);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.checkoutBtn {
+  width: 100%;
+  min-height: 44px;
+}
+
+.attendanceLogEmpty {
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-3);
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+}
+
+.attendanceLogList {
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  overflow: hidden;
+}
+
+.attendanceLogRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+  font-size: var(--ds-font-size-body-sm);
+}
+
+.attendanceLogRow:last-child {
+  border-bottom: none;
+}
+
+.attendanceLogLeft {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-width: 0;
+}
+
+.attendanceLogTime {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-primary);
+  font-weight: var(--ds-font-weight-semibold);
+  flex-shrink: 0;
+}
+
+.attendanceLogAction {
+  color: var(--ds-color-text);
+  font-weight: var(--ds-font-weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attendanceLogGps {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ds-color-text-muted);
+  flex-shrink: 0;
+}
+
+.compactJobRow {
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+}
+
+.compactJobInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Staff Inbox View (Mobile-First Master-Detail) */
+.inboxShell {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  overflow: hidden;
+  margin-bottom: var(--ds-space-3);
+}
+
+.inboxListPane {
+  width: 300px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--ds-color-border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: var(--ds-color-bg-surface);
+}
+
+.inboxToolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.inboxRefreshBtn {
+  min-width: 40px;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.inboxRoomList {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.inboxCenterState {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-5);
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-body-sm);
+}
+
+.inboxRoomItem {
+  width: 100%;
+  padding: var(--ds-space-3);
+  border: none;
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+  background-color: transparent;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ds-duration-fast) var(--ds-ease);
+}
+
+.inboxRoomItem:hover {
+  background-color: var(--ds-color-bg-subtle);
+}
+
+.inboxRoomItemActive {
+  background-color: var(--ds-color-primary-subtle);
+}
+
+.inboxAvatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-primary-subtle);
+  border: 1px solid var(--ds-color-primary-border);
+  color: var(--ds-color-primary);
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-bold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.inboxRoomMeta {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.inboxRoomTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+.inboxRoomTitle {
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inboxRoomTime {
+  font-size: 11px;
+  color: var(--ds-color-text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.inboxRoomBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+.inboxRoomPreview {
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inboxChatPane {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--ds-color-bg-canvas);
+}
+
+.inboxChatHeader {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  background-color: var(--ds-color-bg-surface);
+  border-bottom: 1px solid var(--ds-color-border);
+}
+
+.inboxBackBtn {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ds-radius-md);
+  border: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-subtle);
+  color: var(--ds-color-text);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.inboxChatHeaderInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.inboxChatTitle {
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inboxChatSub {
+  font-size: 11px;
+  color: var(--ds-color-text-secondary);
+}
+
+.inboxRoomPanelWrap {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.inboxEmptyChatPane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-6);
+  text-align: center;
+}
+
+.inboxEmptyTitle {
+  margin: 0;
+  font-size: var(--ds-font-size-body);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.inboxEmptyDesc {
+  margin: 0;
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+  max-width: 280px;
+}
+
 @media (max-width: 768px) {
+  .inboxShell {
+    border-radius: var(--ds-radius-md);
+    margin-bottom: var(--ds-space-2);
+  }
+
+  .inboxListPane {
+    width: 100%;
+    border-right: none;
+  }
+
+  .inboxShell[data-has-selection='true'] .inboxListPane {
+    display: none;
+  }
+
+  .inboxShell[data-has-selection='false'] .inboxChatPane {
+    display: none;
+  }
+
+  .inboxBackBtn {
+    display: inline-flex;
+  }
+}
+
+/* Responsive Rules (Mobile First 375px - 768px) */
+@media (max-width: 768px) {
+  .workspaceWrapper {
+    padding-top: var(--ds-space-2);
+  }
+
   .contentContainer {
     padding: 0 var(--ds-space-3);
   }
 
-  .filterControls {
-    flex-direction: column;
-    align-items: stretch;
+  .refreshLabel {
+    display: none;
   }
 
-  .searchInput,
-  .statusSelect,
   .refreshButton {
-    width: 100%;
-    min-width: 100%;
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
   }
 
-  .cardFooter {
-    flex-direction: column;
+  .stepHintInline {
+    display: none;
+  }
+
+  .jobCard,
+  .priorityCard {
+    padding: var(--ds-space-3);
+  }
+
+  .mobileThumbDock {
+    flex-shrink: 0;
+    display: flex;
     align-items: stretch;
+    gap: var(--ds-space-2);
+    padding: var(--ds-space-2) var(--ds-space-3);
+    padding-bottom: max(var(--ds-space-2), var(--ds-safe-bottom));
+    background-color: var(--ds-color-bg-surface);
+    border-top: 1px solid var(--ds-color-border);
+    box-shadow: var(--ds-shadow-sm);
   }
 
-  .callButton,
-  .executeButton {
-    width: 100%;
+  .dockSyncBtn {
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+
+  .dockPrimaryBtn {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 400px) {
+  .quickActionLabel {
+    display: none;
+  }
+
+  .quickIconButton {
+    width: 44px;
+    padding: 0;
   }
 }

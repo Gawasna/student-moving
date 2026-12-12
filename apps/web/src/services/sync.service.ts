@@ -10,6 +10,7 @@ import {
   reconcileLocalQueue,
 } from '@student-moving/shared';
 import { localDb, StudentMovingLocalDatabase } from './db';
+import { authFetch } from './http';
 import { MediaStorageService, mediaStorageService } from './media-storage.service';
 
 export interface SyncRunResult {
@@ -32,7 +33,10 @@ export class SyncService {
   }) {
     this.db = deps?.db ?? localDb;
     this.media = deps?.media ?? mediaStorageService;
-    this.fetcher = deps?.fetcher ?? fetch.bind(globalThis);
+    this.fetcher =
+      deps?.fetcher ??
+      ((input: RequestInfo | URL, init?: RequestInit) =>
+        authFetch(input, { actor: 'staff', init }));
     this.clientId = deps?.clientId ?? 'web-pwa-client';
   }
 

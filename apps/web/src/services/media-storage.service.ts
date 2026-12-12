@@ -9,6 +9,7 @@ import type {
   PhotoResult,
 } from '@student-moving/android';
 import { localDb, StudentMovingLocalDatabase } from './db';
+import { authFetch } from './http';
 
 export const CameraError = AndroidPorts.CameraError;
 
@@ -84,12 +85,10 @@ export class MediaStorageService {
     await this.fileStoragePort.deleteFile(keyOrUri);
   }
 
-  async fetchAuthenticatedMediaUrl(storageKey: string, token: string): Promise<string> {
+  async fetchAuthenticatedMediaUrl(storageKey: string, token?: string): Promise<string> {
     const cleanKey = storageKey.replace(/^\/+/, '');
-    const res = await fetch(`/api/files/${cleanKey}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+    const res = await authFetch(`/api/files/${cleanKey}`, {
+      fallbackToken: token,
     });
     if (!res.ok) {
       throw new Error(`Failed to fetch media ${cleanKey} (${res.status})`);

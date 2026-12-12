@@ -64,6 +64,41 @@
   gap: var(--ds-space-2);
 }
 
+.actionLabelMobile,
+.mobileFilterToggle {
+  display: none;
+}
+
+.mobileFilterCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-accent);
+  color: var(--ds-color-text-inverse);
+  font-size: 10px;
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.filterPrimaryRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.filterSecondaryGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex: 1 1 auto;
+}
+
 .filterControls {
   display: flex;
   flex-wrap: wrap;
@@ -80,7 +115,7 @@
   flex-shrink: 0;
 }
 
-.filterControls .searchInput {
+.filterPrimaryRow .searchInput {
   width: auto;
   min-width: 180px;
   max-width: 320px;
@@ -402,10 +437,129 @@
   gap: var(--ds-space-3);
 }
 
+.mobileStaffList {
+  display: none;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.mobileStaffEmpty {
+  padding: var(--ds-space-6) var(--ds-space-4);
+  text-align: center;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-body-sm);
+  border: 1px dashed var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+}
+
+.mobileStaffCard {
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.mobileStaffCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.mobileStaffMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+  font-size: var(--ds-font-size-caption);
+}
+
+.mobileStaffWorkloadBox {
+  padding-top: var(--ds-space-1);
+}
+
+.mobileStaffCardFooter {
+  padding-top: var(--ds-space-2);
+  border-top: 1px solid var(--ds-color-divider);
+}
+
+.mobileStaffCardFooter .actionsGroup {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1024px) {
+  .staffManagementContainer {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .staffTableSection {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .staffTableScrollArea {
+    flex: 0 0 auto;
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+}
+
+@media (max-width: 768px) {
+  .staffTableScrollArea {
+    display: none;
+  }
+
+  .mobileStaffList {
+    display: flex;
+  }
+}
+
 @media (max-width: 640px) {
-  .filterControls .searchInput {
+  .staffManagementContainer {
+    gap: var(--ds-space-2);
+  }
+
+  .staffActionBar,
+  .filterToolbarWrapper,
+  .staffTableSection {
+    padding: var(--ds-space-2) var(--ds-space-3);
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .actionLabelDesktop {
+    display: none;
+  }
+
+  .actionLabelMobile,
+  .mobileFilterToggle {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .filterPrimaryRow {
     flex: 1 1 100%;
-    max-width: 100%;
+  }
+
+  .filterPrimaryRow .searchInput {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .filterSecondaryGroup {
+    width: 100%;
+  }
+
+  .filterSecondaryCollapsed {
+    display: none;
   }
 
   .filterControls .filterSelect:global(.ant-select) {
@@ -416,6 +570,12 @@
 
   .filterActions {
     margin-left: auto;
+  }
+
+  .staffTableTitle {
+    font-size: var(--ds-font-size-body-sm);
+    width: 100%;
+    justify-content: space-between;
   }
 
   .formGrid {

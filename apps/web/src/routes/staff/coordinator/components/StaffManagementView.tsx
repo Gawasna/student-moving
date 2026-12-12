@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Truck,
   User,
   Users,
@@ -56,6 +57,12 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [areaFilter, setAreaFilter] = useState<string>('ALL');
+  const [filtersExpandedMobile, setFiltersExpandedMobile] = useState<boolean>(false);
+
+  const activeExtraFilterCount =
+    (roleFilter !== 'ALL' ? 1 : 0) +
+    (statusFilter !== 'ALL' ? 1 : 0) +
+    (areaFilter !== 'ALL' ? 1 : 0);
 
   // Edit / Create Modal state
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -220,6 +227,134 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
     }
   };
 
+  const renderStaffWorkload = (staff: StaffProfile) => {
+    const activeJobs = staff.workload?.activeJobs || 0;
+    const maxCapacity = staff.workload?.maxCapacity || 3;
+    const rate = Math.min(100, Math.round((activeJobs / maxCapacity) * 100));
+
+    let progressClass = styles.workloadLow;
+    if (rate >= 100) {
+      progressClass = styles.workloadOverload;
+    } else if (rate >= 75) {
+      progressClass = styles.workloadHigh;
+    } else if (rate >= 50) {
+      progressClass = styles.workloadMedium;
+    }
+
+    return (
+      <div className={styles.workloadCell}>
+        <div className={styles.workloadBarHeader}>
+          <span className={styles.workloadRatioText}>
+            {activeJobs}/{maxCapacity} đơn
+          </span>
+          <span className={styles.workloadPercentText}>{rate}%</span>
+        </div>
+
+        <div className={styles.workloadProgressBar}>
+          <div
+            className={`${styles.workloadProgressFill} ${progressClass}`}
+            style={{ width: `${rate}%` }}
+          />
+        </div>
+
+        <div className={styles.workloadStatsRow}>
+          <span>Đã xong: {staff.workload?.completedToday || 0}</span>
+          <span>•</span>
+          <span
+            className={
+              (staff.workload?.incidentCount || 0) > 0
+                ? styles.incidentCountDanger
+                : undefined
+            }
+          >
+            Sự cố: {staff.workload?.incidentCount || 0}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  const renderStaffActions = (staff: StaffProfile) => {
+    const isOffDuty = staff.dutyStatus === StaffDutyStatus.OFF_DUTY;
+    const isAvailable = staff.dutyStatus === StaffDutyStatus.AVAILABLE;
+    const isOnDuty = staff.dutyStatus === StaffDutyStatus.ON_DUTY;
+
+    return (
+      <div className={styles.actionsGroup}>
+        {isOffDuty ? (
+          <Tooltip title="Nhận ca trực hôm nay (Chuyển sang Sẵn sàng)">
+            <Button
+              variant="secondary"
+              size="small"
+              className={styles.checkInButton}
+              icon={<LogIn size={13} aria-hidden="true" />}
+              onClick={() =>
+                handleUpdateDutyStatus(staff.id, StaffDutyStatus.AVAILABLE)
+              }
+            >
+              Check-in
+            </Button>
+          </Tooltip>
+        ) : (
+          <Tooltip title="Kết thúc ca làm việc (Chuyển sang Ngoài ca)">
+            <Button
+              variant="secondary"
+              size="small"
+              icon={<LogOut size={13} aria-hidden="true" />}
+              onClick={() =>
+                handleUpdateDutyStatus(staff.id, StaffDutyStatus.OFF_DUTY)
+              }
+            >
+              Check-out
+            </Button>
+          </Tooltip>
+        )}
+
+        {isAvailable && (
+          <Tooltip title="Chuyển sang Đang làm việc">
+            <Button
+              variant="secondary"
+              size="small"
+              icon={<Clock size={13} aria-hidden="true" />}
+              onClick={() =>
+                handleUpdateDutyStatus(staff.id, StaffDutyStatus.ON_DUTY)
+              }
+            >
+              Trực ca
+            </Button>
+          </Tooltip>
+        )}
+        {isOnDuty && (
+          <Tooltip title="Chuyển sang Sẵn sàng nhận việc">
+            <Button
+              variant="secondary"
+              size="small"
+              icon={<CheckCircle2 size={13} aria-hidden="true" />}
+              onClick={() =>
+                handleUpdateDutyStatus(staff.id, StaffDutyStatus.AVAILABLE)
+              }
+            >
+              Sẵn sàng
+            </Button>
+          </Tooltip>
+        )}
+
+        <Tooltip title="Chỉnh sửa thông tin hồ sơ nhân sự">
+          <Button
+            variant="secondary"
+            size="small"
+            aria-label={`Chỉnh sửa hồ sơ ${staff.displayName}`}
+            icon={<Pencil size={13} aria-hidden="true" />}
+            onClick={() => {
+              setEditingStaff(staff);
+              setIsModalOpen(true);
+            }}
+          />
+        </Tooltip>
+      </div>
+    );
+  };
+
   return (
     <div className={styles.staffManagementContainer}>
       {/* 1. Primary Action Bar */}
@@ -232,13 +367,14 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
           <Button
             variant="secondary"
             size="small"
+            aria-label="Làm mới danh sách nhân sự"
             icon={<RefreshCw size={14} aria-hidden="true" />}
             onClick={() => {
               loadStaffData();
               onRefresh?.();
             }}
           >
-            Làm mới
+            <span className={styles.actionLabelDesktop}>Làm mới</span>
           </Button>
           <Button
             variant="primary"
@@ -249,7 +385,8 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
               setIsModalOpen(true);
             }}
           >
-            Thêm nhân sự mới
+            <span className={styles.actionLabelDesktop}>Thêm nhân sự mới</span>
+            <span className={styles.actionLabelMobile}>Thêm</span>
           </Button>
         </div>
       </div>
@@ -261,50 +398,72 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
         aria-label="Bộ lọc danh sách nhân sự"
       >
         <div className={styles.filterRow}>
-          <div className={styles.filterControls}>
+          <div className={styles.filterPrimaryRow}>
             <Input
               className={styles.searchInput}
               aria-label="Tìm kiếm nhân sự theo tên, SĐT, khu vực hoặc phương tiện"
-              placeholder="Tìm theo tên, SĐT, khu vực, phương tiện..."
+              placeholder="Tìm tên, SĐT, khu vực, xe..."
               prefix={<Search size={14} aria-hidden="true" />}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               allowClear
             />
 
-            <Select
-              className={styles.filterSelect}
-              aria-label="Lọc theo vai trò"
-              value={roleFilter}
-              onChange={(val) => setRoleFilter(String(val))}
-              options={[
-                { value: 'ALL', label: 'Tất cả vai trò' },
-                { value: StaffRole.STAFF, label: 'Nhân sự thực địa (Staff)' },
-                { value: StaffRole.COORDINATOR, label: 'Điều phối viên (Coordinator)' },
-              ]}
-            />
+            <Button
+              variant={activeExtraFilterCount > 0 || filtersExpandedMobile ? 'primary' : 'secondary'}
+              size="small"
+              className={styles.mobileFilterToggle}
+              aria-expanded={filtersExpandedMobile}
+              aria-label="Mở bộ lọc vai trò, trạng thái và khu vực"
+              icon={<SlidersHorizontal size={14} aria-hidden="true" />}
+              onClick={() => setFiltersExpandedMobile((prev) => !prev)}
+            >
+              <span>Lọc</span>
+              {activeExtraFilterCount > 0 && (
+                <span className={styles.mobileFilterCount}>{activeExtraFilterCount}</span>
+              )}
+            </Button>
+          </div>
 
-            <Select
-              className={styles.filterSelect}
-              aria-label="Lọc theo trạng thái trực"
-              value={statusFilter}
-              onChange={(val) => setStatusFilter(String(val))}
-              options={[
-                { value: 'ALL', label: 'Tất cả trạng thái' },
-                { value: StaffDutyStatus.AVAILABLE, label: 'Sẵn sàng nhận việc' },
-                { value: StaffDutyStatus.ON_DUTY, label: 'Đang làm việc' },
-                { value: StaffDutyStatus.BUSY, label: 'Bận / Cao điểm' },
-                { value: StaffDutyStatus.OFF_DUTY, label: 'Ngoài ca trực' },
-                { value: StaffDutyStatus.ON_LEAVE, label: 'Nghỉ phép' },
-              ]}
-            />
+          <div
+            className={`${styles.filterSecondaryGroup} ${
+              !filtersExpandedMobile ? styles.filterSecondaryCollapsed : ''
+            }`.trim()}
+          >
+            <div className={styles.filterControls}>
+              <Select
+                className={styles.filterSelect}
+                aria-label="Lọc theo vai trò"
+                value={roleFilter}
+                onChange={(val) => setRoleFilter(String(val))}
+                options={[
+                  { value: 'ALL', label: 'Tất cả vai trò' },
+                  { value: StaffRole.STAFF, label: 'Nhân sự thực địa (Staff)' },
+                  { value: StaffRole.COORDINATOR, label: 'Điều phối viên (Coordinator)' },
+                ]}
+              />
 
-            <Select
-              className={styles.filterSelect}
-              aria-label="Lọc theo khu vực"
-              value={areaFilter}
-              onChange={(val) => setAreaFilter(String(val))}
-              options={[
+              <Select
+                className={styles.filterSelect}
+                aria-label="Lọc theo trạng thái trực"
+                value={statusFilter}
+                onChange={(val) => setStatusFilter(String(val))}
+                options={[
+                  { value: 'ALL', label: 'Tất cả trạng thái' },
+                  { value: StaffDutyStatus.AVAILABLE, label: 'Sẵn sàng nhận việc' },
+                  { value: StaffDutyStatus.ON_DUTY, label: 'Đang làm việc' },
+                  { value: StaffDutyStatus.BUSY, label: 'Bận / Cao điểm' },
+                  { value: StaffDutyStatus.OFF_DUTY, label: 'Ngoài ca trực' },
+                  { value: StaffDutyStatus.ON_LEAVE, label: 'Nghỉ phép' },
+                ]}
+              />
+
+              <Select
+                className={styles.filterSelect}
+                aria-label="Lọc theo khu vực"
+                value={areaFilter}
+                onChange={(val) => setAreaFilter(String(val))}
+                options={[
                 { value: 'ALL', label: 'Tất cả khu vực' },
                 { value: 'KTX Khu A', label: 'KTX Khu A' },
                 { value: 'KTX Khu B', label: 'KTX Khu B' },
@@ -318,19 +477,20 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
             />
           </div>
 
-          <div className={styles.filterActions}>
-            <Button
-              variant="secondary"
-              aria-label="Xóa tất cả bộ lọc nhân sự"
-              onClick={() => {
-                setSearch('');
-                setRoleFilter('ALL');
-                setStatusFilter('ALL');
-                setAreaFilter('ALL');
-              }}
-            >
-              Xóa bộ lọc
-            </Button>
+            <div className={styles.filterActions}>
+              <Button
+                variant="secondary"
+                aria-label="Xóa tất cả bộ lọc nhân sự"
+                onClick={() => {
+                  setSearch('');
+                  setRoleFilter('ALL');
+                  setStatusFilter('ALL');
+                  setAreaFilter('ALL');
+                }}
+              >
+                Xóa bộ lọc
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -442,140 +602,103 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
             {
               title: 'Tải công việc hôm nay',
               key: 'workload',
-              render: (_: unknown, staff: StaffProfile) => {
-                const activeJobs = staff.workload?.activeJobs || 0;
-                const maxCapacity = staff.workload?.maxCapacity || 3;
-                const rate = Math.min(100, Math.round((activeJobs / maxCapacity) * 100));
-
-                let progressClass = styles.workloadLow;
-                if (rate >= 100) {
-                  progressClass = styles.workloadOverload;
-                } else if (rate >= 75) {
-                  progressClass = styles.workloadHigh;
-                } else if (rate >= 50) {
-                  progressClass = styles.workloadMedium;
-                }
-
-                return (
-                  <div className={styles.workloadCell}>
-                    <div className={styles.workloadBarHeader}>
-                      <span className={styles.workloadRatioText}>
-                        {activeJobs}/{maxCapacity} đơn
-                      </span>
-                      <span className={styles.workloadPercentText}>{rate}%</span>
-                    </div>
-
-                    <div className={styles.workloadProgressBar}>
-                      <div
-                        className={`${styles.workloadProgressFill} ${progressClass}`}
-                        style={{ width: `${rate}%` }}
-                      />
-                    </div>
-
-                    <div className={styles.workloadStatsRow}>
-                      <span>Đã xong: {staff.workload?.completedToday || 0}</span>
-                      <span>•</span>
-                      <span
-                        className={
-                          (staff.workload?.incidentCount || 0) > 0
-                            ? styles.incidentCountDanger
-                            : undefined
-                        }
-                      >
-                        Sự cố: {staff.workload?.incidentCount || 0}
-                      </span>
-                    </div>
-                  </div>
-                );
-              },
+              render: (_: unknown, staff: StaffProfile) => renderStaffWorkload(staff),
             },
             {
               title: 'Thao tác nhanh',
               key: 'actions',
               align: 'right' as const,
-              render: (_: unknown, staff: StaffProfile) => {
-                const isOffDuty = staff.dutyStatus === StaffDutyStatus.OFF_DUTY;
-                const isAvailable = staff.dutyStatus === StaffDutyStatus.AVAILABLE;
-                const isOnDuty = staff.dutyStatus === StaffDutyStatus.ON_DUTY;
-
-                return (
-                  <div className={styles.actionsGroup}>
-                    {isOffDuty ? (
-                      <Tooltip title="Nhận ca trực hôm nay (Chuyển sang Sẵn sàng)">
-                        <Button
-                          variant="secondary"
-                          size="small"
-                          className={styles.checkInButton}
-                          icon={<LogIn size={13} aria-hidden="true" />}
-                          onClick={() =>
-                            handleUpdateDutyStatus(staff.id, StaffDutyStatus.AVAILABLE)
-                          }
-                        >
-                          Check-in
-                        </Button>
-                      </Tooltip>
-                    ) : (
-                      <Tooltip title="Kết thúc ca làm việc (Chuyển sang Ngoài ca)">
-                        <Button
-                          variant="secondary"
-                          size="small"
-                          icon={<LogOut size={13} aria-hidden="true" />}
-                          onClick={() =>
-                            handleUpdateDutyStatus(staff.id, StaffDutyStatus.OFF_DUTY)
-                          }
-                        >
-                          Check-out
-                        </Button>
-                      </Tooltip>
-                    )}
-
-                    {isAvailable && (
-                      <Tooltip title="Chuyển sang Đang làm việc">
-                        <Button
-                          variant="secondary"
-                          size="small"
-                          icon={<Clock size={13} aria-hidden="true" />}
-                          onClick={() =>
-                            handleUpdateDutyStatus(staff.id, StaffDutyStatus.ON_DUTY)
-                          }
-                        >
-                          Trực ca
-                        </Button>
-                      </Tooltip>
-                    )}
-                    {isOnDuty && (
-                      <Tooltip title="Chuyển sang Sẵn sàng nhận việc">
-                        <Button
-                          variant="secondary"
-                          size="small"
-                          icon={<CheckCircle2 size={13} aria-hidden="true" />}
-                          onClick={() =>
-                            handleUpdateDutyStatus(staff.id, StaffDutyStatus.AVAILABLE)
-                          }
-                        >
-                          Sẵn sàng
-                        </Button>
-                      </Tooltip>
-                    )}
-
-                    <Tooltip title="Chỉnh sửa thông tin hồ sơ nhân sự">
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        aria-label={`Chỉnh sửa hồ sơ ${staff.displayName}`}
-                        icon={<Pencil size={13} aria-hidden="true" />}
-                        onClick={() => {
-                          setEditingStaff(staff);
-                          setIsModalOpen(true);
-                        }}
-                      />
-                    </Tooltip>
-                  </div>
-                );
-              },
+              render: (_: unknown, staff: StaffProfile) => renderStaffActions(staff),
             },
           ]}
         />
+        </div>
+
+        <div className={styles.mobileStaffList} aria-label="Danh sách nhân sự dạng thẻ">
+          {filteredStaff.length === 0 ? (
+            <div className={styles.mobileStaffEmpty}>
+              Không có nhân sự nào khớp bộ lọc hiện tại.
+            </div>
+          ) : (
+            filteredStaff.map((staff) => {
+              const initials = staff.displayName
+                .split(' ')
+                .slice(-2)
+                .map((w) => w[0])
+                .join('')
+                .toUpperCase();
+
+              return (
+                <article key={staff.id} className={styles.mobileStaffCard}>
+                  <div className={styles.mobileStaffCardHeader}>
+                    <div
+                      className={`${styles.staffProfileCell} ${
+                        onSelectStaff ? styles.staffProfileClickable : ''
+                      }`.trim()}
+                      onClick={() => onSelectStaff?.(staff)}
+                    >
+                      <div className={styles.staffAvatar}>{initials || 'ST'}</div>
+                      <div className={styles.staffInfoMeta}>
+                        <div className={styles.staffNameRow}>
+                          <span className={styles.staffNameText}>{staff.displayName}</span>
+                          {staff.role === StaffRole.COORDINATOR ? (
+                            <span className={styles.roleBadgeCoordinator}>
+                              <ShieldCheck size={11} aria-hidden="true" />
+                              <span>Điều phối</span>
+                            </span>
+                          ) : (
+                            <span className={styles.roleBadgeStaff}>
+                              <User size={11} aria-hidden="true" />
+                              <span>Thực địa</span>
+                            </span>
+                          )}
+                        </div>
+                        <a href={`tel:${staff.phone}`} className={styles.phoneLink}>
+                          {staff.phone}
+                        </a>
+                      </div>
+                    </div>
+                    {renderDutyBadge(staff.dutyStatus)}
+                  </div>
+
+                  <div className={styles.mobileStaffMetaRow}>
+                    <span className={`${styles.areaText} ${styles.metaInfoRow}`}>
+                      <MapPin size={12} aria-hidden="true" />
+                      <span>{staff.activeArea || 'Chưa gán khu vực'}</span>
+                    </span>
+                    {staff.vehicleType && (
+                      <span className={`${styles.vehicleText} ${styles.metaInfoRow}`}>
+                        <Truck size={12} aria-hidden="true" />
+                        <span>{staff.vehicleType}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {staff.skills && staff.skills.length > 0 && (
+                    <div className={styles.skillsGroup}>
+                      {staff.skills.map((skill) => (
+                        <Tag
+                          key={skill}
+                          color={getSkillTagColor(skill)}
+                          className={styles.skillTag}
+                        >
+                          {getSkillLabel(skill)}
+                        </Tag>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className={styles.mobileStaffWorkloadBox}>
+                    {renderStaffWorkload(staff)}
+                  </div>
+
+                  <div className={styles.mobileStaffCardFooter}>
+                    {renderStaffActions(staff)}
+                  </div>
+                </article>
+              );
+            })
+          )}
         </div>
       </div>
 

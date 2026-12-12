@@ -2,26 +2,34 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   ApiResponse,
   BookingModel,
+  calculateDistancePricing,
+  decodePolyline,
   DEFAULT_PRICING_CONFIG,
+  GeocodeCandidate,
   GeoPoint,
+  isWithinDaNangBounds,
   MapConfigResponse,
   PricingSource,
   RoutePreviewResponse,
 } from '@student-moving/shared';
-import { Button, Inline, Input, Stack, Text } from '@/design-system';
+import { Button, Inline, Input, Text } from '@/design-system';
 import {
   Calculator,
   Check,
+  ChevronDown,
+  ChevronUp,
   CircleDot,
+  Copy,
   Edit3,
   Eye,
   EyeOff,
   MapPin,
   Navigation,
   RefreshCw,
+  Search,
   X,
 } from 'lucide-react';
-import { authService } from '../../../../services/auth.service';
+import { authFetch } from '../../../../services/http';
 import { mapService } from '../../../../services/map.service';
 import { GoongMapCanvas, MapMarkerItem } from '../../../../components/map/GoongMapCanvas';
 import styles from './DispatchBigMapView.module.css';
@@ -64,6 +72,22 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
   const [manualNote, setManualNote] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [showMoreActions, setShowMoreActions] = useState(false);
+
+  // Map top-right search overlay state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<GeocodeCandidate[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [mapFocusPoint, setMapFocusPoint] = useState<GeoPoint | null>(null);
+  const [mapFocusZoom, setMapFocusZoom] = useState<number | undefined>(undefined);
+  const [searchMarker, setSearchMarker] = useState<{ point: GeoPoint; label: string } | null>(null);
+  const [cursorInfo, setCursorInfo] = useState<{
+    point: GeoPoint;
+    zoom: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [contextCoord, setContextCoord] = useState<GeoPoint | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -73,12 +97,9 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
     setIsLoading(true);
     setLoadError(null);
     try {
-      const token = authService.getStaffSession()?.token;
       const [cfg, res] = await Promise.all([
         mapService.getConfig(),
-        fetch('/api/bookings', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        }),
+        authFetch('/api/bookings', { actor: 'staff' }),
       ]);
       setConfig(cfg);
       const json = (await res.json()) as ApiResponse<BookingModel[]>;
@@ -143,24 +164,68 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
     setManualNote(selectedBooking.pricingNote ?? '');
   }, [selectedBooking?.id]);
 
+  // Use persisted polylines from DB (0 API requests); only call quote API if coordinator pins new coords
   useEffect(() => {
     if (!draftPickup || !draftDropoff) {
       setSelectedPreview(null);
       return;
     }
+
+    const sameAsSaved =
+      selectedBooking &&
+      selectedBooking.pickupLat === draftPickup.latitude &&
+      selectedBooking.pickupLng === draftPickup.longitude &&
+      selectedBooking.dropoffLat === draftDropoff.latitude &&
+      selectedBooking.dropoffLng === draftDropoff.longitude;
+
+    if (sameAsSaved && selectedBooking?.transitPolyline) {
+      const transitGeometry = decodePolyline(selectedBooking.transitPolyline);
+      const approachGeometry = selectedBooking.approachPolyline
+        ? decodePolyline(selectedBooking.approachPolyline)
+        : null;
+      const quote = calculateDistancePricing({
+        pickup: draftPickup,
+        approachRouteKm: selectedBooking.approachDistanceKm ?? null,
+        transitRouteKm: selectedBooking.transitDistanceKm ?? 0,
+        config,
+      });
+      setSelectedPreview({
+        quote,
+        approachGeometry,
+        transitGeometry,
+        approachPolyline: selectedBooking.approachPolyline ?? null,
+        transitPolyline: selectedBooking.transitPolyline,
+      });
+      return;
+    }
+
+    if (sameAsSaved) {
+      setSelectedPreview(null);
+      return;
+    }
+
     let cancelled = false;
     mapService
       .previewQuote(draftPickup, draftDropoff)
       .then((data) => {
         if (!cancelled) setSelectedPreview(data);
       })
-      .catch(() => {
-        if (!cancelled) setSelectedPreview(null);
+      .catch((err: Error) => {
+        if (!cancelled) {
+          setSelectedPreview(null);
+          setActionMsg(err.message);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [draftPickup?.latitude, draftPickup?.longitude, draftDropoff?.latitude, draftDropoff?.longitude]);
+  }, [
+    draftPickup?.latitude,
+    draftPickup?.longitude,
+    draftDropoff?.latitude,
+    draftDropoff?.longitude,
+    selectedBooking?.id,
+  ]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -286,9 +351,18 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
         popupText: `Điểm đến: ${selectedBooking?.dropoffAddress ?? ''}`,
       });
     }
+    if (searchMarker) {
+      list.push({
+        id: 'search-result-pin',
+        point: searchMarker.point,
+        label: 'Tìm',
+        color: '#d97706',
+        popupText: searchMarker.label,
+      });
+    }
 
     return list;
-  }, [config, filteredBookings, selectedId, draftPickup, draftDropoff, selectedBooking]);
+  }, [config, filteredBookings, selectedId, draftPickup, draftDropoff, selectedBooking, searchMarker]);
 
   const handleRecalculateFromMap = async () => {
     if (!selectedBooking || !draftPickup || !draftDropoff) {
@@ -339,6 +413,71 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
       setActionMsg((err as Error).message);
     } finally {
       setActionBusy(false);
+    }
+  };
+
+  const handleMapSearch = async () => {
+    if (searchQuery.trim().length < 2) {
+      setActionMsg('Nhập ít nhất 2 ký tự để tìm địa điểm tại Đà Nẵng.');
+      return;
+    }
+    setIsSearching(true);
+    try {
+      const results = await mapService.geocode(searchQuery);
+      setSearchResults(results);
+      if (results.length === 0) {
+        setActionMsg('Không tìm thấy địa điểm khớp trong khu vực Đà Nẵng.');
+      }
+    } catch (err) {
+      setActionMsg((err as Error).message);
+      setSearchResults([]);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const handleSelectSearchCandidate = async (candidate: GeocodeCandidate) => {
+    let resolved = candidate;
+    if (
+      (resolved.latitude == null || resolved.longitude == null) &&
+      resolved.placeId
+    ) {
+      setIsSearching(true);
+      try {
+        resolved = await mapService.getPlaceDetail(resolved.placeId);
+      } catch (err) {
+        setActionMsg((err as Error).message);
+        return;
+      } finally {
+        setIsSearching(false);
+      }
+    }
+
+    if (resolved.latitude == null || resolved.longitude == null) {
+      setActionMsg('Không xác định được tọa độ địa điểm này.');
+      return;
+    }
+
+    const pt: GeoPoint = {
+      latitude: resolved.latitude,
+      longitude: resolved.longitude,
+    };
+    setMapFocusPoint(pt);
+    setMapFocusZoom(15.5);
+    setSearchResults([]);
+    if (pinTarget === 'PICKUP') {
+      setDraftPickup(pt);
+      setPinTarget('DROPOFF');
+      setSearchMarker(null);
+    } else if (pinTarget === 'DROPOFF') {
+      setDraftDropoff(pt);
+      setPinTarget('NONE');
+      setSearchMarker(null);
+    } else {
+      setSearchMarker({
+        point: pt,
+        label: resolved.displayName || candidate.displayName,
+      });
     }
   };
 
@@ -432,9 +571,11 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
           aria-label="Bản đồ điều phối. Nhấp chuột phải để mở menu công cụ bản đồ."
         >
           <GoongMapCanvas
-            center={draftPickup ?? config.depot}
+            center={mapFocusPoint ?? draftPickup ?? config.depot}
             zoom={12}
+            focusZoom={mapFocusZoom}
             height="100%"
+            maptilesKey={config.maptilesKey}
             depot={config.depot}
             freeRadiusKm={config.freeApproachRadiusKm}
             showRadius={showRadius}
@@ -442,6 +583,10 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
             approachGeometry={selectedPreview?.approachGeometry ?? null}
             transitGeometry={selectedPreview?.transitGeometry ?? null}
             onMapClick={(pt) => {
+              if (!isWithinDaNangBounds(pt)) {
+                setActionMsg('Vị trí ghim nằm ngoài khu vực phục vụ TP. Đà Nẵng.');
+                return;
+              }
               if (pinTarget === 'PICKUP') {
                 setDraftPickup(pt);
                 setPinTarget('DROPOFF');
@@ -450,6 +595,11 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
                 setPinTarget('NONE');
               }
             }}
+            onOutOfBoundsClick={() =>
+              setActionMsg('Vị trí ghim nằm ngoài khu vực phục vụ TP. Đà Nẵng.')
+            }
+            onCursorChange={setCursorInfo}
+            onRightClick={setContextCoord}
           />
 
           {pinTarget !== 'NONE' ? (
@@ -476,6 +626,78 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
               <span>Chuột phải vào bản đồ để mở công cụ</span>
             </div>
           )}
+
+          {cursorInfo && (
+            <div
+              className={styles.coordIndicator}
+              style={{
+                left: `${
+                  mapContainerRef.current &&
+                  cursorInfo.x + 190 > mapContainerRef.current.clientWidth
+                    ? Math.max(8, cursorInfo.x - 180)
+                    : cursorInfo.x + 14
+                }px`,
+                top: `${
+                  mapContainerRef.current &&
+                  cursorInfo.y + 40 > mapContainerRef.current.clientHeight
+                    ? Math.max(8, cursorInfo.y - 32)
+                    : cursorInfo.y + 14
+                }px`,
+              }}
+              aria-live="off"
+            >
+              <span>
+                {(() => {
+                  const decimals =
+                    cursorInfo.zoom < 12 ? 4 : cursorInfo.zoom < 15 ? 5 : 6;
+                  return `${cursorInfo.point.latitude.toFixed(decimals)}, ${cursorInfo.point.longitude.toFixed(decimals)}`;
+                })()}
+              </span>
+              <span>|</span>
+              <span>Z{cursorInfo.zoom.toFixed(1)}</span>
+            </div>
+          )}
+
+          {/* Top-right Map Search Overlay */}
+          <div className={styles.mapSearchOverlay}>
+            <div className={styles.mapSearchBar}>
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleMapSearch();
+                  }
+                }}
+                placeholder="Tìm địa điểm Đà Nẵng..."
+              />
+              <Button
+                variant="primary"
+                size="small"
+                htmlType="button"
+                loading={isSearching}
+                icon={<Search size={14} aria-hidden="true" />}
+                onClick={handleMapSearch}
+                aria-label="Tìm địa điểm trên bản đồ"
+              />
+            </div>
+
+            {searchResults.length > 0 && (
+              <div className={styles.mapSearchResults} role="listbox" aria-label="Kết quả tìm kiếm">
+                {searchResults.map((item, idx) => (
+                  <button
+                    key={`${item.placeId ?? idx}-${item.latitude ?? ''}-${item.longitude ?? ''}`}
+                    type="button"
+                    className={styles.mapSearchResultBtn}
+                    onClick={() => void handleSelectSearchCandidate(item)}
+                  >
+                    {item.displayName}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {contextMenu && (
             <div
@@ -574,6 +796,31 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
               <button
                 type="button"
                 role="menuitem"
+                disabled={!contextCoord}
+                className={styles.contextMenuItem}
+                onClick={() => {
+                  if (!contextCoord) return;
+                  const zoomDecimals =
+                    cursorInfo && cursorInfo.zoom < 12
+                      ? 4
+                      : cursorInfo && cursorInfo.zoom < 15
+                        ? 5
+                        : 6;
+                  const coordText = `${contextCoord.latitude.toFixed(zoomDecimals)}, ${contextCoord.longitude.toFixed(zoomDecimals)}`;
+                  navigator.clipboard?.writeText(coordText).catch(() => {});
+                  setActionMsg(`Đã sao chép tọa độ: ${coordText}`);
+                  setContextMenu(null);
+                }}
+              >
+                <span className={styles.contextMenuItemLabel}>
+                  <Copy size={15} aria-hidden="true" />
+                  <span>Copy tọa độ này</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
                 disabled={isLoading}
                 className={styles.contextMenuItem}
                 onClick={() => {
@@ -592,75 +839,97 @@ export const DispatchBigMapView: React.FC<DispatchBigMapViewProps> = ({ onRefres
 
         {selectedBooking && (
           <div className={styles.actionPanel}>
-            <Stack gap="xs">
-              <Inline justify="space-between" align="center" wrap>
+            <div className={styles.actionCompactRow}>
+              <div className={styles.actionMetaGroup}>
                 <Text weight="semibold" variant="body-sm">
-                  Xử lý tọa độ &amp; giá đơn #{selectedBooking.id.slice(0, 8)}
+                  #{selectedBooking.id.slice(0, 8)}
                 </Text>
                 <Text variant="caption" color="secondary">
-                  {selectedBooking.customer?.displayName} • {selectedBooking.customer?.phone}
+                  {selectedBooking.customer?.displayName}
+                  {selectedBooking.customer?.phone ? ` • ${selectedBooking.customer.phone}` : ''}
                 </Text>
-              </Inline>
-
-              {actionMsg && (
-                <Text variant="caption" color="secondary">
-                  {actionMsg}
-                </Text>
-              )}
-
-              <div className={styles.actionGrid}>
-                <div className={styles.actionBox}>
-                  <Text weight="semibold" variant="body-sm">
-                    1. Tính lại từ tọa độ bản đồ
+                {selectedPreview && (
+                  <Text variant="caption" weight="semibold">
+                    • Dự kiến: {selectedPreview.quote.estimatedTotalFee.toLocaleString('vi-VN')}đ
                   </Text>
-                  <Text variant="caption" color="secondary">
-                    {selectedPreview
-                      ? `Dự kiến: ${selectedPreview.quote.estimatedTotalFee.toLocaleString('vi-VN')}đ (Chặng 1: ${
-                          selectedPreview.quote.isWithinFreeRadius
-                            ? 'Miễn phí'
-                            : `${selectedPreview.quote.approachRouteDistanceKm ?? 0} km`
-                        } | Chặng 2: ${selectedPreview.quote.transitRouteDistanceKm} km)`
-                      : 'Ghim đủ 2 điểm trên bản đồ để server tìm đường và tính phí.'}
-                  </Text>
-                  <Button
-                    variant="primary"
-                    size="small"
-                    loading={actionBusy}
-                    disabled={!draftPickup || !draftDropoff}
-                    icon={<Calculator size={14} aria-hidden="true" />}
-                    onClick={handleRecalculateFromMap}
-                  >
-                    Tính lại phí từ bản đồ
-                  </Button>
-                </div>
+                )}
+              </div>
 
-                <div className={styles.actionBox}>
-                  <Text weight="semibold" variant="body-sm">
-                    2. Nhập giá thủ công (Fallback)
-                  </Text>
+              <div className={styles.actionControlsGroup}>
+                <Button
+                  variant="primary"
+                  size="small"
+                  loading={actionBusy}
+                  disabled={!draftPickup || !draftDropoff}
+                  icon={<Calculator size={14} aria-hidden="true" />}
+                  onClick={handleRecalculateFromMap}
+                >
+                  Tính lại từ map
+                </Button>
+
+                <div className={styles.compactPriceInput}>
                   <Input
                     type="number"
                     value={manualPrice}
                     onChange={(e) => setManualPrice(e.target.value)}
-                    placeholder="Giá chốt (VNĐ), VD: 320000"
+                    placeholder="Giá chốt (VNĐ)"
                   />
+                </div>
+
+                <Button
+                  variant="secondary"
+                  size="small"
+                  loading={actionBusy}
+                  icon={<Edit3 size={14} aria-hidden="true" />}
+                  onClick={handleManualOverride}
+                >
+                  Lưu giá
+                </Button>
+
+                <Button
+                  variant="secondary"
+                  size="small"
+                  icon={
+                    showMoreActions ? (
+                      <ChevronUp size={14} aria-hidden="true" />
+                    ) : (
+                      <ChevronDown size={14} aria-hidden="true" />
+                    )
+                  }
+                  onClick={() => setShowMoreActions((v) => !v)}
+                  aria-expanded={showMoreActions}
+                >
+                  Thêm
+                </Button>
+              </div>
+            </div>
+
+            {showMoreActions && (
+              <div className={styles.actionDropdownPanel}>
+                <div className={styles.compactNoteInput}>
                   <Input
                     value={manualNote}
                     onChange={(e) => setManualNote(e.target.value)}
                     placeholder="Ghi chú điều chỉnh giá (tùy chọn)"
                   />
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    loading={actionBusy}
-                    icon={<Edit3 size={14} aria-hidden="true" />}
-                    onClick={handleManualOverride}
-                  >
-                    Lưu giá thủ công
-                  </Button>
                 </div>
+                <Text variant="caption" color="secondary">
+                  {selectedPreview
+                    ? `Chặng 1 (Depot → Đón): ${
+                        selectedPreview.quote.isWithinFreeRadius
+                          ? `Miễn phí (≤ ${config.freeApproachRadiusKm} km)`
+                          : `${selectedPreview.quote.approachRouteDistanceKm ?? 0} km`
+                      } | Chặng 2 (Đón → Đến): ${selectedPreview.quote.transitRouteDistanceKm} km`
+                    : 'Chưa đủ 2 tọa độ trên bản đồ để xem chi tiết quãng đường.'}
+                </Text>
               </div>
-            </Stack>
+            )}
+
+            {actionMsg && (
+              <Text variant="caption" color="secondary">
+                {actionMsg}
+              </Text>
+            )}
           </div>
         )}
       </section>

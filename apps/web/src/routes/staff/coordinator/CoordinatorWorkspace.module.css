@@ -893,3 +893,85 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 1024px) {
+  .workspaceWrapperEmbedded {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+  }
+
+  .contentContainerEmbedded {
+    flex: 1 0 auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  .metricsScrollContainer {
+    flex: 0 0 auto;
+    overflow-y: visible;
+    padding-right: 0;
+  }
+
+  .staffMetricsGrid {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+
+.summaryStatsGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-4);
+}
+
+@media (max-width: 640px) {
+  .alertSection {
+    margin-bottom: var(--ds-space-2);
+  }
+
+  .staffMetricsBarWrapper {
+    padding: var(--ds-space-3);
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .staffMetricsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ds-space-2);
+  }
+
+  .staffMetricCard:global(.ant-btn) {
+    padding: var(--ds-space-2) var(--ds-space-3);
+  }
+
+  .staffMetricValue {
+    font-size: var(--ds-font-size-h2);
+  }
+
+  .staffMetricSub {
+    display: none;
+  }
+
+  .summaryCard:global(.ant-card) {
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+  }
+
+  .summaryCard:global(.ant-card) :global(.ant-card-body) {
+    padding: var(--ds-space-3);
+  }
+
+  .summaryHelperText {
+    display: none;
+  }
+
+  .summaryStatsGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ds-space-2) var(--ds-space-3);
+    width: 100%;
+  }
+}

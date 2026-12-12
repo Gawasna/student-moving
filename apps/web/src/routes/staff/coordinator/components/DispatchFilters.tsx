@@ -1,5 +1,5 @@
-import React from 'react';
-import { Filter, RefreshCw, Search } from 'lucide-react';
+import React, { useState } from 'react';
+import { Filter, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
 import { Button, Input, Select } from '@/design-system';
 import { CoordinatorFilterState, CoordinatorJobStatus, StaffProfile } from '../types';
 import styles from '../styles/DispatchBoard.module.css';
@@ -43,6 +43,11 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
   onRefresh,
   isLoading = false,
 }) => {
+  const [filtersExpandedMobile, setFiltersExpandedMobile] = useState(false);
+
+  const activeExtraFilterCount =
+    (filterState.area ? 1 : 0) + (filterState.staffId ? 1 : 0);
+
   const currentStatus = filterState.hasSyncConflict
     ? SYNC_CONFLICT_TAB
     : filterState.hasIncident
@@ -113,72 +118,106 @@ export const DispatchFilters: React.FC<DispatchFiltersProps> = ({
   return (
     <div className={styles.filtersContainer} aria-label="Bộ lọc điều phối đơn hàng">
       <div className={styles.filtersRow}>
-        {/* Search Input */}
-        <div className={styles.searchField}>
-          <Input
-            data-testid="filter-search-input"
-            prefix={<Search size={15} className={styles.searchIconMuted} aria-hidden="true" />}
-            placeholder="Tìm theo mã Job, khách hàng, lộ trình, nhân viên..."
-            value={filterState.search || ''}
-            onChange={handleSearchChange}
-            allowClear
-          />
-        </div>
+        {/* Primary Search & Compact Mobile Controls */}
+        <div className={styles.filtersPrimaryRow}>
+          <div className={styles.searchField}>
+            <Input
+              data-testid="filter-search-input"
+              prefix={<Search size={15} className={styles.searchIconMuted} aria-hidden="true" />}
+              placeholder="Tìm theo mã Job, khách hàng, lộ trình, nhân viên..."
+              value={filterState.search || ''}
+              onChange={handleSearchChange}
+              allowClear
+            />
+          </div>
 
-        {/* Filter Area Select */}
-        <div className={styles.filterSelect}>
-          <Select
-            data-testid="filter-area-select"
-            className={styles.filterSelectControl}
-            placeholder="Khu vực hoạt động"
-            value={filterState.area || 'ALL'}
-            onChange={(val) => handleAreaChange(String(val))}
-            options={[
-              { value: 'ALL', label: 'Tất cả khu vực' },
-              ...areas.map((a) => ({ value: a, label: a })),
-            ]}
-          />
-        </div>
-
-        {/* Filter Staff Select */}
-        <div className={styles.filterSelect}>
-          <Select
-            data-testid="filter-staff-select"
-            className={styles.filterSelectControl}
-            placeholder="Nhân sự phụ trách"
-            value={filterState.staffId || 'ALL'}
-            onChange={(val) => handleStaffChange(String(val))}
-            options={[
-              { value: 'ALL', label: 'Tất cả nhân sự' },
-              ...staffList.map((s) => ({
-                value: s.id,
-                label: `${s.displayName} (${s.workload.activeJobs}/${s.workload.maxCapacity})`,
-              })),
-            ]}
-          />
-        </div>
-
-        {/* Actions */}
-        <div className={styles.filterActions}>
           <Button
-            variant="secondary"
-            data-testid="filter-reset-button"
-            icon={<Filter size={14} aria-hidden="true" />}
-            onClick={handleReset}
+            variant={activeExtraFilterCount > 0 || filtersExpandedMobile ? 'primary' : 'secondary'}
+            size="small"
+            className={styles.mobileFilterToggle}
+            aria-expanded={filtersExpandedMobile}
+            aria-label="Mở bộ lọc khu vực và nhân sự"
+            icon={<SlidersHorizontal size={14} aria-hidden="true" />}
+            onClick={() => setFiltersExpandedMobile((prev) => !prev)}
           >
-            Xóa lọc
+            <span>Lọc</span>
+            {activeExtraFilterCount > 0 && (
+              <span className={styles.mobileFilterCount}>{activeExtraFilterCount}</span>
+            )}
           </Button>
+
           {onRefresh && (
             <Button
               variant="secondary"
-              data-testid="filter-refresh-button"
+              size="small"
+              className={styles.mobileRefreshCompact}
+              aria-label="Làm mới danh sách"
               loading={isLoading}
               icon={<RefreshCw size={14} aria-hidden="true" />}
               onClick={onRefresh}
-            >
-              Làm mới
-            </Button>
+            />
           )}
+        </div>
+
+        {/* Secondary Filters & Desktop Actions */}
+        <div
+          className={`${styles.filtersSecondaryGroup} ${
+            !filtersExpandedMobile ? styles.filtersSecondaryCollapsed : ''
+          }`.trim()}
+        >
+          <div className={styles.filterSelect}>
+            <Select
+              data-testid="filter-area-select"
+              className={styles.filterSelectControl}
+              placeholder="Khu vực hoạt động"
+              value={filterState.area || 'ALL'}
+              onChange={(val) => handleAreaChange(String(val))}
+              options={[
+                { value: 'ALL', label: 'Tất cả khu vực' },
+                ...areas.map((a) => ({ value: a, label: a })),
+              ]}
+            />
+          </div>
+
+          <div className={styles.filterSelect}>
+            <Select
+              data-testid="filter-staff-select"
+              className={styles.filterSelectControl}
+              placeholder="Nhân sự phụ trách"
+              value={filterState.staffId || 'ALL'}
+              onChange={(val) => handleStaffChange(String(val))}
+              options={[
+                { value: 'ALL', label: 'Tất cả nhân sự' },
+                ...staffList.map((s) => ({
+                  value: s.id,
+                  label: `${s.displayName} (${s.workload.activeJobs}/${s.workload.maxCapacity})`,
+                })),
+              ]}
+            />
+          </div>
+
+          <div className={styles.filterActions}>
+            <Button
+              variant="secondary"
+              data-testid="filter-reset-button"
+              icon={<Filter size={14} aria-hidden="true" />}
+              onClick={handleReset}
+            >
+              Xóa lọc
+            </Button>
+            {onRefresh && (
+              <Button
+                variant="secondary"
+                data-testid="filter-refresh-button"
+                className={styles.desktopRefreshButton}
+                loading={isLoading}
+                icon={<RefreshCw size={14} aria-hidden="true" />}
+                onClick={onRefresh}
+              >
+                Làm mới
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 

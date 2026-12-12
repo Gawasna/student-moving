@@ -4,14 +4,23 @@ import {
   Activity,
   BarChart3,
   Clock,
+  FileText,
   LayoutGrid,
   Map as MapIcon,
+  MessageSquare,
+  RefreshCw,
   Truck,
   UserCheck,
   UserX,
   Users,
 } from 'lucide-react';
-import { JobModel } from '@student-moving/shared';
+import {
+  ApiResponse,
+  BookingCompleteness,
+  BookingModel,
+  BookingStatus,
+  JobModel,
+} from '@student-moving/shared';
 import {
   AccessDeniedState,
   Button,
@@ -20,8 +29,11 @@ import {
   Inline,
   OfflineBanner,
   Stack,
+  StatusBadge,
   Text,
 } from '@/design-system';
+import { authFetch } from '../../../services/http';
+import { BookingDocumentSheet } from '../../../features/booking-document/BookingDocumentSheet';
 import { StaffSession } from '../../../services/auth.service';
 import { CoordinatorWorkspaceHeader } from './CoordinatorWorkspaceHeader';
 import {
@@ -31,6 +43,7 @@ import {
 import { DispatchMetricsBar } from './components/DispatchMetricsBar';
 import { StaffManagementView } from './components/StaffManagementView';
 import { CoordinatorPresencePanel } from './components/CoordinatorPresencePanel';
+import { CoordinatorInboxView } from './components/CoordinatorInboxView';
 
 const DispatchBigMapView = lazy(() =>
   import('./components/DispatchBigMapView').then((m) => ({
@@ -51,7 +64,6 @@ export interface CoordinatorWorkspaceProps {
   isOffline: boolean;
   onLogout: () => void;
   onRefresh?: () => void;
-  onChangeRole?: () => void;
   initialTab?: CoordinatorModuleTab;
   activeTab?: CoordinatorModuleTab;
   service?: CoordinatorMockService;
@@ -82,7 +94,6 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
   isOffline,
   onLogout,
   onRefresh,
-  onChangeRole,
   initialTab = 'dispatch',
   activeTab: controlledActiveTab,
   service = coordinatorMockService,
@@ -97,8 +108,33 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
   const [metrics, setMetrics] = useState<DispatchOverviewMetrics>(DEFAULT_METRICS);
   const [selectedMetricFilter, setSelectedMetricFilter] =
     useState<DispatchMetricFilterKey>('ALL');
+  const [pendingBookings, setPendingBookings] = useState<BookingModel[]>([]);
+  const [loadingBookings, setLoadingBookings] = useState(false);
+  const [activeDocBookingId, setActiveDocBookingId] = useState<string | null>(null);
 
   const isEmbeddedInShell = Boolean(embeddedInShell || hideHeader);
+
+  const loadPendingBookings = useCallback(async () => {
+    if (isOffline) return;
+    setLoadingBookings(true);
+    try {
+      const res = await authFetch('/api/bookings', { actor: 'staff' });
+      const json = (await res.json().catch(() => null)) as ApiResponse<BookingModel[]> | null;
+      if (res.ok && json?.success && Array.isArray(json.data)) {
+        const active = json.data.filter(
+          (b) =>
+            b.status === BookingStatus.CREATED ||
+            b.status === BookingStatus.PENDING_CUSTOMER_CONFIRM ||
+            b.status === BookingStatus.CONFIRMED
+        );
+        setPendingBookings(active);
+      }
+    } catch {
+      // Keep previous list on transient network error
+    } finally {
+      setLoadingBookings(false);
+    }
+  }, [isOffline]);
 
   // Load KPI overview metrics
   const loadMetrics = useCallback(async () => {
@@ -113,7 +149,10 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
 
   useEffect(() => {
     loadMetrics();
-  }, [loadMetrics, activeTab]);
+    if (activeTab === 'dispatch') {
+      void loadPendingBookings();
+    }
+  }, [loadMetrics, loadPendingBookings, activeTab]);
 
   const handleTabChange = (key: CoordinatorModuleTab) => {
     setInternalActiveTab(key);
@@ -141,7 +180,6 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
             userName={session?.staff?.displayName || 'Người dùng'}
             currentRole={session?.staff?.role || 'Chưa xác định'}
             targetArea="Cổng Điều phối vận hành"
-            onChangeRole={onChangeRole}
             onLogout={onLogout}
           />
         </div>
@@ -248,12 +286,12 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
           </div>
         </section>
 
-        <Card size="small">
+        <Card size="small" className={styles.summaryCard}>
         <Stack gap="md">
           <Inline justify="space-between" align="center" wrap>
             <Stack gap="xs">
               <Heading level={3}>Tóm tắt trạng thái vận hành & nhân sự</Heading>
-              <Text variant="secondary">
+              <Text variant="secondary" className={styles.summaryHelperText}>
                 Nhấn vào các thẻ chỉ số ở trên hoặc nút bên cạnh để lọc nhanh đơn hàng hoặc xem đội ngũ.
               </Text>
             </Stack>
@@ -277,7 +315,7 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
             </Inline>
           </Inline>
 
-          <Inline gap="lg" wrap>
+          <div className={styles.summaryStatsGrid}>
             <Text variant="body-sm">
               Đã phân công: <strong>{metrics.assignedCount}</strong>
             </Text>
@@ -293,7 +331,7 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
             <Text variant="body-sm">
               Nghỉ ca: <strong>{metrics.offDutyStaffCount}</strong>
             </Text>
-          </Inline>
+          </div>
         </Stack>
       </Card>
       </Stack>
@@ -301,13 +339,96 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
   );
 
   const dispatchView = (
-    <DispatchBoard
-      initialJobs={jobs as unknown as CoordinatorJobModel[] | undefined}
-      service={service}
-      showMetrics={false}
-      initialMetricFilter={selectedMetricFilter}
-      onRefresh={handleWorkspaceRefresh}
-    />
+    <div style={{ height: '100%', overflowY: 'auto', paddingBottom: 24 }}>
+      <Stack gap="md">
+      <Card
+        size="small"
+        title={
+          <Inline gap="xs" align="center">
+            <FileText size={16} aria-hidden="true" />
+            <span>Đơn đặt lịch chờ xử lý ({pendingBookings.length})</span>
+          </Inline>
+        }
+        extra={
+          <Button
+            variant="secondary"
+            size="small"
+            disabled={loadingBookings || isOffline}
+            onClick={() => void loadPendingBookings()}
+            icon={<RefreshCw size={14} aria-hidden="true" />}
+          >
+            Làm mới
+          </Button>
+        }
+      >
+        {pendingBookings.length === 0 ? (
+          <Text variant="caption" color="secondary">
+            Chưa có đơn đặt lịch mới nào đang chờ xác nhận.
+          </Text>
+        ) : (
+          <Stack gap="xs">
+            {pendingBookings.map((b) => (
+              <div
+                key={b.id}
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--ds-color-border-subtle)',
+                  background: 'var(--ds-color-bg-canvas)',
+                }}
+              >
+                <div style={{ minWidth: 220, flex: '1 1 260px' }}>
+                  <Inline gap="xs" align="center" wrap>
+                    <Text weight="semibold" variant="body-sm">
+                      #{b.id.slice(0, 8)} • {b.customer?.displayName || 'Khách hàng'}
+                    </Text>
+                    <StatusBadge status={b.status} />
+                    <StatusBadge
+                      status={
+                        b.completeness === BookingCompleteness.COMPLETE ? 'ACTIVE' : 'PENDING_SYNC'
+                      }
+                      label={
+                        b.completeness === BookingCompleteness.COMPLETE
+                          ? 'Đầy đủ'
+                          : 'Chưa đầy đủ'
+                      }
+                    />
+                  </Inline>
+                  <Text variant="caption" color="secondary">
+                    {b.pickupAddress} → {b.dropoffAddress}
+                  </Text>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  onClick={() => setActiveDocBookingId(b.id)}
+                  icon={<FileText size={14} aria-hidden="true" />}
+                >
+                  Mở tờ đơn
+                </Button>
+              </div>
+            ))}
+          </Stack>
+        )}
+      </Card>
+
+      <DispatchBoard
+        initialJobs={jobs as unknown as CoordinatorJobModel[] | undefined}
+        service={service}
+        showMetrics={false}
+        initialMetricFilter={selectedMetricFilter}
+        onRefresh={() => {
+          void loadPendingBookings();
+          handleWorkspaceRefresh();
+        }}
+      />
+      </Stack>
+    </div>
   );
 
   const mapView = (
@@ -324,6 +445,15 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
   );
 
   const presenceView = <CoordinatorPresencePanel />;
+
+  const inboxView = (
+    <CoordinatorInboxView
+      token={session.token}
+      currentCoordinatorId={session.staff.id}
+      isOffline={isOffline}
+      jobs={jobs}
+    />
+  );
 
   const workspaceBody = (
     <>
@@ -345,7 +475,9 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
               ? mapView
               : activeTab === 'presence'
                 ? presenceView
-                : staffView
+                : activeTab === 'inbox'
+                  ? inboxView
+                  : staffView
       ) : (
         <Tabs
           activeKey={activeTab}
@@ -403,9 +535,30 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
               ),
               children: presenceView,
             },
+            {
+              key: 'inbox',
+              label: (
+                <span className={styles.tabLabelInline}>
+                  <MessageSquare size={16} aria-hidden="true" />
+                  <span>Hộp thư</span>
+                </span>
+              ),
+              children: inboxView,
+            },
           ]}
         />
       )}
+
+      <BookingDocumentSheet
+        open={Boolean(activeDocBookingId)}
+        actorRole="coordinator"
+        bookingId={activeDocBookingId}
+        onClose={() => setActiveDocBookingId(null)}
+        onSaved={() => {
+          void loadPendingBookings();
+          onRefresh?.();
+        }}
+      />
     </>
   );
 

@@ -185,6 +185,41 @@
   gap: var(--ds-space-3);
 }
 
+.filtersPrimaryRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.mobileFilterToggle,
+.mobileRefreshCompact {
+  display: none;
+}
+
+.mobileFilterCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-accent);
+  color: var(--ds-color-text-inverse);
+  font-size: 10px;
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.filtersSecondaryGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-3);
+  flex: 1 1 auto;
+}
+
 .searchField {
   flex: 1 1 260px;
   min-width: 220px;
@@ -605,4 +640,261 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--ds-space-2);
+}
+
+/* Mobile Card List (hidden on desktop/tablet > 768px) */
+.mobileCardsList {
+  display: none;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.mobileEmptyState {
+  padding: var(--ds-space-6) var(--ds-space-4);
+  text-align: center;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-body-sm);
+  border: 1px dashed var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+}
+
+.mobileJobCard {
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.mobileCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  padding-bottom: var(--ds-space-2);
+  border-bottom: 1px solid var(--ds-color-divider);
+}
+
+.mobileCardIdGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.mobileCardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobileCardRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-font-size-body-sm);
+}
+
+.mobileCardLabel {
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-caption);
+  flex-shrink: 0;
+}
+
+.mobileCardValue {
+  color: var(--ds-color-text);
+  font-weight: var(--ds-font-weight-medium);
+  text-align: right;
+  word-break: break-word;
+}
+
+.mobileCardFooter {
+  padding-top: var(--ds-space-2);
+  border-top: 1px solid var(--ds-color-divider);
+}
+
+@media (max-width: 1024px) {
+  .dispatchBoardContainer {
+    flex: 0 0 auto;
+    overflow: visible;
+    gap: var(--ds-space-3);
+  }
+
+  .tableWrapper {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .tableScrollArea {
+    flex: 0 0 auto;
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+
+  .metricsGrid {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .metricsBarWrapper,
+  .filtersContainer,
+  .tableWrapper {
+    padding: var(--ds-space-3);
+  }
+
+  .searchField {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .filterSelect {
+    flex: 1 1 calc(50% - var(--ds-space-2));
+    min-width: 130px;
+  }
+
+  .filterActions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .statusTabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .statusTabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tableScrollArea {
+    display: none;
+  }
+
+  .mobileCardsList {
+    display: flex;
+  }
+
+  .actionsCell {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .dispatchBoardContainer {
+    gap: var(--ds-space-2);
+  }
+
+  .metricsBarWrapper,
+  .filtersContainer,
+  .tableWrapper {
+    padding: var(--ds-space-3);
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .metricsBarHeader {
+    margin-bottom: var(--ds-space-2);
+  }
+
+  .metricsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ds-space-2);
+  }
+
+  .metricCard:global(.ant-btn) {
+    padding: var(--ds-space-2) var(--ds-space-3);
+  }
+
+  .metricSub {
+    display: none;
+  }
+
+  .filtersContainer {
+    gap: var(--ds-space-2);
+  }
+
+  .filtersPrimaryRow {
+    flex: 1 1 100%;
+  }
+
+  .mobileFilterToggle,
+  .mobileRefreshCompact {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .desktopRefreshButton {
+    display: none;
+  }
+
+  .filtersSecondaryGroup {
+    width: 100%;
+    gap: var(--ds-space-2);
+  }
+
+  .filtersSecondaryCollapsed {
+    display: none;
+  }
+
+  .statusTabs {
+    padding-top: var(--ds-space-2);
+    gap: var(--ds-space-1);
+  }
+
+  .tableHeader {
+    margin-bottom: var(--ds-space-2);
+    flex-wrap: nowrap;
+  }
+
+  .tableTitle {
+    font-size: var(--ds-font-size-body);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tableCount {
+    font-size: var(--ds-font-size-caption);
+    flex-shrink: 0;
+  }
+
+  .mobileCardsList {
+    gap: var(--ds-space-2);
+  }
+
+  .mobileJobCard {
+    padding: var(--ds-space-2) var(--ds-space-3);
+  }
+
+  .mobileCardRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .mobileCardValue {
+    text-align: left;
+  }
+
+  .mobileCardFooter .actionsCell {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--ds-space-2);
+    width: 100%;
+  }
+
+  .mobileCardFooter .statusQuickSelect {
+    flex: 1 1 0;
+    min-width: 0;
+  }
 }

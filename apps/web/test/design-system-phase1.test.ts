@@ -67,7 +67,7 @@ describe('Design System Phase 1: Role Shells, Primitives, Patterns & Sync Retent
       assert.ok(!html.includes('>SM<'));
     });
 
-    it('renders StaffFieldShell with 56px field header, accessible SyncIndicator button, and zero customer footer', () => {
+    it('renders StaffFieldShell with ops field header, profile trigger with sync status, and zero customer footer', () => {
       const html = renderToStaticMarkup(
         React.createElement(ds.StaffFieldShell, {
           staffName: 'Lê Văn Cường',
@@ -82,6 +82,7 @@ describe('Design System Phase 1: Role Shells, Primitives, Patterns & Sync Retent
 
       assert.ok(html.includes('data-density="field"'));
       assert.ok(html.includes('Lê Văn Cường'));
+      assert.ok(html.includes('Tùy chọn nhân viên hiện trường'));
       assert.ok(html.includes('Đã đồng bộ'));
       assert.ok(html.includes('<button'));
       assert.ok(html.includes('Field Content'));
@@ -103,12 +104,11 @@ describe('Design System Phase 1: Role Shells, Primitives, Patterns & Sync Retent
         })
       );
 
+      assert.ok(!html.includes('coordinator-header-title'));
       assert.ok(html.includes('Trung Tâm Điều Phối'));
-      assert.ok(html.includes('Bàn điều phối'));
+      assert.ok(html.includes('Đơn hàng'));
       assert.ok(html.includes('Đội ngũ nhân sự'));
       assert.ok(html.includes('Trần Quốc Tuấn'));
-      assert.ok(html.includes('Điều phối viên'));
-      assert.ok(html.includes('2 sự cố'));
       assert.ok(html.includes('7'));
       assert.ok(html.includes('Coordinator Content'));
     });

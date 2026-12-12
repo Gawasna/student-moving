@@ -6,9 +6,11 @@ import {
   CoordinatorModuleTab,
   CoordinatorShell,
   CustomerShell,
+  isCoordinatorModuleTab,
   NavKey,
   resolveSeasonalTheme,
   StaffFieldShell,
+  StaffModuleTab,
   SyncQueueDrawer,
 } from '@/design-system';
 import { HomePage } from './routes/home';
@@ -21,7 +23,9 @@ import {
   buildLoginRedirectPath,
   isCustomerProtectedNav,
   isCustomerProtectedPath,
+  isStaffPortalNav,
   resolveCustomerRouteGuard,
+  resolveStaffPortalRouteGuard,
 } from './routes/bookingAuthGuard';
 import { StaffEntryPage, StaffWorkspace, CoordinatorWorkspace } from './routes/staff';
 import type { DispatchOverviewMetrics } from './routes/staff/coordinator/types';
@@ -30,8 +34,9 @@ import { FieldExecutionPage } from './features/jobs/FieldExecutionPage';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { useDexieLiveQuery } from './hooks/useDexieLiveQuery';
 import { authService, CustomerSession, StaffSession } from './services/auth.service';
+import { authFetch } from './services/http';
 import { FloatingChatAndNotifyDock } from './features/chat/FloatingChatAndNotifyDock';
-import { disconnectRealtimeSocket } from './features/chat/chat.service';
+import { connectRealtimeSocket, disconnectRealtimeSocket } from './features/chat/chat.service';
 import { notificationService } from './features/notifications/notification.service';
 import { localDb } from './services/db';
 import { fieldExecutionService } from './services/field-execution.service';
@@ -157,6 +162,16 @@ export const App: React.FC = () => {
   const [customerSession, setCustomerSession] = useState<CustomerSession | null>(() =>
     authService.getSession()
   );
+  const initialStaffSession = authService.getStaffSession();
+  const initialStaffRoute =
+    typeof window === 'undefined'
+      ? null
+      : resolveStaffPortalRouteGuard(
+          window.location.pathname,
+          window.location.search,
+          initialStaffSession?.staff.role
+        );
+
   // Initialize navigation and query params from browser URL
   const initialRoute =
     typeof window === 'undefined'
@@ -168,12 +183,15 @@ export const App: React.FC = () => {
         );
 
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(initialRoute.bookingId);
-  const [activeNav, setActiveNav] = useState<NavKey>(initialRoute.nav);
+  const [activeNav, setActiveNav] = useState<NavKey>(
+    initialStaffRoute ? initialStaffRoute.nav : initialRoute.nav
+  );
   const [redirectUrl, setRedirectUrl] = useState<string>(initialRoute.redirectUrl);
 
-  const [staffSession, setStaffSession] = useState<StaffSession | null>(() => authService.getStaffSession());
+  const [staffSession, setStaffSession] = useState<StaffSession | null>(() => initialStaffSession);
   const [roleParam, setRoleParam] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
+    if (initialStaffRoute) return initialStaffRoute.roleParam;
     const params = new URLSearchParams(window.location.search);
     return params.get('role');
   });
@@ -186,7 +204,27 @@ export const App: React.FC = () => {
   const [isLoadingJobs, setIsLoadingJobs] = useState(false);
   const [isSyncDrawerOpen, setIsSyncDrawerOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [coordinatorTab, setCoordinatorTab] = useState<CoordinatorModuleTab>('dispatch');
+  const [chatOpenTrigger, setChatOpenTrigger] = useState(0);
+  const [staffTab, setStaffTab] = useState<StaffModuleTab>('jobs');
+  const [coordinatorTab, setCoordinatorTab] = useState<CoordinatorModuleTab>(() => {
+    if (typeof window === 'undefined') return 'dispatch';
+    try {
+      const stored = window.localStorage.getItem('coordinator.activeTab');
+      return stored && isCoordinatorModuleTab(stored) ? stored : 'dispatch';
+    } catch {
+      return 'dispatch';
+    }
+  });
+
+  const handleCoordinatorTabChange = (tab: CoordinatorModuleTab) => {
+    setCoordinatorTab(tab);
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem('coordinator.activeTab', tab);
+    } catch {
+      // Ignore storage quota or privacy mode errors
+    }
+  };
   const [coordinatorMetrics, setCoordinatorMetrics] = useState<DispatchOverviewMetrics>({
     totalJobs: 0,
     pendingAssignment: 0,
@@ -230,14 +268,8 @@ export const App: React.FC = () => {
         staffSession.staff.role === 'STAFF'
           ? `/api/jobs?staffId=${staffSession.staff.id}`
           : '/api/jobs';
-      const res = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${staffSession.token}`,
-        },
-      });
+      const res = await authFetch(url, { actor: 'staff' });
       if (res.status === 401) {
-        authService.clearStaffSession();
-        setStaffSession(null);
         return;
       }
       if (res.ok) {
@@ -253,9 +285,53 @@ export const App: React.FC = () => {
     }
   };
 
+  const syncSessionsFromStorage = () => {
+    const nextCustomer = authService.getSession();
+    setCustomerSession((prev) => {
+      if (
+        prev?.token === nextCustomer?.token &&
+        prev?.refreshToken === nextCustomer?.refreshToken &&
+        prev?.expiresAt === nextCustomer?.expiresAt &&
+        prev?.customer?.id === nextCustomer?.customer?.id &&
+        prev?.customer?.displayName === nextCustomer?.customer?.displayName &&
+        prev?.customer?.phone === nextCustomer?.customer?.phone
+      ) {
+        return prev;
+      }
+      return nextCustomer;
+    });
+
+    const nextStaff = authService.getStaffSession();
+    setStaffSession((prev) => {
+      if (
+        prev?.token === nextStaff?.token &&
+        prev?.refreshToken === nextStaff?.refreshToken &&
+        prev?.expiresAt === nextStaff?.expiresAt &&
+        prev?.staff?.id === nextStaff?.staff?.id &&
+        prev?.staff?.role === nextStaff?.staff?.role &&
+        prev?.staff?.status === nextStaff?.staff?.status &&
+        prev?.staff?.displayName === nextStaff?.staff?.displayName
+      ) {
+        return prev;
+      }
+      return nextStaff;
+    });
+  };
+
+  useEffect(() => {
+    return authService.subscribe(syncSessionsFromStorage);
+  }, []);
+
   useEffect(() => {
     loadStaffJobs();
   }, [staffSession, isOnline]);
+
+  // Register realtime online presence and push notifications for authenticated field staff
+  useEffect(() => {
+    if (!isOnline || !staffSession?.token || staffSession.staff.role !== 'STAFF') return;
+    connectRealtimeSocket(staffSession.token);
+    void notificationService.registerDevicePush(staffSession.token);
+  }, [isOnline, staffSession?.token, staffSession?.staff.role]);
 
   // Verify and maintain session integrity on mount and online sync
   useEffect(() => {
@@ -265,7 +341,7 @@ export const App: React.FC = () => {
           if (staffSession) setStaffSession(null);
           if (customerSession) setCustomerSession(null);
         } else {
-          setCustomerSession(authService.getSession());
+          syncSessionsFromStorage();
         }
       });
     }
@@ -277,11 +353,64 @@ export const App: React.FC = () => {
     if (isCustomerProtectedPath(window.location.pathname) && !authService.getSession()) {
       const target = `${window.location.pathname}${window.location.search || ''}`;
       window.history.replaceState(null, '', buildLoginRedirectPath(target));
+      return;
+    }
+    const staffResolution = resolveStaffPortalRouteGuard(
+      window.location.pathname,
+      window.location.search,
+      authService.getStaffSession()?.staff.role
+    );
+    if (staffResolution?.shouldReplaceUrl) {
+      window.history.replaceState(null, '', staffResolution.path);
     }
   }, []);
 
-  // Synchronize browser history and activeNav with Route Guard for customer routes
+  // Keep staff portal URL & activeNav strictly aligned with current staffSession role
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isStaffPortalNav(activeNav)) return;
+    const currentPath = `/${activeNav}`;
+    const staffResolution = resolveStaffPortalRouteGuard(
+      currentPath,
+      window.location.search,
+      staffSession?.staff.role
+    );
+    if (!staffResolution) return;
+    if (staffResolution.nav !== activeNav) {
+      setActiveNav(staffResolution.nav);
+      setRoleParam(staffResolution.roleParam);
+      setSelectedJobId(null);
+      if (window.location.pathname + window.location.search !== staffResolution.path) {
+        window.history.replaceState(null, '', staffResolution.path);
+      }
+    }
+  }, [activeNav, staffSession]);
+
+  // Synchronize browser history and activeNav with Route Guard for customer & staff portal routes
   const navigateTo = (nav: NavKey, urlPath?: string) => {
+    if (isStaffPortalNav(nav)) {
+      const rawTarget = urlPath || `/${nav}`;
+      const queryIndex = rawTarget.indexOf('?');
+      const pathname = queryIndex >= 0 ? rawTarget.slice(0, queryIndex) : rawTarget;
+      const search = queryIndex >= 0 ? rawTarget.slice(queryIndex) : '';
+      const resolvedStaff = resolveStaffPortalRouteGuard(
+        pathname,
+        search,
+        authService.getStaffSession()?.staff.role
+      );
+      if (resolvedStaff) {
+        setActiveNav(resolvedStaff.nav);
+        setRoleParam(resolvedStaff.roleParam);
+        setSelectedJobId(null);
+        setSelectedBookingId(null);
+        if (
+          typeof window !== 'undefined' &&
+          window.location.pathname + window.location.search !== resolvedStaff.path
+        ) {
+          window.history.pushState(null, '', resolvedStaff.path);
+        }
+        return;
+      }
+    }
     const currentCustomer = authService.getSession();
     if (isCustomerProtectedNav(nav) && !currentCustomer) {
       const defaultTarget = nav === 'customer' ? '/booking' : '/bookings';
@@ -326,6 +455,25 @@ export const App: React.FC = () => {
     const handlePopState = () => {
       const path = window.location.pathname;
       const params = new URLSearchParams(window.location.search);
+      const staffResolution = resolveStaffPortalRouteGuard(
+        path,
+        window.location.search,
+        authService.getStaffSession()?.staff.role
+      );
+      if (staffResolution) {
+        setRoleParam(staffResolution.roleParam);
+        setSelectedJobId(null);
+        setSelectedBookingId(null);
+        setActiveNav(staffResolution.nav);
+        if (
+          staffResolution.shouldReplaceUrl &&
+          window.location.pathname + window.location.search !== staffResolution.path
+        ) {
+          window.history.replaceState(null, '', staffResolution.path);
+        }
+        return;
+      }
+
       const roleP = params.get('role');
       setRoleParam(roleP);
 
@@ -413,18 +561,12 @@ export const App: React.FC = () => {
       setRoleParam(null);
       setSelectedJobId(null);
       setIsSyncDrawerOpen(false);
-      setCoordinatorTab('dispatch');
-      navigateTo('staff', '/staff');
+      handleCoordinatorTabChange('dispatch');
+      navigateTo('staff-login', '/staff-login');
       messageApi.success('Đã đăng xuất an toàn khỏi cổng vận hành.');
     } finally {
       isLoggingOutRef.current = false;
     }
-  };
-
-  const handleChangeStaffRole = () => {
-    setRoleParam(null);
-    setSelectedJobId(null);
-    navigateTo('staff', '/staff');
   };
 
   const handleTriggerSync = async () => {
@@ -484,22 +626,13 @@ export const App: React.FC = () => {
     activeNav === 'login' ||
     activeNav === 'signup' ||
     (isCustomerProtectedNav(activeNav) && !customerSession) ||
-    (activeNav === 'staff' && !staffSession);
+    (isStaffPortalNav(activeNav) && !staffSession);
 
   const isCoordinatorRoute =
-    activeNav === 'staff' &&
-    Boolean(staffSession) &&
-    !selectedJob &&
-    (roleParam === 'coordinator' ||
-      (staffSession?.staff.role === 'COORDINATOR' && roleParam !== 'staff'));
+    activeNav === 'coordinator' && staffSession?.staff.role === 'COORDINATOR';
 
   const isStaffFieldRoute =
-    activeNav === 'staff' &&
-    Boolean(staffSession) &&
-    !isCoordinatorRoute &&
-    (Boolean(selectedJob) ||
-      staffSession?.staff.role === 'STAFF' ||
-      roleParam === 'staff');
+    activeNav === 'staff' && staffSession?.staff.role === 'STAFF';
 
   const syncDrawer = (
     <SyncQueueDrawer
@@ -518,7 +651,7 @@ export const App: React.FC = () => {
         <AuthEntryShell
           isOffline={!isOnline}
           onBackHome={() => navigateTo('home', '/')}
-          maxWidth={activeNav === 'staff' ? 680 : 480}
+          maxWidth={activeNav === 'staff-login' ? 680 : 480}
           seasonalTheme={seasonalTheme}
         >
           {activeNav === 'signup' && (
@@ -540,7 +673,7 @@ export const App: React.FC = () => {
                 const loginPath = query ? `/login?${query}` : '/login';
                 navigateTo('login', loginPath);
               }}
-              onNavigateStaff={() => navigateTo('staff', '/staff')}
+              onNavigateStaff={() => navigateTo('staff-login', '/staff-login')}
             />
           )}
 
@@ -557,21 +690,22 @@ export const App: React.FC = () => {
                     : '/signup';
                 navigateTo('signup', signupPath);
               }}
-              onNavigateStaff={() => navigateTo('staff', '/staff')}
+              onNavigateStaff={() => navigateTo('staff-login', '/staff-login')}
             />
           )}
 
-          {activeNav === 'staff' && !staffSession && (
+          {activeNav === 'staff-login' && !staffSession && (
             <StaffEntryPage
               roleParam={roleParam}
               isOffline={!isOnline}
               onSelectRole={(role) => {
                 setRoleParam(role);
-                navigateTo('staff', role ? `/staff?role=${role}` : '/staff');
+                navigateTo('staff-login', role ? `/staff-login?role=${role}` : '/staff-login');
               }}
               onAuthSuccess={(session) => {
                 setStaffSession(session);
-                navigateTo('staff', '/staff');
+                const targetNav = session.staff.role === 'COORDINATOR' ? 'coordinator' : 'staff';
+                navigateTo(targetNav, `/${targetNav}`);
               }}
               onExitToPublic={() => navigateTo('home', '/')}
             />
@@ -581,6 +715,14 @@ export const App: React.FC = () => {
     }
 
     if (isStaffFieldRoute && staffSession) {
+      const activeStaffJobsCount = jobs.filter(
+        (j) =>
+          j.status === JobStatus.IN_PROGRESS ||
+          j.status === JobStatus.PICKUP_COMPLETED ||
+          j.status === JobStatus.IN_TRANSIT ||
+          j.status === JobStatus.DELIVERY_INSPECTION
+      ).length;
+
       return (
         <StaffFieldShell
           staffName={staffSession.staff.displayName}
@@ -588,13 +730,15 @@ export const App: React.FC = () => {
           isOnline={isOnline}
           isSyncing={isSyncing}
           pendingSyncCount={unsyncedCount}
+          activeJobsCount={activeStaffJobsCount}
           hasInProgressWork={hasInProgressStaffWork}
           hasSyncError={hasSyncError}
           hasSyncConflict={hasSyncConflict}
+          activeTab={staffTab}
+          onTabChange={setStaffTab}
           onOpenSyncDrawer={() => setIsSyncDrawerOpen(true)}
           onBack={selectedJob ? () => setSelectedJobId(null) : undefined}
           onRefresh={selectedJob ? undefined : loadStaffJobs}
-          onChangeRole={handleChangeStaffRole}
           onLogout={handleLogoutStaff}
         >
           {selectedJob ? (
@@ -614,11 +758,12 @@ export const App: React.FC = () => {
               isOffline={!isOnline}
               isSyncing={isSyncing}
               pendingSyncCount={syncQueue.length}
+              activeTab={staffTab}
               onSelectJob={(id) => setSelectedJobId(id)}
+              onTriggerSync={handleTriggerSync}
               onOpenSyncDrawer={() => setIsSyncDrawerOpen(true)}
               onLogout={handleLogoutStaff}
               onRefresh={loadStaffJobs}
-              onChangeRole={handleChangeStaffRole}
               hideHeader
             />
           )}
@@ -632,7 +777,7 @@ export const App: React.FC = () => {
           coordinatorName={staffSession.staff.displayName}
           isOnline={isOnline}
           activeTab={coordinatorTab}
-          onTabChange={setCoordinatorTab}
+          onTabChange={handleCoordinatorTabChange}
           pendingCount={coordinatorMetrics.pendingAssignment}
           incidentCount={coordinatorMetrics.incidentCount}
           pendingSyncCount={unsyncedCount}
@@ -645,9 +790,8 @@ export const App: React.FC = () => {
             isOffline={!isOnline}
             onLogout={handleLogoutStaff}
             onRefresh={loadStaffJobs}
-            onChangeRole={handleChangeStaffRole}
             activeTab={coordinatorTab}
-            onTabChange={setCoordinatorTab}
+            onTabChange={handleCoordinatorTabChange}
             onMetricsChange={setCoordinatorMetrics}
             hideHeader
           />
@@ -699,6 +843,7 @@ export const App: React.FC = () => {
             onNavigateBookings={() => navigateTo('bookings', '/bookings')}
             onNavigateLogin={() => navigateTo('login', buildLoginRedirectPath('/booking'))}
             onUnauthorized={handleUnauthorizedBooking}
+            onOpenChatWithBooking={() => setChatOpenTrigger((n) => n + 1)}
           />
         )}
 
@@ -751,6 +896,7 @@ export const App: React.FC = () => {
           isOffline={!isOnline}
           jobs={jobs}
           onJobsRefresh={loadStaffJobs}
+          openTrigger={chatOpenTrigger}
         />
       )}
     </ConfigProvider>

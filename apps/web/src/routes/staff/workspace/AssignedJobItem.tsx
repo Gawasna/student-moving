@@ -2,13 +2,20 @@ import React from 'react';
 import {
   ArrowRight,
   Clock,
-  MapPin,
+  Navigation,
   Package,
   Phone,
   User,
 } from 'lucide-react';
-import { JobModel, JobStatus, SyncStatus } from '@student-moving/shared';
+import { JobModel, SyncStatus } from '@student-moving/shared';
 import { Button, StatusBadge } from '@/design-system';
+import {
+  formatJobSchedule,
+  getNextStepHint,
+  getPrimaryDestination,
+  isActiveJobStatus,
+  isCompletedJobStatus,
+} from './jobQuickHelpers';
 import styles from './StaffWorkspace.module.css';
 
 export interface AssignedJobItemProps {
@@ -25,96 +32,113 @@ export const AssignedJobItem: React.FC<AssignedJobItemProps> = ({
   const pickupAddress = job.booking?.pickupAddress || 'Chưa cập nhật địa chỉ đón';
   const dropoffAddress = job.booking?.dropoffAddress || 'Chưa cập nhật địa chỉ giao';
   const customerName = job.booking?.customer?.displayName || 'Khách hàng sinh viên';
-  const customerPhone = job.booking?.customer?.phone || '0901234567';
+  const customerPhone = job.booking?.customer?.phone || '';
   const itemCount = job.items?.length || 0;
+  const scheduleText = formatJobSchedule(job.scheduledAt || job.booking?.preferredTime);
+  const { directionsUrl } = getPrimaryDestination(job);
 
-  const formatSchedule = (isoString?: string | null) => {
-    if (!isoString) return 'Hôm nay';
-    try {
-      const date = new Date(isoString);
-      const timePart = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-      const datePart = date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-      return `${timePart} · ${datePart}`;
-    } catch {
-      return isoString;
-    }
-  };
+  const localSyncStatus =
+    (job as JobModel & { localSyncStatus?: SyncStatus }).localSyncStatus ??
+    (isOffline ? SyncStatus.LOCAL : SyncStatus.SYNCED);
 
-  const scheduleText = formatSchedule(job.scheduledAt || job.booking?.preferredTime);
+  const showSyncBadge = localSyncStatus !== SyncStatus.SYNCED;
+  const isActive = isActiveJobStatus(job.status);
+  const isCompleted = isCompletedJobStatus(job.status);
+
+  const ctaLabel = isActive
+    ? 'Tiếp tục'
+    : isCompleted
+      ? 'Xem lại'
+      : 'Thực hiện';
 
   return (
-    <article className={styles.jobCard}>
+    <article
+      className={`${styles.jobCard} ${isActive ? styles.jobCardActive : ''}`.trim()}
+    >
       <div className={styles.cardHeader}>
         <div className={styles.jobMetaLeft}>
           <span className={styles.jobCode}>#{job.id.slice(0, 8)}</span>
           <StatusBadge status={job.status} />
+          <span className={styles.stepHintInline}>{getNextStepHint(job.status)}</span>
         </div>
-        <div className={styles.cardBadges}>
-          <StatusBadge
-            status={
-              (job as JobModel & { localSyncStatus?: SyncStatus }).localSyncStatus ??
-              (isOffline ? SyncStatus.LOCAL : SyncStatus.SYNCED)
-            }
-          />
-        </div>
+
+        {showSyncBadge ? (
+          <div className={styles.cardBadges}>
+            <StatusBadge status={localSyncStatus} />
+          </div>
+        ) : null}
       </div>
 
-      <div className={styles.routeSection}>
-        <div className={`${styles.routePoint} ${styles.pickupPoint}`}>
-          <MapPin size={16} className={styles.routePointIcon} aria-hidden="true" />
-          <span className={styles.pointLabel}>Đón:</span>
+      <div className={styles.routeTimeline}>
+        <div className={styles.routeStop}>
+          <span className={`${styles.routeDot} ${styles.routeDotPickup}`} aria-hidden="true" />
+          <span className={styles.pointLabel}>Đón</span>
           <span className={styles.pointAddress}>{pickupAddress}</span>
         </div>
-        <div className={`${styles.routePoint} ${styles.dropoffPoint}`}>
-          <MapPin size={16} className={styles.routePointIcon} aria-hidden="true" />
-          <span className={styles.pointLabel}>Giao:</span>
+
+        <div className={styles.routeStop}>
+          <span className={`${styles.routeDot} ${styles.routeDotDropoff}`} aria-hidden="true" />
+          <span className={styles.pointLabel}>Giao</span>
           <span className={styles.pointAddress}>{dropoffAddress}</span>
         </div>
       </div>
 
-      <div className={styles.detailsGrid}>
-        <div className={styles.detailItem}>
-          <Clock size={15} className={styles.detailIcon} aria-hidden="true" />
-          <span>
-            Thời gian: <strong>{scheduleText}</strong>
-          </span>
-        </div>
+      <div className={styles.metaStrip}>
+        <span className={styles.metaChip}>
+          <Clock size={14} className={styles.detailIcon} aria-hidden="true" />
+          <strong>{scheduleText}</strong>
+        </span>
 
-        <div className={styles.detailItem}>
-          <Package size={15} className={styles.detailIcon} aria-hidden="true" />
-          <span>
-            Kiểm kê: <strong>{itemCount > 0 ? `${itemCount} món đồ` : 'Chưa kiểm đếm'}</strong>
-          </span>
-        </div>
+        <span className={styles.metaChip}>
+          <User size={14} className={styles.detailIcon} aria-hidden="true" />
+          <span>{customerName}</span>
+        </span>
 
-        <div className={styles.detailItem}>
-          <User size={15} className={styles.detailIcon} aria-hidden="true" />
-          <span>
-            <strong>{customerName}</strong> · {customerPhone}
-          </span>
-        </div>
+        <span className={styles.metaChip}>
+          <Package size={14} className={styles.detailIcon} aria-hidden="true" />
+          <span>{itemCount > 0 ? `${itemCount} món` : 'Chưa kiểm'}</span>
+        </span>
       </div>
 
-      <div className={styles.cardFooter}>
-        <Button
-          variant="secondary"
-          touchSize="field"
-          href={`tel:${customerPhone}`}
-          className={styles.callButton}
-          icon={<Phone size={17} aria-hidden="true" />}
-          aria-label={`Gọi khách hàng ${customerName} số ${customerPhone}`}
-        >
-          Gọi {customerPhone}
-        </Button>
+      <div className={styles.quickActionBar}>
+        {customerPhone ? (
+          <Button
+            variant="secondary"
+            touchSize="field"
+            href={`tel:${customerPhone}`}
+            className={styles.quickIconButton}
+            icon={<Phone size={17} aria-hidden="true" />}
+            aria-label={`Gọi khách hàng ${customerName} số ${customerPhone}`}
+            title={`Gọi ${customerPhone}`}
+          >
+            <span className={styles.quickActionLabel}>Gọi</span>
+          </Button>
+        ) : null}
+
+        {directionsUrl ? (
+          <Button
+            variant="secondary"
+            touchSize="field"
+            href={directionsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.quickIconButton}
+            icon={<Navigation size={17} aria-hidden="true" />}
+            aria-label={`Mở chỉ đường cho đơn ${job.id.slice(0, 8)}`}
+            title="Mở bản đồ chỉ đường"
+          >
+            <span className={styles.quickActionLabel}>Chỉ đường</span>
+          </Button>
+        ) : null}
 
         <Button
-          variant="primary"
+          variant={isActive ? 'accent' : 'primary'}
           touchSize="field"
           className={styles.executeButton}
           onClick={() => onSelectJob(job.id)}
           icon={<ArrowRight size={17} aria-hidden="true" />}
         >
-          {job.status === JobStatus.IN_PROGRESS ? 'Tiếp tục thực hiện' : 'Thực hiện công việc'}
+          {ctaLabel}
         </Button>
       </div>
     </article>
