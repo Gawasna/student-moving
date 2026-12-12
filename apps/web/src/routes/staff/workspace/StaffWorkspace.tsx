@@ -5,6 +5,7 @@ import { StaffSession } from '../../../services/auth.service';
 import { AssignedJobList } from './AssignedJobList';
 import { StaffCheckinView } from './StaffCheckinView';
 import { StaffInboxView } from './StaffInboxView';
+import { StaffDebugDiagnosticView } from './StaffDebugDiagnosticView';
 import type { StaffJobFilterGroup } from './jobQuickHelpers';
 import type { StaffAttendanceController } from './useStaffAttendance';
 import styles from './StaffWorkspace.module.css';
@@ -27,7 +28,7 @@ export interface StaffWorkspaceProps {
   hideHeader?: boolean;
 }
 
-const TAB_TO_FILTER: Record<Exclude<StaffModuleTab, 'checkin' | 'inbox'>, StaffJobFilterGroup> = {
+const TAB_TO_FILTER: Record<Exclude<StaffModuleTab, 'checkin' | 'inbox' | 'incident'>, StaffJobFilterGroup> = {
   jobs: 'ALL',
   active: 'ACTIVE',
   history: 'COMPLETED',
@@ -85,6 +86,8 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
               onSelectJob={onSelectJob}
             />
           ) : null
+        ) : activeTab === 'incident' ? (
+          <StaffDebugDiagnosticView />
         ) : activeTab === 'inbox' ? (
           <StaffInboxView
             token={session.token}

@@ -27,7 +27,7 @@ import { BrandMark } from '../components/BrandMark';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import styles from './StaffFieldShell.module.css';
 
-export type StaffModuleTab = 'jobs' | 'checkin' | 'active' | 'history' | 'inbox';
+export type StaffModuleTab = 'jobs' | 'checkin' | 'active' | 'history' | 'inbox' | 'incident';
 
 export interface StaffTabConfig {
   id: StaffModuleTab;
@@ -318,7 +318,8 @@ export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
       id: 'cta-incident',
       label: 'Sự cố',
       icon: AlertTriangle,
-      onClick: () => {},
+      isActive: activeTab === 'incident',
+      onClick: () => handleSelectTab('incident'),
     },
     {
       id: 'cta-support',

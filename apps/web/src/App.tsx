@@ -52,6 +52,8 @@ import { authFetch } from './services/http';
 import { FloatingChatAndNotifyDock } from './features/chat/FloatingChatAndNotifyDock';
 import { chatService, connectRealtimeSocket, disconnectRealtimeSocket } from './features/chat/chat.service';
 import { notificationService } from './features/notifications/notification.service';
+import { isStaffMobileTarget } from './services/api-url';
+import { showNativeSystemNotification } from '@student-moving/android';
 import { localDb } from './services/db';
 import { fieldExecutionService } from './services/field-execution.service';
 import { syncService } from './services/sync.service';
@@ -179,6 +181,7 @@ export const App: React.FC = () => {
   const isLoggingOutRef = useRef(false);
   const seasonalTheme = useMemo(() => resolveSeasonalTheme(), []);
 
+  const staffMobileOnly = isStaffMobileTarget();
   const [customerSession, setCustomerSession] = useState<CustomerSession | null>(() =>
     authService.getSession()
   );
@@ -187,8 +190,14 @@ export const App: React.FC = () => {
     typeof window === 'undefined'
       ? null
       : resolveStaffPortalRouteGuard(
-          window.location.pathname,
-          window.location.search,
+          staffMobileOnly && !window.location.pathname.startsWith('/staff')
+            ? initialStaffSession?.staff.role === 'STAFF'
+              ? '/staff'
+              : '/staff-login'
+            : window.location.pathname,
+          staffMobileOnly && !window.location.pathname.startsWith('/staff')
+            ? '?role=staff'
+            : window.location.search,
           initialStaffSession?.staff.role
         );
 
@@ -400,6 +409,11 @@ export const App: React.FC = () => {
         body: preview.slice(0, 100),
       });
 
+      void showNativeSystemNotification(
+        `Tin nhắn mới từ ${senderLabel}`,
+        preview.slice(0, 120)
+      );
+
       if (
         isHidden &&
         typeof window !== 'undefined' &&
@@ -428,7 +442,18 @@ export const App: React.FC = () => {
     };
 
     const handleNewNotification = (n: NotificationDTO) => {
-      if (n.type !== NotificationType.NEW_MESSAGE) return;
+      if (n.type !== NotificationType.NEW_MESSAGE) {
+        if (!notifiedStaffMsgIdsRef.current.has(n.id)) {
+          notifiedStaffMsgIdsRef.current.add(n.id);
+          setStaffPushBanner({
+            id: n.id,
+            title: n.title,
+            body: n.body.slice(0, 100),
+          });
+          void showNativeSystemNotification(n.title, n.body.slice(0, 120));
+        }
+        return;
+      }
       const msgId = typeof n.data?.messageId === 'string' ? n.data.messageId : n.id;
       notifyStaffIncoming(
         msgId,
@@ -469,6 +494,14 @@ export const App: React.FC = () => {
   // Sync browser URL on initial load if unauthenticated user landed directly on a protected route
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (staffMobileOnly && !window.location.pathname.startsWith('/staff')) {
+      const target =
+        authService.getStaffSession()?.staff.role === 'STAFF'
+          ? '/staff'
+          : '/staff-login?role=staff';
+      window.history.replaceState(null, '', target);
+      return;
+    }
     if (isCustomerProtectedPath(window.location.pathname) && !authService.getSession()) {
       const target = `${window.location.pathname}${window.location.search || ''}`;
       window.history.replaceState(null, '', buildLoginRedirectPath(target));
@@ -506,8 +539,15 @@ export const App: React.FC = () => {
 
   // Synchronize browser history and activeNav with Route Guard for customer & staff portal routes
   const navigateTo = (nav: NavKey, urlPath?: string) => {
-    if (isStaffPortalNav(nav)) {
-      const rawTarget = urlPath || `/${nav}`;
+    const targetNav: NavKey =
+      staffMobileOnly && nav !== 'staff' && nav !== 'staff-login' ? 'staff-login' : nav;
+    const targetUrl =
+      staffMobileOnly && nav !== 'staff' && nav !== 'staff-login'
+        ? '/staff-login?role=staff'
+        : urlPath;
+
+    if (isStaffPortalNav(targetNav)) {
+      const rawTarget = targetUrl || `/${targetNav}`;
       const queryIndex = rawTarget.indexOf('?');
       const pathname = queryIndex >= 0 ? rawTarget.slice(0, queryIndex) : rawTarget;
       const search = queryIndex >= 0 ? rawTarget.slice(queryIndex) : '';
@@ -708,12 +748,12 @@ export const App: React.FC = () => {
       await authService.staffLogout();
       clearStaffUiState(currentStaffId);
       setStaffSession(null);
-      setRoleParam(null);
+      setRoleParam(staffMobileOnly ? 'staff' : null);
       setSelectedJobId(null);
       setStaffTab('jobs');
       setIsSyncDrawerOpen(false);
       handleCoordinatorTabChange('dispatch');
-      navigateTo('staff-login', '/staff-login');
+      navigateTo('staff-login', staffMobileOnly ? '/staff-login?role=staff' : '/staff-login');
       messageApi.success('Đã đăng xuất an toàn khỏi cổng vận hành.');
     } finally {
       isLoggingOutRef.current = false;
@@ -861,6 +901,7 @@ export const App: React.FC = () => {
             <StaffEntryPage
               roleParam={roleParam}
               isOffline={!isOnline}
+              staffOnlyMode={staffMobileOnly}
               onSelectRole={(role) => {
                 setRoleParam(role);
                 navigateTo('staff-login', role ? `/staff-login?role=${role}` : '/staff-login');

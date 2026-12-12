@@ -1,8 +1,13 @@
 .container {
   flex: 1 1 0;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior-y: contain;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
 }
@@ -13,7 +18,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: height 0.18s var(--ds-ease), opacity 0.15s var(--ds-ease);
+  transition: height 0.2s var(--ds-ease), opacity 0.16s var(--ds-ease);
+}
+
+.indicatorDragging {
+  transition: none;
 }
 
 .indicatorContent {

@@ -14,6 +14,7 @@ import styles from './StaffEntryPage.module.css';
 export interface StaffEntryPageProps {
   roleParam?: string | null;
   isOffline: boolean;
+  staffOnlyMode?: boolean;
   onSelectRole: (role: 'staff' | 'coordinator' | null) => void;
   onAuthSuccess: (session: StaffSession) => void;
   onExitToPublic: () => void;
@@ -22,11 +23,13 @@ export interface StaffEntryPageProps {
 export const StaffEntryPage: React.FC<StaffEntryPageProps> = ({
   roleParam,
   isOffline,
+  staffOnlyMode = false,
   onSelectRole,
   onAuthSuccess,
   onExitToPublic,
 }) => {
-  const normalizedRole = roleParam ? roleParam.trim().toLowerCase() : null;
+  const effectiveRoleParam = staffOnlyMode ? 'staff' : roleParam;
+  const normalizedRole = effectiveRoleParam ? effectiveRoleParam.trim().toLowerCase() : null;
   const isValidRole = normalizedRole === 'staff' || normalizedRole === 'coordinator';
   const isInvalidRole = normalizedRole !== null && !isValidRole;
 
@@ -142,22 +145,25 @@ export const StaffEntryPage: React.FC<StaffEntryPageProps> = ({
           <StaffAuthForm
             role={normalizedRole as 'staff' | 'coordinator'}
             isOffline={isOffline}
+            staffOnlyMode={staffOnlyMode}
             onBackToRoleSelection={() => onSelectRole(null)}
             onAuthSuccess={onAuthSuccess}
           />
         ) : null}
 
         <div className={styles.supportingFooter}>
-          <span>v0.1.0 · Cổng vận hành nội bộ</span>
-          <Button
-            variant="ghost"
-            touchSize="field"
-            className={styles.publicExitButton}
-            onClick={onExitToPublic}
-            icon={<ArrowLeft size={14} aria-hidden="true" />}
-          >
-            Về trang dịch vụ
-          </Button>
+          <span>v0.1.0 · {staffOnlyMode ? 'Staff Mobile App' : 'Cổng vận hành nội bộ'}</span>
+          {!staffOnlyMode ? (
+            <Button
+              variant="ghost"
+              touchSize="field"
+              className={styles.publicExitButton}
+              onClick={onExitToPublic}
+              icon={<ArrowLeft size={14} aria-hidden="true" />}
+            >
+              Về trang dịch vụ
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

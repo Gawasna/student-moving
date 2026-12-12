@@ -15,7 +15,14 @@ export interface StaffUiState {
   executionStepByJobId: Record<string, number>;
 }
 
-const VALID_TABS = new Set<StaffModuleTab>(['jobs', 'checkin', 'active', 'history', 'inbox']);
+const VALID_TABS = new Set<StaffModuleTab>([
+  'jobs',
+  'checkin',
+  'active',
+  'history',
+  'inbox',
+  'incident',
+]);
 const VALID_JOB_FILTERS = new Set<StaffJobFilterGroup>([
   'ALL',
   'ACTIVE',

@@ -15,6 +15,7 @@ import styles from './StaffEntryPage.module.css';
 export interface StaffAuthFormProps {
   role: 'staff' | 'coordinator';
   isOffline: boolean;
+  staffOnlyMode?: boolean;
   onBackToRoleSelection: () => void;
   onAuthSuccess: (session: StaffSession) => void;
 }
@@ -22,6 +23,7 @@ export interface StaffAuthFormProps {
 export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
   role,
   isOffline,
+  staffOnlyMode = false,
   onBackToRoleSelection,
   onAuthSuccess,
 }) => {
@@ -128,18 +130,20 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
 
   return (
     <div className={styles.authFormWrapper}>
-      <div className={styles.backNavRow}>
-        <Button
-          variant="ghost"
-          touchSize="field"
-          className={styles.backButton}
-          onClick={onBackToRoleSelection}
-          disabled={isSubmitting}
-          icon={<ArrowLeft size={16} aria-hidden="true" />}
-        >
-          Chọn vai trò khác
-        </Button>
-      </div>
+      {!staffOnlyMode ? (
+        <div className={styles.backNavRow}>
+          <Button
+            variant="ghost"
+            touchSize="field"
+            className={styles.backButton}
+            onClick={onBackToRoleSelection}
+            disabled={isSubmitting}
+            icon={<ArrowLeft size={16} aria-hidden="true" />}
+          >
+            Chọn vai trò khác
+          </Button>
+        </div>
+      ) : null}
 
       <div className={styles.formHeader}>
         <div className={styles.badgeRow}>
@@ -159,7 +163,7 @@ export const StaffAuthForm: React.FC<StaffAuthFormProps> = ({
           <AccessDeniedState
             title="Không đúng phân quyền vai trò"
             message={roleMismatchMessage}
-            onChangeRole={onBackToRoleSelection}
+            onChangeRole={staffOnlyMode ? undefined : onBackToRoleSelection}
           />
         </div>
       ) : null}

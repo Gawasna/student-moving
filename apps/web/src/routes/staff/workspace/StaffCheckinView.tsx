@@ -78,14 +78,25 @@ export const StaffCheckinView: React.FC<StaffCheckinViewProps> = ({
   onSelectJob,
 }) => {
   const { attendance, isSubmitting, error, clearError, transitionDuty } = attendanceController;
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [coords, setCoords] = useState<{
+    latitude: number;
+    longitude: number;
+    accuracy?: number;
+  } | null>(null);
   const [locating, setLocating] = useState(false);
+  const [gpsDisabled, setGpsDisabled] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const refreshLocation = useCallback(async () => {
+  const refreshLocation = useCallback(async (promptToEnable = false) => {
     setLocating(true);
     try {
-      const nextCoords = await mediaStorageService.getCurrentCoordinates();
+      const enabled = await mediaStorageService.isDeviceLocationEnabled(promptToEnable);
+      setGpsDisabled(!enabled);
+      if (!enabled) {
+        setCoords(null);
+        return null;
+      }
+      const nextCoords = await mediaStorageService.getCurrentCoordinates({ promptToEnable });
       setCoords(nextCoords);
       return nextCoords;
     } finally {
@@ -94,7 +105,7 @@ export const StaffCheckinView: React.FC<StaffCheckinViewProps> = ({
   }, []);
 
   useEffect(() => {
-    void refreshLocation();
+    void refreshLocation(false);
   }, [refreshLocation]);
 
   const handleTransitionDuty = async (nextStatus: StaffDutyStatus, actionLabel: string) => {
@@ -163,16 +174,22 @@ export const StaffCheckinView: React.FC<StaffCheckinViewProps> = ({
             <LocateFixed size={15} className={styles.gpsIcon} aria-hidden="true" />
             <span className={styles.gpsCoords}>
               {coords
-                ? `GPS: ${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`
+                ? `GPS: ${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}${
+                    typeof coords.accuracy === 'number'
+                      ? ` (±${Math.round(coords.accuracy)}m)`
+                      : ''
+                  }`
                 : locating
                   ? 'Đang lấy tọa độ GPS...'
-                  : 'Chưa có GPS (vẫn chấm công được)'}
+                  : gpsDisabled
+                    ? 'GPS trên điện thoại đang tắt. Bấm Định vị để bật.'
+                    : 'Chưa có GPS (vẫn chấm công được)'}
             </span>
           </div>
           <button
             type="button"
             className={styles.gpsInlineBtn}
-            onClick={() => void refreshLocation()}
+            onClick={() => void refreshLocation(true)}
             disabled={locating}
             aria-label="Cập nhật tọa độ GPS"
           >
