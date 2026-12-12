@@ -76,6 +76,25 @@ describe('API Integration: Coordinator Claim Queue & Concurrency', () => {
     const roomBody = (await roomRes.json()) as { data: { id: string } };
     roomId = roomBody.data.id;
 
+    // Before customer sends a message, room must NOT enter the pending queue
+    const preQueueRes = await fetch(`${baseUrl}/api/chat/coordinator/queue`, {
+      headers: { Authorization: `Bearer ${coord1Token}` },
+    });
+    assert.strictEqual(preQueueRes.status, 200);
+    const preQueueBody = (await preQueueRes.json()) as { data: Array<{ roomId: string }> };
+    assert.ok(!preQueueBody.data.some((q) => q.roomId === roomId));
+
+    // Customer sends greeting message while coordinators are offline -> enters PENDING_CLAIM queue
+    const sendRes = await fetch(`${baseUrl}/api/chat/rooms/${roomId}/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${customerToken}`,
+      },
+      body: JSON.stringify({ content: 'Yêu cầu tư vấn dịch vụ' }),
+    });
+    assert.strictEqual(sendRes.status, 201);
+
     const queueRes = await fetch(`${baseUrl}/api/chat/coordinator/queue`, {
       headers: { Authorization: `Bearer ${coord1Token}` },
     });

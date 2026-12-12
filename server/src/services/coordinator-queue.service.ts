@@ -1,5 +1,6 @@
 import {
   BookingStatus,
+  ChatAssignmentUpdatedEvent,
   CoordinatorAssignmentDTO,
   CoordinatorAssignmentStatus,
   CoordinatorQueueItemDTO,
@@ -15,6 +16,55 @@ import { prisma } from '../db/prisma';
 import { realtimeHub } from '../realtime/socket';
 import { createAndDispatchNotification } from './notification.service';
 import { JobMutationError } from './job-mutation.service';
+
+export const PENDING_CLAIM_AUTO_ASSIGN_DELAY_MS = 5 * 60 * 1000;
+
+interface PendingTimerEntry {
+  timer: ReturnType<typeof setTimeout>;
+  excludeCoordinatorIds: string[];
+}
+
+const pendingTimers = new Map<string, PendingTimerEntry>();
+const noCoordinatorOnlineRooms = new Set<string>();
+let pendingTimeoutMs = PENDING_CLAIM_AUTO_ASSIGN_DELAY_MS;
+
+export function setPendingClaimTimeoutMsForTest(ms: number): void {
+  pendingTimeoutMs = ms;
+}
+
+export function clearPendingQueueTimers(): void {
+  for (const entry of pendingTimers.values()) {
+    clearTimeout(entry.timer);
+  }
+  pendingTimers.clear();
+  noCoordinatorOnlineRooms.clear();
+}
+
+function cancelPendingTimer(roomId: string): void {
+  const entry = pendingTimers.get(roomId);
+  if (entry) {
+    clearTimeout(entry.timer);
+    pendingTimers.delete(roomId);
+  }
+}
+
+function schedulePendingAutoAssign(
+  roomId: string,
+  excludeCoordinatorIds: string[] = [],
+  delayMs = pendingTimeoutMs
+): void {
+  cancelPendingTimer(roomId);
+  const timer = setTimeout(() => {
+    pendingTimers.delete(roomId);
+    void tryAutoAssignPendingRoom(roomId, excludeCoordinatorIds).catch((err) => {
+      console.error('[coordinator-queue] auto-assign timer error:', err);
+    });
+  }, Math.max(0, delayMs));
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
+  pendingTimers.set(roomId, { timer, excludeCoordinatorIds });
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapAssignmentToDTO(a: any): CoordinatorAssignmentDTO {
@@ -68,22 +118,80 @@ export async function getRankedCoordinatorsForOffer(): Promise<
     .sort((a, b) => b.score - a.score);
 }
 
-export async function ensurePendingAssignment(roomId: string): Promise<CoordinatorAssignmentDTO> {
+async function emitAssignmentUpdated(
+  roomId: string,
+  activeAssignment: CoordinatorAssignmentDTO | null,
+  knownCustomerId?: string | null,
+  waitingReason: 'NO_COORDINATOR_ONLINE' | null = null
+): Promise<void> {
+  const payload: ChatAssignmentUpdatedEvent = {
+    roomId,
+    activeAssignment,
+    waitingReason,
+  };
+  realtimeHub.emitToRoom(roomId, 'chat:assignment_updated', payload);
+
+  let customerId = knownCustomerId;
+  if (customerId === undefined) {
+    const room = await prisma.chatRoom.findUnique({
+      where: { id: roomId },
+      select: { customerId: true },
+    });
+    customerId = room?.customerId ?? null;
+  }
+
+  if (customerId) {
+    realtimeHub.emitToUser(customerId, 'chat:assignment_updated', payload);
+  }
+}
+
+function activeOrPendingAssignmentWhere(roomId: string) {
+  return {
+    roomId,
+    OR: [
+      { status: CoordinatorAssignmentStatus.PENDING_CLAIM },
+      { status: CoordinatorAssignmentStatus.ACTIVE, coordinatorId: { not: null } },
+    ],
+  };
+}
+
+export async function getActiveOrPendingAssignment(
+  roomId: string
+): Promise<CoordinatorAssignmentDTO | null> {
   const existing = await prisma.coordinatorAssignment.findFirst({
-    where: {
-      roomId,
-      status: {
-        in: [CoordinatorAssignmentStatus.PENDING_CLAIM, CoordinatorAssignmentStatus.ACTIVE],
-      },
-    },
+    where: activeOrPendingAssignmentWhere(roomId),
+    include: { coordinator: { select: { displayName: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return existing ? mapAssignmentToDTO(existing) : null;
+}
+
+export async function enqueuePendingAssignment(
+  roomId: string,
+  options?: { excludeCoordinatorIds?: string[] }
+): Promise<CoordinatorAssignmentDTO> {
+  const existing = await prisma.coordinatorAssignment.findFirst({
+    where: activeOrPendingAssignmentWhere(roomId),
     include: { coordinator: { select: { displayName: true } } },
     orderBy: { createdAt: 'desc' },
   });
 
   if (existing) {
+    // Do NOT reset the 5-minute clock when customer sends follow-up messages
+    if (
+      existing.status === CoordinatorAssignmentStatus.PENDING_CLAIM &&
+      !pendingTimers.has(roomId) &&
+      !noCoordinatorOnlineRooms.has(roomId)
+    ) {
+      const elapsed = Date.now() - existing.updatedAt.getTime();
+      const remaining = Math.max(0, pendingTimeoutMs - elapsed);
+      schedulePendingAutoAssign(roomId, options?.excludeCoordinatorIds ?? [], remaining);
+    }
     return mapAssignmentToDTO(existing);
   }
 
+  noCoordinatorOnlineRooms.delete(roomId);
   const ranked = await getRankedCoordinatorsForOffer();
   const topScore = ranked[0]?.score ?? 0;
 
@@ -118,12 +226,217 @@ export async function ensurePendingAssignment(roomId: string): Promise<Coordinat
     });
   }
 
-  return mapAssignmentToDTO(created);
+  const dto = mapAssignmentToDTO(created);
+  await emitAssignmentUpdated(roomId, dto, room?.customerId, null);
+  schedulePendingAutoAssign(roomId, options?.excludeCoordinatorIds ?? []);
+  return dto;
+}
+
+export async function ensurePendingAssignment(roomId: string): Promise<CoordinatorAssignmentDTO> {
+  return enqueuePendingAssignment(roomId);
+}
+
+export async function tryAutoAssignPendingRoom(
+  roomId: string,
+  excludeCoordinatorIds: string[] = []
+): Promise<CoordinatorAssignmentDTO | null> {
+  const pending = await prisma.coordinatorAssignment.findFirst({
+    where: {
+      roomId,
+      status: CoordinatorAssignmentStatus.PENDING_CLAIM,
+    },
+    include: { coordinator: { select: { displayName: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  if (!pending) {
+    noCoordinatorOnlineRooms.delete(roomId);
+    return null;
+  }
+
+  const excludeSet = new Set(excludeCoordinatorIds);
+  const ranked = await getRankedCoordinatorsForOffer();
+  const onlineCoordinators = ranked.filter((c) => c.online);
+  const eligibleOnline = onlineCoordinators.filter((c) => !excludeSet.has(c.id));
+
+  if (eligibleOnline.length === 0) {
+    if (onlineCoordinators.length === 0) {
+      noCoordinatorOnlineRooms.add(roomId);
+      const pendingDto = mapAssignmentToDTO(pending);
+      await emitAssignmentUpdated(roomId, pendingDto, undefined, 'NO_COORDINATOR_ONLINE');
+      return pendingDto;
+    }
+    return mapAssignmentToDTO(pending);
+  }
+
+  noCoordinatorOnlineRooms.delete(roomId);
+  return ensureOrAutoAssignCoordinator(roomId, { excludeCoordinatorIds });
+}
+
+/**
+ * Auto-assigns the room immediately to the least-loaded online coordinator when
+ * a customer sends a message and no coordinator is currently ACTIVE.
+ * Falls back to PENDING_CLAIM when no coordinator is online.
+ */
+export async function ensureOrAutoAssignCoordinator(
+  roomId: string,
+  options?: { excludeCoordinatorIds?: string[] }
+): Promise<CoordinatorAssignmentDTO> {
+  const existingActive = await prisma.coordinatorAssignment.findFirst({
+    where: {
+      roomId,
+      status: CoordinatorAssignmentStatus.ACTIVE,
+      coordinatorId: { not: null },
+    },
+    include: { coordinator: { select: { displayName: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  if (existingActive) {
+    return mapAssignmentToDTO(existingActive);
+  }
+
+  const excludeSet = new Set(options?.excludeCoordinatorIds ?? []);
+  const ranked = await getRankedCoordinatorsForOffer();
+  const onlineCoordinators = ranked.filter((c) => c.online && !excludeSet.has(c.id));
+
+  if (onlineCoordinators.length === 0) {
+    return ensurePendingAssignment(roomId);
+  }
+
+  const targetCoordinator = onlineCoordinators[0];
+  const now = new Date();
+
+  const assigned = await prisma.$transaction(async (tx) => {
+    const activeCheck = await tx.coordinatorAssignment.findFirst({
+      where: {
+        roomId,
+        status: CoordinatorAssignmentStatus.ACTIVE,
+        coordinatorId: { not: null },
+      },
+      include: { coordinator: { select: { displayName: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (activeCheck) {
+      return { assignment: activeCheck, newlyAssigned: false };
+    }
+
+    const pendingRow = await tx.coordinatorAssignment.findFirst({
+      where: {
+        roomId,
+        status: CoordinatorAssignmentStatus.PENDING_CLAIM,
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, createdAt: true },
+    });
+
+    const accessFromAt = pendingRow?.createdAt ?? now;
+
+    const updatedPending = pendingRow
+      ? await tx.coordinatorAssignment.updateMany({
+          where: {
+            id: pendingRow.id,
+            status: CoordinatorAssignmentStatus.PENDING_CLAIM,
+          },
+          data: {
+            coordinatorId: targetCoordinator.id,
+            status: CoordinatorAssignmentStatus.ACTIVE,
+            claimedAt: now,
+            priorityScore: targetCoordinator.score,
+          },
+        })
+      : { count: 0 };
+
+    if (updatedPending.count === 0) {
+      await tx.coordinatorAssignment.create({
+        data: {
+          roomId,
+          coordinatorId: targetCoordinator.id,
+          status: CoordinatorAssignmentStatus.ACTIVE,
+          claimedAt: now,
+          priorityScore: targetCoordinator.score,
+        },
+      });
+    }
+
+    const existingMembership = await tx.roomMembership.findFirst({
+      where: {
+        roomId,
+        memberType: RoomMemberType.COORDINATOR,
+        memberId: targetCoordinator.id,
+      },
+    });
+
+    if (existingMembership) {
+      await tx.roomMembership.update({
+        where: { id: existingMembership.id },
+        data: {
+          status: RoomMembershipStatus.ACTIVE,
+          accessFromAt,
+          revokedAt: null,
+        },
+      });
+    } else {
+      await tx.roomMembership.create({
+        data: {
+          roomId,
+          memberType: RoomMemberType.COORDINATOR,
+          memberId: targetCoordinator.id,
+          status: RoomMembershipStatus.ACTIVE,
+          accessFromAt,
+        },
+      });
+    }
+
+    const activeRow = await tx.coordinatorAssignment.findFirstOrThrow({
+      where: {
+        roomId,
+        coordinatorId: targetCoordinator.id,
+        status: CoordinatorAssignmentStatus.ACTIVE,
+      },
+      include: { coordinator: { select: { displayName: true } } },
+      orderBy: { claimedAt: 'desc' },
+    });
+
+    return { assignment: activeRow, newlyAssigned: true };
+  });
+
+  const dto = mapAssignmentToDTO(assigned.assignment);
+
+  if (assigned.newlyAssigned && assigned.assignment.coordinatorId) {
+    cancelPendingTimer(roomId);
+    noCoordinatorOnlineRooms.delete(roomId);
+    const assignedId = assigned.assignment.coordinatorId;
+    await realtimeHub.joinUserToRoom(assignedId, roomId);
+    for (const coordId of realtimeHub.getOnlineCoordinatorIds()) {
+      realtimeHub.emitToUser(coordId, 'coordinator:queue_updated', { roomId });
+    }
+    const room = await prisma.chatRoom.findUnique({
+      where: { id: roomId },
+      include: { customer: { select: { displayName: true } } },
+    });
+    const customerName = room?.customer?.displayName ?? 'Khách hàng';
+    await createAndDispatchNotification({
+      recipientType: NotificationRecipientType.STAFF,
+      recipientId: assignedId,
+      type: NotificationType.ROOM_OFFER,
+      title: 'Hệ thống đã gán phòng hỗ trợ mới',
+      body: `Bạn vừa được tự động phân công hỗ trợ ${customerName}.`,
+      data: { roomId, assignmentId: assigned.assignment.id },
+      skipPushIfOnline: true,
+    });
+    await emitAssignmentUpdated(roomId, dto, room?.customerId);
+  }
+
+  return dto;
 }
 
 export async function listPendingQueue(): Promise<CoordinatorQueueItemDTO[]> {
   const pending = await prisma.coordinatorAssignment.findMany({
-    where: { status: CoordinatorAssignmentStatus.PENDING_CLAIM },
+    where: {
+      status: CoordinatorAssignmentStatus.PENDING_CLAIM,
+      room: { roomType: 'CUSTOMER_SUPPORT' },
+    },
     include: {
       room: {
         include: {
@@ -139,19 +452,21 @@ export async function listPendingQueue(): Promise<CoordinatorQueueItemDTO[]> {
     orderBy: [{ priorityScore: 'desc' }, { createdAt: 'asc' }],
   });
 
-  return pending.map((item) => {
-    const lastMsg = item.room.messages[0] ?? null;
-    return {
-      assignmentId: item.id,
-      roomId: item.roomId,
-      customerId: item.room.customer.id,
-      customerName: item.room.customer.displayName,
-      priorityScore: item.priorityScore,
-      lastMessagePreview: lastMsg ? lastMsg.content.slice(0, 120) : null,
-      lastMessageAt: lastMsg ? lastMsg.createdAt.toISOString() : null,
-      createdAt: item.createdAt.toISOString(),
-    };
-  });
+  return pending
+    .filter((item) => item.room.customer !== null)
+    .map((item) => {
+      const lastMsg = item.room.messages[0] ?? null;
+      return {
+        assignmentId: item.id,
+        roomId: item.roomId,
+        customerId: item.room.customer!.id,
+        customerName: item.room.customer!.displayName,
+        priorityScore: item.priorityScore,
+        lastMessagePreview: lastMsg ? lastMsg.content.slice(0, 120) : null,
+        lastMessageAt: lastMsg ? lastMsg.createdAt.toISOString() : null,
+        createdAt: item.createdAt.toISOString(),
+      };
+    });
 }
 
 export async function claimRoom(
@@ -161,9 +476,27 @@ export async function claimRoom(
   const now = new Date();
 
   const updatedAssignment = await prisma.$transaction(async (tx) => {
-    const claimResult = await tx.coordinatorAssignment.updateMany({
+    const pendingRow = await tx.coordinatorAssignment.findFirst({
       where: {
         roomId,
+        status: CoordinatorAssignmentStatus.PENDING_CLAIM,
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, createdAt: true },
+    });
+
+    if (!pendingRow) {
+      throw new JobMutationError(
+        409,
+        'ROOM_ALREADY_CLAIMED',
+        'Phòng chat đã được điều phối viên khác nhận hoặc không còn trong hàng đợi.',
+        true
+      );
+    }
+
+    const claimResult = await tx.coordinatorAssignment.updateMany({
+      where: {
+        id: pendingRow.id,
         status: CoordinatorAssignmentStatus.PENDING_CLAIM,
       },
       data: {
@@ -182,6 +515,8 @@ export async function claimRoom(
       );
     }
 
+    const accessFromAt = pendingRow.createdAt;
+
     const existingMembership = await tx.roomMembership.findFirst({
       where: {
         roomId,
@@ -195,6 +530,7 @@ export async function claimRoom(
         where: { id: existingMembership.id },
         data: {
           status: RoomMembershipStatus.ACTIVE,
+          accessFromAt,
           revokedAt: null,
         },
       });
@@ -205,7 +541,7 @@ export async function claimRoom(
           memberType: RoomMemberType.COORDINATOR,
           memberId: coordinatorId,
           status: RoomMembershipStatus.ACTIVE,
-          accessFromAt: now,
+          accessFromAt,
         },
       });
     }
@@ -221,12 +557,17 @@ export async function claimRoom(
     });
   });
 
+  cancelPendingTimer(roomId);
+  noCoordinatorOnlineRooms.delete(roomId);
+
+  const dto = mapAssignmentToDTO(updatedAssignment);
   await realtimeHub.joinUserToRoom(coordinatorId, roomId);
   for (const coordId of realtimeHub.getOnlineCoordinatorIds()) {
     realtimeHub.emitToUser(coordId, 'coordinator:queue_updated', { roomId });
   }
+  await emitAssignmentUpdated(roomId, dto, undefined, null);
 
-  return mapAssignmentToDTO(updatedAssignment);
+  return dto;
 }
 
 export async function releaseRoom(
@@ -270,6 +611,10 @@ export async function releaseRoom(
 
   if (result) {
     await realtimeHub.disconnectUserFromRoom(coordinatorId, roomId);
+    // Enter 5-minute PENDING_CLAIM window excluding the coordinator who just released
+    await enqueuePendingAssignment(roomId, {
+      excludeCoordinatorIds: [coordinatorId],
+    });
   }
 
   return { released: result };
@@ -335,4 +680,83 @@ export async function autoCompleteAssignmentsIfNoOpenOrders(customerId: string):
       await realtimeHub.disconnectUserFromRoom(a.coordinatorId, room.id);
     }
   }
+
+  await emitAssignmentUpdated(room.id, null, customerId);
 }
+
+/**
+ * Resets the 5-minute pending clock for rooms that timed out while no coordinator
+ * was online, as soon as any coordinator comes back online.
+ */
+export async function handleCoordinatorOnline(): Promise<number> {
+  const cutoff = new Date(Date.now() - pendingTimeoutMs);
+  const expiredOrWaiting = await prisma.coordinatorAssignment.findMany({
+    where: {
+      status: CoordinatorAssignmentStatus.PENDING_CLAIM,
+      OR: [
+        { updatedAt: { lte: cutoff } },
+        ...(noCoordinatorOnlineRooms.size > 0
+          ? [{ roomId: { in: Array.from(noCoordinatorOnlineRooms) } }]
+          : []),
+      ],
+    },
+    include: {
+      coordinator: { select: { displayName: true } },
+      room: { select: { customerId: true } },
+    },
+  });
+
+  if (expiredOrWaiting.length === 0) {
+    return 0;
+  }
+
+  const now = new Date();
+  let resetCount = 0;
+
+  for (const item of expiredOrWaiting) {
+    noCoordinatorOnlineRooms.delete(item.roomId);
+    const updated = await prisma.coordinatorAssignment.updateMany({
+      where: { id: item.id, status: CoordinatorAssignmentStatus.PENDING_CLAIM },
+      data: { updatedAt: now },
+    });
+    if (updated.count === 0) continue;
+
+    resetCount += 1;
+    schedulePendingAutoAssign(item.roomId);
+    const dto = mapAssignmentToDTO({ ...item, updatedAt: now });
+    await emitAssignmentUpdated(item.roomId, dto, item.room.customerId, null);
+    for (const coordId of realtimeHub.getOnlineCoordinatorIds()) {
+      realtimeHub.emitToUser(coordId, 'coordinator:queue_updated', { roomId: item.roomId });
+    }
+  }
+
+  return resetCount;
+}
+
+/**
+ * Periodic sweep fallback in case the server restarted and lost in-memory timers.
+ */
+export async function processExpiredPendingAssignments(): Promise<number> {
+  const cutoff = new Date(Date.now() - pendingTimeoutMs);
+  const expired = await prisma.coordinatorAssignment.findMany({
+    where: {
+      status: CoordinatorAssignmentStatus.PENDING_CLAIM,
+      updatedAt: { lte: cutoff },
+    },
+    select: { roomId: true },
+  });
+
+  let processed = 0;
+  for (const row of expired) {
+    if (pendingTimers.has(row.roomId) || noCoordinatorOnlineRooms.has(row.roomId)) {
+      continue;
+    }
+    await tryAutoAssignPendingRoom(row.roomId);
+    processed += 1;
+  }
+  return processed;
+}
+
+realtimeHub.onCoordinatorOnline(async () => {
+  await handleCoordinatorOnline();
+});

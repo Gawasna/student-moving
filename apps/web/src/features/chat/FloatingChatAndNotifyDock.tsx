@@ -5,6 +5,7 @@ import {
   ChatRefType,
   ChatSenderType,
   NotificationType,
+  type ChatAssignmentUpdatedEvent,
   type ChatMessageDTO,
   type ChatRoomDTO,
   type JobModel,
@@ -24,6 +25,7 @@ interface FloatingChatAndNotifyDockProps {
   isOffline?: boolean;
   jobs?: JobModel[];
   onJobsRefresh?: () => void;
+  openTrigger?: number;
 }
 
 export const FloatingChatAndNotifyDock: React.FC<FloatingChatAndNotifyDockProps> = ({
@@ -32,6 +34,7 @@ export const FloatingChatAndNotifyDock: React.FC<FloatingChatAndNotifyDockProps>
   role,
   isOffline = false,
   jobs = [],
+  openTrigger = 0,
 }) => {
   const [dockOpen, setDockOpen] = useState(false);
   const [hasOpenedDock, setHasOpenedDock] = useState(false);
@@ -42,6 +45,15 @@ export const FloatingChatAndNotifyDock: React.FC<FloatingChatAndNotifyDockProps>
 
   const dockOpenRef = useRef(dockOpen);
   dockOpenRef.current = dockOpen;
+
+  useEffect(() => {
+    if (openTrigger > 0 && role === 'customer') {
+      setDockOpen(true);
+      setHasOpenedDock(true);
+      setUnreadCount(0);
+      void loadRooms(false);
+    }
+  }, [openTrigger, role]);
   const countedMessageIdsRef = useRef<Set<string>>(new Set());
   const baseTitleRef = useRef<string>(
     typeof document !== 'undefined'
@@ -114,6 +126,9 @@ export const FloatingChatAndNotifyDock: React.FC<FloatingChatAndNotifyDockProps>
     };
 
     const handleNewMessage = (msg: ChatMessageDTO) => {
+      if (msg.refType === ChatRefType.BOOKING && msg.refId && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('booking:updated', { detail: { bookingId: msg.refId } }));
+      }
       if (msg.senderType === ChatSenderType.CUSTOMER) return;
       notifyIncomingMessage(msg.id, msg.senderName || 'Điều phối viên', msg.content);
     };
@@ -130,14 +145,24 @@ export const FloatingChatAndNotifyDock: React.FC<FloatingChatAndNotifyDockProps>
       }
     };
 
+    const handleAssignmentUpdated = (event: ChatAssignmentUpdatedEvent) => {
+      setSelectedRoom((prev) =>
+        prev && prev.id === event.roomId
+          ? { ...prev, activeAssignment: event.activeAssignment }
+          : prev
+      );
+    };
+
     socket.on('chat:message', handleNewMessage);
     socket.on('notification:new', handleNewNotification);
     socket.on('connect', handleConnect);
+    socket.on('chat:assignment_updated', handleAssignmentUpdated);
 
     return () => {
       socket.off('chat:message', handleNewMessage);
       socket.off('notification:new', handleNewNotification);
       socket.off('connect', handleConnect);
+      socket.off('chat:assignment_updated', handleAssignmentUpdated);
     };
   }, [role, token]);
 

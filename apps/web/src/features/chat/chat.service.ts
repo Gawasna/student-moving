@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { presenceService } from '../../services/presence.service';
+import { authFetch } from '../../services/http';
 import type {
   ApiResponse,
   ChatAttachmentUploadResponse,
@@ -8,6 +9,7 @@ import type {
   ChatReadReceiptEvent,
   ChatRoomDTO,
   CoordinatorAssignmentDTO,
+  CoordinatorInboxContactDTO,
   CoordinatorQueueItemDTO,
   JobStatus,
   SendChatMessageRequest,
@@ -18,12 +20,14 @@ async function requestJson<T>(
   token: string,
   init?: RequestInit
 ): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(init?.headers ?? {}),
+  const res = await authFetch(url, {
+    fallbackToken: token,
+    init: {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
     },
   });
   const json = (await res.json()) as ApiResponse<T>;
@@ -87,6 +91,17 @@ export const chatService = {
     return requestJson<ChatRoomDTO[]>('/api/chat/rooms', token);
   },
 
+  listCoordinatorInbox(token: string): Promise<CoordinatorInboxContactDTO[]> {
+    return requestJson<CoordinatorInboxContactDTO[]>('/api/chat/coordinator/inbox', token);
+  },
+
+  openDirectRoom(token: string, targetStaffId: string): Promise<ChatRoomDTO> {
+    return requestJson<ChatRoomDTO>('/api/chat/rooms/direct', token, {
+      method: 'POST',
+      body: JSON.stringify({ targetStaffId }),
+    });
+  },
+
   async listMessagesPage(
     token: string,
     roomId: string,
@@ -97,12 +112,14 @@ export const chatService = {
     if (before) {
       params.set('before', before);
     }
-    const res = await fetch(
+    const res = await authFetch(
       `/api/chat/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`,
       {
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+        fallbackToken: token,
+        init: {
+          headers: {
+            'Content-Type': 'application/json',
+          },
         },
       }
     );
@@ -174,12 +191,12 @@ export const chatService = {
   ): Promise<ChatAttachmentUploadResponse> {
     const formData = new FormData();
     formData.append('file', file);
-    const res = await fetch(`/api/chat/rooms/${encodeURIComponent(roomId)}/attachments`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
+    const res = await authFetch(`/api/chat/rooms/${encodeURIComponent(roomId)}/attachments`, {
+      fallbackToken: token,
+      init: {
+        method: 'POST',
+        body: formData,
       },
-      body: formData,
     });
     const json = (await res.json()) as ApiResponse<ChatAttachmentUploadResponse>;
     if (!res.ok || !json.success || !json.data) {
@@ -200,10 +217,8 @@ export const chatService = {
       .map((seg) => encodeURIComponent(seg))
       .join('/');
 
-    const pending = fetch(`/api/files/${safePath}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+    const pending = authFetch(`/api/files/${safePath}`, {
+      fallbackToken: token,
     })
       .then(async (res) => {
         if (!res.ok) {

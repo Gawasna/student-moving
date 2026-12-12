@@ -7,9 +7,11 @@ import {
   Check,
   CheckCheck,
   Clock,
+  FileText,
   ImagePlus,
   Lock,
   MapPin,
+  MessageCircle,
   Paperclip,
   RefreshCw,
   Send,
@@ -19,14 +21,18 @@ import {
 import {
   ChatMessageType,
   ChatSenderType,
+  CoordinatorAssignmentStatus,
+  type ChatAssignmentUpdatedEvent,
   type ChatMessageDTO,
   type ChatReadReceiptEvent,
   type ChatRoomDTO,
+  type CoordinatorAssignmentDTO,
 } from '@student-moving/shared';
 import { Button } from '@/design-system';
 import { chatService, connectRealtimeSocket } from './chat.service';
 import { AuthorizedChatImage } from './AuthorizedChatImage';
 import { BookingJobContextCard } from './BookingJobContextCard';
+import { BookingDocumentSheet } from '../booking-document/BookingDocumentSheet';
 import { ChatImageViewerModal, type ViewerImageItem } from './ChatImageViewerModal';
 import { preprocessChatImageClient } from './imagePreprocess';
 import { MentionCardPicker, type MentionableItem } from './MentionCardPicker';
@@ -141,6 +147,7 @@ interface ChatRoomPanelProps {
   currentSenderType: ChatSenderType;
   isOffline?: boolean;
   mentionableItems?: MentionableItem[];
+  hideRoomInfo?: boolean;
   onReleaseRoom?: () => void;
 }
 
@@ -151,6 +158,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
   currentSenderType,
   isOffline = false,
   mentionableItems = [],
+  hideRoomInfo = false,
   onReleaseRoom,
 }) => {
   const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
@@ -164,8 +172,16 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
   const [selectedLocationText, setSelectedLocationText] = useState<string | null>(null);
   const [embedMenuOpen, setEmbedMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [bookingDocSheet, setBookingDocSheet] = useState<{
+    open: boolean;
+    bookingId?: string | null;
+  }>({ open: false, bookingId: null });
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [showRoomInfo, setShowRoomInfo] = useState(() => !isRoomInfoDismissed(room.id));
+  const [activeAssignment, setActiveAssignment] = useState<CoordinatorAssignmentDTO | null>(
+    room.activeAssignment ?? null
+  );
+  const [waitingReason, setWaitingReason] = useState<'NO_COORDINATOR_ONLINE' | null>(null);
   const [peerLastReadAt, setPeerLastReadAt] = useState<string | null>(room.peerLastReadAt ?? null);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -201,6 +217,11 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
   useEffect(() => {
     setPeerLastReadAt(room.peerLastReadAt ?? null);
   }, [room.id, room.peerLastReadAt]);
+
+  useEffect(() => {
+    setActiveAssignment(room.activeAssignment ?? null);
+    setWaitingReason(null);
+  }, [room.id, room.activeAssignment]);
 
   useEffect(() => {
     let active = true;
@@ -275,10 +296,18 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
       }
     };
 
+    const handleAssignmentUpdated = (payload: ChatAssignmentUpdatedEvent) => {
+      if (payload.roomId === room.id) {
+        setActiveAssignment(payload.activeAssignment);
+        setWaitingReason(payload.waitingReason ?? null);
+      }
+    };
+
     socket.on('connect', handleConnect);
     socket.on('chat:message', handleNewMessage);
     socket.on('chat:read', handleRoomRead);
     socket.on('chat:access_revoked', handleAccessRevoked);
+    socket.on('chat:assignment_updated', handleAssignmentUpdated);
 
     return () => {
       active = false;
@@ -286,6 +315,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
       socket.off('chat:message', handleNewMessage);
       socket.off('chat:read', handleRoomRead);
       socket.off('chat:access_revoked', handleAccessRevoked);
+      socket.off('chat:assignment_updated', handleAssignmentUpdated);
     };
   }, [room.id, token, currentSenderType]);
 
@@ -536,7 +566,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      {showRoomInfo && (
+      {!hideRoomInfo && showRoomInfo && (
         <div
           style={{
             padding: '10px 14px',
@@ -552,9 +582,16 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
           <div style={{ minWidth: 0 }}>
             <Text strong>{room.customerName || 'Phòng hỗ trợ khách hàng'}</Text>
             <div style={{ fontSize: 12, color: 'var(--ds-color-text-secondary)' }}>
-              {room.activeAssignment?.coordinatorName
-                ? `Điều phối viên: ${room.activeAssignment.coordinatorName}`
-                : 'Đang chờ điều phối viên tiếp nhận'}
+              {activeAssignment?.status === CoordinatorAssignmentStatus.ACTIVE &&
+              activeAssignment.coordinatorName
+                ? `Bạn đang chat với "${activeAssignment.coordinatorName}"`
+                : waitingReason === 'NO_COORDINATOR_ONLINE'
+                  ? 'Hiện tại đang chưa có điều phối viên tiếp nhận, vui lòng chờ'
+                  : activeAssignment?.status === CoordinatorAssignmentStatus.PENDING_CLAIM ||
+                      messages.length > 0 ||
+                      pendingLocal.length > 0
+                    ? 'Đang chờ điều phối viên tiếp nhận'
+                    : 'Trao đổi trực tiếp với bộ phận tư vấn'}
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
@@ -617,7 +654,40 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
           </div>
         ) : messages.length === 0 && pendingLocal.length === 0 ? (
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Empty description="Chưa có tin nhắn nào trong phiên này" />
+            {currentSenderType === ChatSenderType.CUSTOMER ? (
+              <div
+                style={{
+                  maxWidth: 320,
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: '20px 16px',
+                  borderRadius: 12,
+                  border: '1px solid var(--ds-color-border)',
+                  backgroundColor: 'var(--ds-color-bg-canvas)',
+                }}
+              >
+                <MessageCircle size={28} color="var(--ds-color-primary)" />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <Text strong>Trao đổi trực tiếp với bộ phận tư vấn</Text>
+                  <Text type="secondary" style={{ fontSize: 13 }}>
+                    Gửi lời chào mở đầu để kết nối với điều phối viên hỗ trợ.
+                  </Text>
+                </div>
+                <Button
+                  variant="primary"
+                  size="medium"
+                  disabled={sending || Boolean(accessDeniedMessage)}
+                  onClick={() => void sendPayload('Yêu cầu tư vấn dịch vụ')}
+                >
+                  Yêu cầu tư vấn dịch vụ
+                </Button>
+              </div>
+            ) : (
+              <Empty description="Chưa có tin nhắn nào trong phiên này" />
+            )}
           </div>
         ) : (
           <>
@@ -703,7 +773,8 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                       style={{
                         padding: '8px 12px',
                         borderRadius: 12,
-                        backgroundColor: cluster.isMine ? 'var(--ds-color-primary)' : 'var(--ds-color-bg-canvas)',
+                        border: cluster.isMine ? 'none' : '1px solid var(--ds-color-border)',
+                        backgroundColor: cluster.isMine ? 'var(--ds-color-primary)' : 'var(--ds-color-bg-subtle)',
                         color: cluster.isMine ? 'var(--ds-color-text-inverse)' : 'var(--ds-color-text)',
                         width: 'fit-content',
                         maxWidth: '100%',
@@ -724,7 +795,17 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                       {hasText && (
                         <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{msg.content}</div>
                       )}
-                      {msg.contextSnapshot && <BookingJobContextCard snapshot={msg.contextSnapshot} />}
+                      {msg.contextSnapshot && (
+                        <BookingJobContextCard
+                          snapshot={msg.contextSnapshot}
+                          onOpenBookingDocument={
+                            currentSenderType === ChatSenderType.CUSTOMER ||
+                            currentSenderType === ChatSenderType.COORDINATOR
+                              ? (id) => setBookingDocSheet({ open: true, bookingId: id })
+                              : undefined
+                          }
+                        />
+                      )}
                     </div>
                   );
                 })}
@@ -959,6 +1040,15 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                     icon: <Paperclip size={15} />,
                     label: 'Đính kèm đơn',
                   },
+                  ...(currentSenderType === ChatSenderType.COORDINATOR && room.customerId
+                    ? [
+                        {
+                          key: 'create-booking-doc',
+                          icon: <FileText size={15} />,
+                          label: 'Tạo tờ đơn cho khách',
+                        },
+                      ]
+                    : []),
                 ] satisfies MenuProps['items'],
                 onClick: ({ key }) => {
                   setEmbedMenuOpen(false);
@@ -978,6 +1068,8 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                         'Đơn mẫu (mock): #MOCK-1024 — KTX Khu A -> Quận 9'
                       );
                     }
+                  } else if (key === 'create-booking-doc') {
+                    setBookingDocSheet({ open: true, bookingId: null });
                   }
                 },
               }}
@@ -1040,6 +1132,18 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
         initialIndex={viewerIndex ?? 0}
         onClose={() => setViewerIndex(null)}
       />
+
+      {(currentSenderType === ChatSenderType.CUSTOMER ||
+        currentSenderType === ChatSenderType.COORDINATOR) && (
+        <BookingDocumentSheet
+          open={bookingDocSheet.open}
+          actorRole={currentSenderType === ChatSenderType.COORDINATOR ? 'coordinator' : 'customer'}
+          bookingId={bookingDocSheet.bookingId}
+          customerId={room.customerId}
+          roomId={room.id}
+          onClose={() => setBookingDocSheet({ open: false, bookingId: null })}
+        />
+      )}
     </div>
   );
 };

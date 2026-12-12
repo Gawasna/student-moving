@@ -58,6 +58,11 @@ enum ChatRoomStatus {
   ARCHIVED
 }
 
+enum ChatRoomType {
+  CUSTOMER_SUPPORT
+  INTERNAL_DIRECT
+}
+
 enum CoordinatorAssignmentStatus {
   PENDING_CLAIM
   ACTIVE
@@ -350,16 +355,19 @@ model Signature {
 
 model ChatRoom {
   id         String         @id @default(uuid()) @db.Uuid
-  customerId String         @unique @map("customer_id") @db.Uuid
+  roomType   ChatRoomType   @default(CUSTOMER_SUPPORT) @map("room_type")
+  customerId String?        @unique @map("customer_id") @db.Uuid
+  directKey  String?        @unique @map("direct_key") @db.VarChar(128)
   status     ChatRoomStatus @default(OPEN)
   createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 
-  customer               Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customer               Customer?               @relation(fields: [customerId], references: [id], onDelete: Restrict)
   coordinatorAssignments CoordinatorAssignment[]
   memberships            RoomMembership[]
   messages               ChatMessage[]
 
+  @@index([roomType, updatedAt])
   @@map("chat_rooms")
 }
 

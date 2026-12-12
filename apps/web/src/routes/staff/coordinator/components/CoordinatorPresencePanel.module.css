@@ -1,0 +1,130 @@
+.panelCard:global(.ant-card) {
+  width: 100%;
+}
+
+.headerRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+}
+
+.headerTitleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.headerSubtitle {
+  display: block;
+}
+
+.errorText {
+  color: var(--ds-color-danger, #dc2626);
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--ds-space-3);
+}
+
+.summaryStatsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2) var(--ds-space-4);
+}
+
+.filtersRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.filterSelect {
+  min-width: 160px;
+  flex: 0 1 200px;
+}
+
+.actorsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.actorRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2) var(--ds-space-3);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-md);
+  border: 1px solid var(--ds-color-border-subtle, #e2e8f0);
+}
+
+.actorInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.actorTitleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1);
+}
+
+@media (max-width: 640px) {
+  .panelCard:global(.ant-card) {
+    border-left: none;
+    border-right: none;
+    border-radius: 0;
+  }
+
+  .panelCard:global(.ant-card) :global(.ant-card-body) {
+    padding: var(--ds-space-3);
+  }
+
+  .headerRow {
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+
+  .headerSubtitle {
+    display: none;
+  }
+
+  .refreshLabel {
+    display: none;
+  }
+
+  .summaryGrid {
+    grid-template-columns: 1fr;
+    gap: var(--ds-space-2);
+  }
+
+  .summaryRoleCard:global(.ant-card) :global(.ant-card-body) {
+    padding: var(--ds-space-2) var(--ds-space-3);
+  }
+
+  .summaryStatsRow {
+    gap: var(--ds-space-2);
+    justify-content: space-between;
+  }
+
+  .filterSelect {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .actorRow {
+    padding: var(--ds-space-2);
+  }
+}

@@ -8,10 +8,13 @@ import {
   ChatReadReceiptEvent,
   ChatRoomDTO,
   CoordinatorAssignmentDTO,
+  CoordinatorInboxContactDTO,
   CoordinatorQueueItemDTO,
+  CreateDirectRoomRequest,
 } from '@student-moving/shared';
 import { processChatImage } from '../services/chat-media.service';
 import { authenticateToken, AuthenticatedRequest, requireRoles } from '../middlewares/auth.middleware';
+import { logClassifiedError, sendRouteError } from '../middlewares/errorHandler';
 import { customerUploadPolicyPreCheck } from '../middlewares/upload-policy.middleware';
 import {
   enforceLongTermCapAndRegisterAsset,
@@ -22,6 +25,8 @@ import {
 import {
   getActiveMembershipForActor,
   getOrCreateCustomerRoom,
+  getOrCreateDirectRoom,
+  listCoordinatorInboxContacts,
   listRoomMessages,
   listRoomsForActor,
   markRoomAsRead,
@@ -56,6 +61,7 @@ chatRouter.use(authenticateToken);
 
 function handleChatError(res: Response, error: unknown, fallbackCode: string): void {
   if (error instanceof UploadPolicyError) {
+    logClassifiedError(res.req, res, error, error.statusCode);
     if (error.retryAfterSeconds) {
       res.setHeader('Retry-After', String(error.retryAfterSeconds));
     }
@@ -70,16 +76,14 @@ function handleChatError(res: Response, error: unknown, fallbackCode: string): v
     return;
   }
   if (error instanceof JobMutationError) {
+    logClassifiedError(res.req, res, error, error.statusCode);
     res.status(error.statusCode).json({
       success: false,
       error: { code: error.code, message: error.message },
     });
     return;
   }
-  res.status(500).json({
-    success: false,
-    error: { code: fallbackCode, message: (error as Error).message },
-  });
+  sendRouteError(res.req, res, error, fallbackCode);
 }
 
 // GET /api/chat/rooms/me (Customer gets/creates their single room)
@@ -294,6 +298,41 @@ chatRouter.post(
       res.json({ success: true, data: result });
     } catch (error) {
       handleChatError(res, error, 'RELEASE_ROOM_FAILED');
+    }
+  }
+);
+
+// GET /api/chat/coordinator/inbox
+chatRouter.get(
+  '/coordinator/inbox',
+  requireRoles('coordinator'),
+  async (
+    req: AuthenticatedRequest,
+    res: Response<ApiResponse<CoordinatorInboxContactDTO[]>>
+  ) => {
+    try {
+      const contacts = await listCoordinatorInboxContacts(req.user!.id);
+      res.json({ success: true, data: contacts });
+    } catch (error) {
+      handleChatError(res, error, 'FETCH_INBOX_FAILED');
+    }
+  }
+);
+
+// POST /api/chat/rooms/direct
+chatRouter.post(
+  '/rooms/direct',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<ChatRoomDTO>>) => {
+    try {
+      const body = req.body as Partial<CreateDirectRoomRequest>;
+      if (!body.targetStaffId || typeof body.targetStaffId !== 'string') {
+        throw new JobMutationError(400, 'VALIDATION_ERROR', 'targetStaffId là bắt buộc.');
+      }
+      const room = await getOrCreateDirectRoom(req.user!, body.targetStaffId);
+      res.json({ success: true, data: room });
+    } catch (error) {
+      handleChatError(res, error, 'OPEN_DIRECT_ROOM_FAILED');
     }
   }
 );

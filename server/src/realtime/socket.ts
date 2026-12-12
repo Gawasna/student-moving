@@ -16,6 +16,10 @@ import {
 import { prisma } from '../db/prisma';
 import { ENV } from '../config/env';
 import { isSessionActive } from '../services/auth-session.service';
+import { classifyError } from '../utils/error-classifier';
+import { createLogger } from '../utils/logger';
+
+const realtimeLogger = createLogger('SocketIO');
 
 interface AuthenticatedSocket extends Socket {
   user?: AuthPrincipal;
@@ -43,6 +47,8 @@ export interface ActorPresenceSnapshotItem {
 
 const onlineUsers = new Map<string, Set<string>>();
 const onlineCoordinators = new Set<string>();
+type CoordinatorOnlineListener = (coordinatorId: string) => void | Promise<void>;
+const coordinatorOnlineListeners = new Set<CoordinatorOnlineListener>();
 const presenceSockets = new Map<string, SocketPresenceEntry>();
 const actorPresenceMap = new Map<string, ActorPresenceSnapshotItem>();
 let ioInstance: SocketIOServer | null = null;
@@ -215,6 +221,11 @@ export function initRealtime(httpServer: HttpServer): SocketIOServer {
       socket.user = principal;
       next();
     } catch (error) {
+      const classified = classifyError(error);
+      realtimeLogger.warn('Socket auth middleware failed', {
+        code: classified.code,
+        detail: classified.message,
+      });
       next(error as Error);
     }
   });
@@ -225,6 +236,12 @@ export function initRealtime(httpServer: HttpServer): SocketIOServer {
       socket.disconnect(true);
       return;
     }
+
+    realtimeLogger.info('Client connected', {
+      userId: user.id,
+      role: user.role,
+      socketId: socket.id,
+    });
 
     const sockets = onlineUsers.get(user.id) ?? new Set<string>();
     sockets.add(socket.id);
@@ -253,6 +270,11 @@ export function initRealtime(httpServer: HttpServer): SocketIOServer {
     if (user.role === 'coordinator') {
       onlineCoordinators.add(user.id);
       await socket.join(COORDINATOR_PRESENCE_ROOM);
+      for (const listener of coordinatorOnlineListeners) {
+        void Promise.resolve(listener(user.id)).catch((err) => {
+          console.error('[socket] onCoordinatorOnline listener error:', err);
+        });
+      }
     }
 
     recomputeActorPresence(user.id, user.role as PresenceActorType);
@@ -304,7 +326,13 @@ export function initRealtime(httpServer: HttpServer): SocketIOServer {
       }
     );
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', (reason) => {
+      realtimeLogger.info('Client disconnected', {
+        userId: user.id,
+        role: user.role,
+        socketId: socket.id,
+        reason,
+      });
       const entry = presenceSockets.get(socket.id);
       if (entry?.awayTimer) {
         clearTimeout(entry.awayTimer);
@@ -464,6 +492,13 @@ export const realtimeHub = {
 
   isCoordinatorOnline(coordinatorId: string): boolean {
     return onlineCoordinators.has(coordinatorId);
+  },
+
+  onCoordinatorOnline(listener: CoordinatorOnlineListener): () => void {
+    coordinatorOnlineListeners.add(listener);
+    return () => {
+      coordinatorOnlineListeners.delete(listener);
+    };
   },
 
   emitToUser(userId: string, event: string, payload: unknown): void {

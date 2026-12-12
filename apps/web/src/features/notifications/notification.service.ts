@@ -1,4 +1,5 @@
 import { createPushNotificationPort, type RegisteredPushToken } from '@student-moving/android';
+import { authFetch } from '../../services/http';
 import type {
   ApiResponse,
   NotificationDTO,
@@ -12,12 +13,14 @@ async function requestJson<T>(
   token: string,
   init?: RequestInit
 ): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(init?.headers ?? {}),
+  const res = await authFetch(url, {
+    fallbackToken: token,
+    init: {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
     },
   });
   const json = (await res.json()) as ApiResponse<T>;

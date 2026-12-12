@@ -1,5 +1,6 @@
 import type { Socket } from 'socket.io-client';
 import type { PresenceClientKind, PresenceStatsResponse } from '@student-moving/shared';
+import { authFetch } from './http';
 
 export interface PresenceTrackerDeps {
   doc?: Document;
@@ -120,11 +121,10 @@ export class PresenceService {
     this.token = null;
   }
 
-  async fetchPresenceStats(token: string): Promise<PresenceStatsResponse> {
-    const res = await fetch('/api/v1/presence/stats', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+  async fetchPresenceStats(token?: string): Promise<PresenceStatsResponse> {
+    const res = await authFetch('/api/v1/presence/stats', {
+      actor: 'staff',
+      fallbackToken: token,
     });
     const json = (await res.json().catch(() => null)) as {
       success?: boolean;

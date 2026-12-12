@@ -1,5 +1,7 @@
 import {
   AuthPrincipal,
+  BookingCompleteness,
+  BookingStatus,
   ChatContextCardSnapshot,
   ChatMessageDTO,
   ChatMessagePageDTO,
@@ -7,8 +9,11 @@ import {
   ChatReadReceiptEvent,
   ChatRefType,
   ChatRoomDTO,
+  ChatRoomType,
   ChatSenderType,
   CoordinatorAssignmentStatus,
+  CoordinatorInboxContactDTO,
+  InboxWorkPriorityTier,
   JobStatus,
   NotificationRecipientType,
   NotificationType,
@@ -16,6 +21,8 @@ import {
   RoomMembershipDTO,
   RoomMembershipStatus,
   SendChatMessageRequest,
+  StaffRole,
+  StaffStatus,
   isStaffChatAllowedForJobStatus,
 } from '@student-moving/shared';
 import { prisma } from '../db/prisma';
@@ -24,7 +31,8 @@ import { attachChatMediaAssetToMessage, getUploadPolicyConfig, UploadPolicyError
 import { createAndDispatchNotification } from './notification.service';
 import {
   autoCompleteAssignmentsIfNoOpenOrders,
-  ensurePendingAssignment,
+  enqueuePendingAssignment,
+  getActiveOrPendingAssignment,
 } from './coordinator-queue.service';
 import { JobMutationError } from './job-mutation.service';
 
@@ -103,7 +111,7 @@ export async function getOrCreateCustomerRoom(customerId: string): Promise<ChatR
     });
   }
 
-  const assignment = await ensurePendingAssignment(room.id);
+  const assignment = await getActiveOrPendingAssignment(room.id);
   const [myMembership, latestPeerRead] = await Promise.all([
     prisma.roomMembership.findFirst({
       where: {
@@ -135,6 +143,7 @@ export async function getOrCreateCustomerRoom(customerId: string): Promise<ChatR
 
   return {
     id: room.id,
+    roomType: ChatRoomType.CUSTOMER_SUPPORT,
     customerId: room.customerId,
     customerName: customer.displayName,
     status: room.status as ChatRoomDTO['status'],
@@ -151,13 +160,13 @@ export async function getActiveMembershipForActor(
   roomId: string,
   actor: AuthPrincipal
 ): Promise<{
-  room: { id: string; customerId: string };
+  room: { id: string; roomType: ChatRoomType; customerId: string | null };
   effectiveAccessFromAt: Date;
   membership: RoomMembershipDTO;
 }> {
   const room = await prisma.chatRoom.findUnique({
     where: { id: roomId },
-    select: { id: true, customerId: true },
+    select: { id: true, roomType: true, customerId: true },
   });
 
   if (!room) {
@@ -232,17 +241,37 @@ export async function listRoomsForActor(actor: AuthPrincipal): Promise<ChatRoomD
           },
           memberships: {
             where: {
-              memberType: RoomMemberType.CUSTOMER,
               status: RoomMembershipStatus.ACTIVE,
             },
-            select: { lastReadAt: true },
+            select: { memberType: true, memberId: true, lastReadAt: true },
+          },
+          messages: {
+            orderBy: { createdAt: 'desc' },
             take: 1,
+            select: { content: true, createdAt: true },
           },
         },
       },
     },
     orderBy: { updatedAt: 'desc' },
   });
+
+  const directPeerIds = new Set<string>();
+  for (const m of memberships) {
+    if (m.room.roomType === ChatRoomType.INTERNAL_DIRECT) {
+      const peer = m.room.memberships.find((pm) => pm.memberId !== actor.id);
+      if (peer) directPeerIds.add(peer.memberId);
+    }
+  }
+
+  const peerStaffRows =
+    directPeerIds.size > 0
+      ? await prisma.staff.findMany({
+          where: { id: { in: Array.from(directPeerIds) } },
+          select: { id: true, displayName: true, role: true },
+        })
+      : [];
+  const peerStaffMap = new Map(peerStaffRows.map((s) => [s.id, s]));
 
   const seenRoomIds = new Set<string>();
   const rooms: ChatRoomDTO[] = [];
@@ -251,11 +280,21 @@ export async function listRoomsForActor(actor: AuthPrincipal): Promise<ChatRoomD
     if (seenRoomIds.has(m.roomId)) continue;
     seenRoomIds.add(m.roomId);
     const activeAssign = m.room.coordinatorAssignments[0] ?? null;
-    const customerReadAt = m.room.memberships[0]?.lastReadAt ?? null;
+    const isDirect = m.room.roomType === ChatRoomType.INTERNAL_DIRECT;
+    const peerMember = isDirect
+      ? m.room.memberships.find((pm) => pm.memberId !== actor.id) ?? null
+      : m.room.memberships.find((pm) => pm.memberType === RoomMemberType.CUSTOMER) ?? null;
+    const peerStaff = peerMember ? peerStaffMap.get(peerMember.memberId) ?? null : null;
+    const lastMsg = m.room.messages[0] ?? null;
+
     rooms.push({
       id: m.room.id,
+      roomType: m.room.roomType as ChatRoomType,
       customerId: m.room.customerId,
-      customerName: m.room.customer.displayName,
+      customerName: m.room.customer?.displayName,
+      peerStaffId: peerStaff?.id ?? null,
+      peerName: isDirect ? peerStaff?.displayName ?? 'Đồng nghiệp' : m.room.customer?.displayName ?? null,
+      peerRole: (peerStaff?.role as StaffRole | undefined) ?? null,
       status: m.room.status as ChatRoomDTO['status'],
       createdAt: m.room.createdAt.toISOString(),
       updatedAt: m.room.updatedAt.toISOString(),
@@ -274,7 +313,9 @@ export async function listRoomsForActor(actor: AuthPrincipal): Promise<ChatRoomD
           }
         : null,
       myMembership: mapMembershipToDTO(m),
-      peerLastReadAt: customerReadAt ? customerReadAt.toISOString() : null,
+      peerLastReadAt: peerMember?.lastReadAt ? peerMember.lastReadAt.toISOString() : null,
+      lastMessagePreview: lastMsg ? lastMsg.content.slice(0, 120) : null,
+      lastMessageAt: lastMsg ? lastMsg.createdAt.toISOString() : null,
     });
   }
 
@@ -359,6 +400,7 @@ async function hydrateMessageDTOs(
           refType: ChatRefType.BOOKING,
           refId: b.id,
           status: b.status as ChatContextCardSnapshot['status'],
+          completeness: b.completeness as BookingCompleteness,
           pickupAddress: b.pickupAddress,
           dropoffAddress: b.dropoffAddress,
           scheduledOrPreferredAt: b.preferredTime.toISOString(),
@@ -528,7 +570,7 @@ export async function sendRoomMessage(
   if (refType && refId) {
     if (refType === ChatRefType.BOOKING) {
       const booking = await prisma.booking.findUnique({ where: { id: refId } });
-      if (!booking || booking.customerId !== room.customerId) {
+      if (!booking || (room.customerId !== null && booking.customerId !== room.customerId)) {
         throw new JobMutationError(
           403,
           'INVALID_CONTEXT_REF',
@@ -540,7 +582,7 @@ export async function sendRoomMessage(
         where: { id: refId },
         include: { booking: { select: { customerId: true } } },
       });
-      if (!job || job.booking.customerId !== room.customerId) {
+      if (!job || (room.customerId !== null && job.booking.customerId !== room.customerId)) {
         throw new JobMutationError(
           403,
           'INVALID_CONTEXT_REF',
@@ -603,7 +645,12 @@ export async function sendRoomMessage(
         messageId: created.id,
       });
     }
-    await ensurePendingAssignment(roomId);
+    const assignment = await enqueuePendingAssignment(roomId);
+    if (assignment.status === 'PENDING_CLAIM') {
+      for (const coordId of realtimeHub.getOnlineCoordinatorIds()) {
+        realtimeHub.emitToUser(coordId, 'coordinator:queue_updated', { roomId });
+      }
+    }
   }
 
   const [dto] = await hydrateMessageDTOs([created]);
@@ -642,6 +689,151 @@ export async function sendRoomMessage(
     });
   }
 
+  return dto;
+}
+
+/**
+ * Checks whether a coordinator currently holds an ACTIVE assignment
+ * in the customer's support chat room.
+ */
+export async function isCoordinatorAssignedToCustomer(
+  coordinatorId: string,
+  customerId: string
+): Promise<boolean> {
+  const activeAssignment = await prisma.coordinatorAssignment.findFirst({
+    where: {
+      coordinatorId,
+      status: CoordinatorAssignmentStatus.ACTIVE,
+      room: {
+        customerId,
+        roomType: ChatRoomType.CUSTOMER_SUPPORT,
+      },
+    },
+    select: { id: true },
+  });
+  return Boolean(activeAssignment);
+}
+
+/**
+ * Posts a CONTEXT_CARD + summary notification into the customer's support chat
+ * whenever a booking document is created, updated, or confirmed.
+ */
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function resolveCustomerChatRoomId(customerId: string, roomId?: string): Promise<string> {
+  if (roomId && UUID_REGEX.test(roomId)) {
+    const targetRoom = await prisma.chatRoom.findFirst({
+      where: { id: roomId, customerId },
+      select: { id: true },
+    });
+    if (targetRoom) return targetRoom.id;
+  }
+  const room = await getOrCreateCustomerRoom(customerId);
+  return room.id;
+}
+
+/**
+ * Submits a customer's booking card into their support chat room through
+ * the standard `sendRoomMessage` pipeline, automatically sending a greeting
+ * message first if the room has no prior messages so the room enters the
+ * coordinator claim queue (`PENDING_CLAIM` + `ROOM_OFFER`).
+ */
+export async function submitCustomerBookingToChat(params: {
+  customerId: string;
+  customerPhone: string;
+  customerName: string;
+  bookingId: string;
+  content: string;
+  roomId?: string;
+}): Promise<ChatMessageDTO> {
+  const { customerId, customerPhone, customerName, bookingId, content, roomId } = params;
+  const resolvedRoomId = await resolveCustomerChatRoomId(customerId, roomId);
+
+  const actor: AuthPrincipal = {
+    id: customerId,
+    phone: customerPhone,
+    role: 'customer',
+    displayName: customerName,
+  };
+
+  const existingMessageCount = await prisma.chatMessage.count({
+    where: { roomId: resolvedRoomId },
+  });
+
+  if (existingMessageCount === 0) {
+    await sendRoomMessage(resolvedRoomId, actor, {
+      messageType: ChatMessageType.TEXT,
+      content: 'Yêu cầu tư vấn dịch vụ',
+    });
+  }
+
+  return sendRoomMessage(resolvedRoomId, actor, {
+    messageType: ChatMessageType.CONTEXT_CARD,
+    refType: ChatRefType.BOOKING,
+    refId: bookingId,
+    content,
+  });
+}
+
+export async function postBookingEventToCustomerChat(params: {
+  customerId: string;
+  bookingId: string;
+  summaryText: string;
+  roomId?: string;
+  ensureQueue?: boolean;
+}): Promise<ChatMessageDTO> {
+  const { customerId, bookingId, summaryText, roomId, ensureQueue = false } = params;
+  const resolvedRoomId = await resolveCustomerChatRoomId(customerId, roomId);
+
+  if (ensureQueue) {
+    await enqueuePendingAssignment(resolvedRoomId);
+  }
+
+  const created = await prisma.chatMessage.create({
+    data: {
+      roomId: resolvedRoomId,
+      senderType: ChatSenderType.SYSTEM,
+      senderId: null,
+      messageType: ChatMessageType.CONTEXT_CARD,
+      content: summaryText,
+      refType: ChatRefType.BOOKING,
+      refId: bookingId,
+    },
+  });
+
+  const [dto] = await hydrateMessageDTOs([created]);
+  realtimeHub.emitToRoom(resolvedRoomId, 'chat:message', dto);
+  return dto;
+}
+
+/**
+ * Posts a JOB CONTEXT_CARD into the customer's support chat room
+ * when a confirmed booking is dispatched to a field staff member.
+ */
+export async function postJobAssignedToCustomerChat(params: {
+  customerId: string;
+  jobId: string;
+  bookingId: string;
+  staffDisplayName: string;
+  staffPhone: string;
+}): Promise<ChatMessageDTO> {
+  const { customerId, jobId, bookingId, staffDisplayName, staffPhone } = params;
+  const resolvedRoomId = await resolveCustomerChatRoomId(customerId);
+
+  const created = await prisma.chatMessage.create({
+    data: {
+      roomId: resolvedRoomId,
+      senderType: ChatSenderType.SYSTEM,
+      senderId: null,
+      messageType: ChatMessageType.CONTEXT_CARD,
+      content: `Đơn #${bookingId.slice(0, 8)} đã được điều phối cho nhân viên ${staffDisplayName} (${staffPhone}).`,
+      refType: ChatRefType.JOB,
+      refId: jobId,
+    },
+  });
+
+  const [dto] = await hydrateMessageDTOs([created]);
+  realtimeHub.emitToRoom(resolvedRoomId, 'chat:message', dto);
   return dto;
 }
 
@@ -815,4 +1007,542 @@ export async function syncStaffChatOnJobStatusChange(params: {
   }
 
   await autoCompleteAssignmentsIfNoOpenOrders(customerId);
+}
+
+const JOB_STATUS_WORK_INFO: Record<
+  JobStatus,
+  { tier: InboxWorkPriorityTier; label: string }
+> = {
+  [JobStatus.DELIVERY_INSPECTION]: { tier: 1, label: 'Kiểm tra giao nhận' },
+  [JobStatus.ABANDONED]: { tier: 1, label: 'Đơn hủy / Sự cố' },
+  [JobStatus.IN_PROGRESS]: { tier: 2, label: 'Đang thực hiện' },
+  [JobStatus.PICKUP_COMPLETED]: { tier: 2, label: 'Đã lấy hàng' },
+  [JobStatus.IN_TRANSIT]: { tier: 2, label: 'Đang vận chuyển' },
+  [JobStatus.ASSIGNED]: { tier: 3, label: 'Đã phân công' },
+  [JobStatus.COMPLETED]: { tier: 5, label: 'Hoàn tất công việc' },
+  [JobStatus.CLIENT_CONFIRMED]: { tier: 5, label: 'Khách đã xác nhận' },
+  [JobStatus.CLOSED]: { tier: 5, label: 'Đã đóng' },
+};
+
+const BOOKING_STATUS_WORK_INFO: Record<
+  BookingStatus,
+  { tier: InboxWorkPriorityTier; label: string }
+> = {
+  [BookingStatus.CREATED]: { tier: 3, label: 'Đơn mới tạo' },
+  [BookingStatus.PENDING_CUSTOMER_CONFIRM]: { tier: 3, label: 'Chờ khách xác nhận' },
+  [BookingStatus.CONFIRMED]: { tier: 3, label: 'Đã xác nhận đơn' },
+  [BookingStatus.CONVERTED]: { tier: 3, label: 'Đã chuyển thành việc' },
+  [BookingStatus.CANCELLED]: { tier: 5, label: 'Đơn đã hủy' },
+};
+
+function buildDirectKey(staffA: string, staffB: string): string {
+  return [staffA, staffB].sort().join(':');
+}
+
+export async function getOrCreateDirectRoom(
+  actor: AuthPrincipal,
+  targetStaffId: string
+): Promise<ChatRoomDTO> {
+  if (actor.role !== 'coordinator') {
+    throw new JobMutationError(
+      403,
+      'FORBIDDEN',
+      'Chỉ điều phối viên mới được khởi tạo cuộc trò chuyện nội bộ.'
+    );
+  }
+
+  if (actor.id === targetStaffId) {
+    throw new JobMutationError(
+      400,
+      'VALIDATION_ERROR',
+      'Không thể tự tạo phòng chat với chính mình.'
+    );
+  }
+
+  const targetStaff = await prisma.staff.findUnique({
+    where: { id: targetStaffId },
+    select: { id: true, displayName: true, role: true, status: true },
+  });
+
+  if (!targetStaff || targetStaff.status !== StaffStatus.ACTIVE) {
+    throw new JobMutationError(
+      404,
+      'NOT_FOUND',
+      'Nhân sự không tồn tại hoặc đang ngừng hoạt động.'
+    );
+  }
+
+  const directKey = buildDirectKey(actor.id, targetStaff.id);
+  const now = new Date();
+
+  const room = await prisma.$transaction(async (tx) => {
+    let existingRoom = await tx.chatRoom.findUnique({
+      where: { directKey },
+    });
+
+    if (!existingRoom) {
+      existingRoom = await tx.chatRoom.create({
+        data: {
+          roomType: ChatRoomType.INTERNAL_DIRECT,
+          customerId: null,
+          directKey,
+        },
+      });
+    }
+
+    const participants: Array<{ id: string; memberType: RoomMemberType }> = [
+      { id: actor.id, memberType: RoomMemberType.COORDINATOR },
+      {
+        id: targetStaff.id,
+        memberType:
+          targetStaff.role === StaffRole.COORDINATOR
+            ? RoomMemberType.COORDINATOR
+            : RoomMemberType.STAFF,
+      },
+    ];
+
+    for (const p of participants) {
+      const m = await tx.roomMembership.findFirst({
+        where: {
+          roomId: existingRoom.id,
+          memberType: p.memberType,
+          memberId: p.id,
+        },
+      });
+      if (!m) {
+        await tx.roomMembership.create({
+          data: {
+            roomId: existingRoom.id,
+            memberType: p.memberType,
+            memberId: p.id,
+            status: RoomMembershipStatus.ACTIVE,
+            accessFromAt: existingRoom.createdAt,
+          },
+        });
+      } else if (m.status !== RoomMembershipStatus.ACTIVE) {
+        await tx.roomMembership.update({
+          where: { id: m.id },
+          data: { status: RoomMembershipStatus.ACTIVE, revokedAt: null },
+        });
+      }
+    }
+
+    return existingRoom;
+  });
+
+  await Promise.all([
+    realtimeHub.joinUserToRoom(actor.id, room.id),
+    realtimeHub.joinUserToRoom(targetStaff.id, room.id),
+  ]);
+
+  const [myMembership, peerMembership, lastMessage] = await Promise.all([
+    prisma.roomMembership.findFirst({
+      where: {
+        roomId: room.id,
+        memberType: RoomMemberType.COORDINATOR,
+        memberId: actor.id,
+        status: RoomMembershipStatus.ACTIVE,
+      },
+    }),
+    prisma.roomMembership.findFirst({
+      where: {
+        roomId: room.id,
+        memberId: targetStaff.id,
+        status: RoomMembershipStatus.ACTIVE,
+      },
+      select: { lastReadAt: true },
+    }),
+    prisma.chatMessage.findFirst({
+      where: { roomId: room.id },
+      orderBy: { createdAt: 'desc' },
+      select: { content: true, createdAt: true },
+    }),
+  ]);
+
+  const unreadCount = await prisma.chatMessage.count({
+    where: {
+      roomId: room.id,
+      senderId: { not: actor.id },
+      ...(myMembership?.lastReadAt ? { createdAt: { gt: myMembership.lastReadAt } } : {}),
+    },
+  });
+
+  return {
+    id: room.id,
+    roomType: ChatRoomType.INTERNAL_DIRECT,
+    customerId: null,
+    peerStaffId: targetStaff.id,
+    peerName: targetStaff.displayName,
+    peerRole: targetStaff.role as StaffRole,
+    status: room.status as ChatRoomDTO['status'],
+    createdAt: room.createdAt.toISOString(),
+    updatedAt: (lastMessage?.createdAt ?? now).toISOString(),
+    activeAssignment: null,
+    myMembership: myMembership ? mapMembershipToDTO(myMembership) : null,
+    peerLastReadAt: peerMembership?.lastReadAt ? peerMembership.lastReadAt.toISOString() : null,
+    unreadCount,
+    lastMessagePreview: lastMessage ? lastMessage.content.slice(0, 120) : null,
+    lastMessageAt: lastMessage ? lastMessage.createdAt.toISOString() : null,
+  };
+}
+
+export async function listCoordinatorInboxContacts(
+  coordinatorId: string
+): Promise<CoordinatorInboxContactDTO[]> {
+  // 1. Customer support rooms: PENDING_CLAIM (any) + ACTIVE (assigned to this coordinator)
+  const customerRooms = await prisma.chatRoom.findMany({
+    where: {
+      roomType: ChatRoomType.CUSTOMER_SUPPORT,
+      customerId: { not: null },
+      coordinatorAssignments: {
+        some: {
+          OR: [
+            { status: CoordinatorAssignmentStatus.PENDING_CLAIM },
+            { status: CoordinatorAssignmentStatus.ACTIVE, coordinatorId },
+          ],
+        },
+      },
+    },
+    include: {
+      customer: { select: { id: true, displayName: true, phone: true } },
+      coordinatorAssignments: {
+        where: {
+          status: {
+            in: [CoordinatorAssignmentStatus.PENDING_CLAIM, CoordinatorAssignmentStatus.ACTIVE],
+          },
+        },
+        include: { coordinator: { select: { displayName: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+      },
+      memberships: {
+        where: { status: RoomMembershipStatus.ACTIVE },
+      },
+      messages: {
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: { content: true, createdAt: true },
+      },
+    },
+  });
+
+  const customerIds = customerRooms
+    .map((r) => r.customerId)
+    .filter((id): id is string => Boolean(id));
+
+  const latestBookings =
+    customerIds.length > 0
+      ? await prisma.booking.findMany({
+          where: { customerId: { in: customerIds } },
+          include: {
+            job: {
+              select: { id: true, status: true },
+            },
+          },
+          orderBy: { updatedAt: 'desc' },
+        })
+      : [];
+
+  const latestBookingByCustomer = new Map<string, (typeof latestBookings)[number]>();
+  for (const b of latestBookings) {
+    if (!latestBookingByCustomer.has(b.customerId)) {
+      latestBookingByCustomer.set(b.customerId, b);
+    }
+  }
+
+  const contacts: CoordinatorInboxContactDTO[] = [];
+
+  for (const room of customerRooms) {
+    if (!room.customer) continue;
+    const activeAssign = room.coordinatorAssignments[0] ?? null;
+    if (!activeAssign) continue;
+    if (
+      activeAssign.status === CoordinatorAssignmentStatus.ACTIVE &&
+      activeAssign.coordinatorId !== coordinatorId
+    ) {
+      continue;
+    }
+
+    const myMembership = room.memberships.find(
+      (m) => m.memberType === RoomMemberType.COORDINATOR && m.memberId === coordinatorId
+    );
+    const customerMembership = room.memberships.find(
+      (m) => m.memberType === RoomMemberType.CUSTOMER
+    );
+    const lastMsg = room.messages[0] ?? null;
+    const unreadCount = await prisma.chatMessage.count({
+      where: {
+        roomId: room.id,
+        senderType: { not: ChatSenderType.COORDINATOR },
+        ...(myMembership?.lastReadAt ? { createdAt: { gt: myMembership.lastReadAt } } : {}),
+      },
+    });
+
+    const booking = latestBookingByCustomer.get(room.customer.id) ?? null;
+    const job = booking?.job ?? null;
+
+    let workPriorityTier: InboxWorkPriorityTier = 3;
+    let workStatusLabel = 'Hỗ trợ khách hàng';
+
+    if (activeAssign.status === CoordinatorAssignmentStatus.PENDING_CLAIM) {
+      workPriorityTier = 1;
+      workStatusLabel = 'Chờ tiếp nhận';
+    } else if (job) {
+      const info = JOB_STATUS_WORK_INFO[job.status as JobStatus];
+      workPriorityTier = info.tier;
+      workStatusLabel = info.label;
+    } else if (booking) {
+      const info = BOOKING_STATUS_WORK_INFO[booking.status as BookingStatus];
+      workPriorityTier = info.tier;
+      workStatusLabel = info.label;
+    }
+
+    const roomDTO: ChatRoomDTO = {
+      id: room.id,
+      roomType: ChatRoomType.CUSTOMER_SUPPORT,
+      customerId: room.customer.id,
+      customerName: room.customer.displayName,
+      peerName: room.customer.displayName,
+      status: room.status as ChatRoomDTO['status'],
+      createdAt: room.createdAt.toISOString(),
+      updatedAt: room.updatedAt.toISOString(),
+      activeAssignment: {
+        id: activeAssign.id,
+        roomId: activeAssign.roomId,
+        coordinatorId: activeAssign.coordinatorId ?? null,
+        coordinatorName: activeAssign.coordinator?.displayName ?? null,
+        status: activeAssign.status as CoordinatorAssignmentStatus,
+        priorityScore: activeAssign.priorityScore,
+        claimedAt: activeAssign.claimedAt ? activeAssign.claimedAt.toISOString() : null,
+        releasedAt: activeAssign.releasedAt ? activeAssign.releasedAt.toISOString() : null,
+        createdAt: activeAssign.createdAt.toISOString(),
+        updatedAt: activeAssign.updatedAt.toISOString(),
+      },
+      myMembership: myMembership ? mapMembershipToDTO(myMembership) : null,
+      peerLastReadAt: customerMembership?.lastReadAt
+        ? customerMembership.lastReadAt.toISOString()
+        : null,
+      unreadCount,
+      lastMessagePreview: lastMsg ? lastMsg.content.slice(0, 120) : null,
+      lastMessageAt: lastMsg ? lastMsg.createdAt.toISOString() : null,
+    };
+
+    contacts.push({
+      contactKey: `customer:${room.customer.id}`,
+      roomId: room.id,
+      roomType: ChatRoomType.CUSTOMER_SUPPORT,
+      actorType: 'CUSTOMER',
+      actorId: room.customer.id,
+      displayName: room.customer.displayName,
+      phone: room.customer.phone,
+      isOnline: realtimeHub.isUserOnline(room.customer.id),
+      assignmentStatus: activeAssign.status as CoordinatorAssignmentStatus,
+      activeJobId: job?.id ?? null,
+      activeJobStatus: (job?.status as JobStatus | undefined) ?? null,
+      activeBookingId: booking?.id ?? null,
+      activeBookingStatus: (booking?.status as BookingStatus | undefined) ?? null,
+      activeRoomCount: null,
+      workStatusLabel,
+      workPriorityTier,
+      lastMessagePreview: lastMsg ? lastMsg.content.slice(0, 120) : null,
+      lastMessageAt: lastMsg ? lastMsg.createdAt.toISOString() : room.createdAt.toISOString(),
+      unreadCount,
+      room: roomDTO,
+    });
+  }
+
+  // 2. Internal colleagues (STAFF & other COORDINATORs)
+  const colleagues = await prisma.staff.findMany({
+    where: {
+      status: StaffStatus.ACTIVE,
+      id: { not: coordinatorId },
+    },
+    select: {
+      id: true,
+      displayName: true,
+      phone: true,
+      role: true,
+    },
+    orderBy: { displayName: 'asc' },
+  });
+
+  const staffIds = colleagues.filter((c) => c.role === StaffRole.STAFF).map((c) => c.id);
+  const coordinatorIds = colleagues
+    .filter((c) => c.role === StaffRole.COORDINATOR)
+    .map((c) => c.id);
+
+  const [activeStaffJobs, coordinatorLoadRows, directRooms] = await Promise.all([
+    staffIds.length > 0
+      ? prisma.job.findMany({
+          where: {
+            assignedStaffId: { in: staffIds },
+            status: {
+              in: [
+                JobStatus.ASSIGNED,
+                JobStatus.IN_PROGRESS,
+                JobStatus.PICKUP_COMPLETED,
+                JobStatus.IN_TRANSIT,
+                JobStatus.DELIVERY_INSPECTION,
+              ],
+            },
+          },
+          select: { id: true, assignedStaffId: true, status: true, bookingId: true },
+        })
+      : Promise.resolve([]),
+    coordinatorIds.length > 0
+      ? prisma.coordinatorAssignment.groupBy({
+          by: ['coordinatorId'],
+          where: {
+            status: CoordinatorAssignmentStatus.ACTIVE,
+            coordinatorId: { in: coordinatorIds },
+          },
+          _count: { id: true },
+        })
+      : Promise.resolve([]),
+    colleagues.length > 0
+      ? prisma.chatRoom.findMany({
+          where: {
+            roomType: ChatRoomType.INTERNAL_DIRECT,
+            directKey: {
+              in: colleagues.map((c) => buildDirectKey(coordinatorId, c.id)),
+            },
+          },
+          include: {
+            memberships: {
+              where: { status: RoomMembershipStatus.ACTIVE },
+            },
+            messages: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { content: true, createdAt: true },
+            },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const directRoomByKey = new Map(
+    directRooms.filter((r) => r.directKey).map((r) => [r.directKey!, r])
+  );
+  const coordinatorLoadMap = new Map<string, number>();
+  for (const row of coordinatorLoadRows) {
+    if (row.coordinatorId) {
+      coordinatorLoadMap.set(row.coordinatorId, row._count.id);
+    }
+  }
+
+  const jobsByStaff = new Map<string, typeof activeStaffJobs>();
+  for (const j of activeStaffJobs) {
+    if (!j.assignedStaffId) continue;
+    const list = jobsByStaff.get(j.assignedStaffId) ?? [];
+    list.push(j);
+    jobsByStaff.set(j.assignedStaffId, list);
+  }
+
+  for (const colleague of colleagues) {
+    const dKey = buildDirectKey(coordinatorId, colleague.id);
+    const directRoom = directRoomByKey.get(dKey) ?? null;
+    const isCoord = colleague.role === StaffRole.COORDINATOR;
+    const isOnline = realtimeHub.isUserOnline(colleague.id);
+
+    let workPriorityTier: InboxWorkPriorityTier = 4;
+    let workStatusLabel = isCoord
+      ? isOnline
+        ? 'Điều phối trực tuyến'
+        : 'Điều phối ngoại tuyến'
+      : isOnline
+        ? 'Nhân viên đang rảnh'
+        : 'Nhân viên ngoại tuyến';
+    let activeJobId: string | null = null;
+    let activeJobStatus: JobStatus | null = null;
+    let activeBookingId: string | null = null;
+    const activeRoomCount = isCoord ? coordinatorLoadMap.get(colleague.id) ?? 0 : null;
+
+    if (!isCoord) {
+      const staffJobs = jobsByStaff.get(colleague.id) ?? [];
+      if (staffJobs.length > 0) {
+        let bestTier: InboxWorkPriorityTier = 5;
+        let bestJob = staffJobs[0];
+        for (const sj of staffJobs) {
+          const info = JOB_STATUS_WORK_INFO[sj.status as JobStatus];
+          if (info.tier < bestTier) {
+            bestTier = info.tier;
+            bestJob = sj;
+          }
+        }
+        const bestInfo = JOB_STATUS_WORK_INFO[bestJob.status as JobStatus];
+        workPriorityTier = bestInfo.tier;
+        workStatusLabel = bestInfo.label;
+        activeJobId = bestJob.id;
+        activeJobStatus = bestJob.status as JobStatus;
+        activeBookingId = bestJob.bookingId;
+      }
+    }
+
+    let unreadCount = 0;
+    let lastMessagePreview: string | null = null;
+    let lastMessageAt: string | null = null;
+    let roomDTO: ChatRoomDTO | null = null;
+
+    if (directRoom) {
+      const myMembership = directRoom.memberships.find((m) => m.memberId === coordinatorId);
+      const peerMembership = directRoom.memberships.find((m) => m.memberId === colleague.id);
+      const lastMsg = directRoom.messages[0] ?? null;
+
+      unreadCount = await prisma.chatMessage.count({
+        where: {
+          roomId: directRoom.id,
+          senderId: { not: coordinatorId },
+          ...(myMembership?.lastReadAt ? { createdAt: { gt: myMembership.lastReadAt } } : {}),
+        },
+      });
+      lastMessagePreview = lastMsg ? lastMsg.content.slice(0, 120) : null;
+      lastMessageAt = lastMsg ? lastMsg.createdAt.toISOString() : null;
+
+      roomDTO = {
+        id: directRoom.id,
+        roomType: ChatRoomType.INTERNAL_DIRECT,
+        customerId: null,
+        peerStaffId: colleague.id,
+        peerName: colleague.displayName,
+        peerRole: colleague.role as StaffRole,
+        status: directRoom.status as ChatRoomDTO['status'],
+        createdAt: directRoom.createdAt.toISOString(),
+        updatedAt: directRoom.updatedAt.toISOString(),
+        activeAssignment: null,
+        myMembership: myMembership ? mapMembershipToDTO(myMembership) : null,
+        peerLastReadAt: peerMembership?.lastReadAt
+          ? peerMembership.lastReadAt.toISOString()
+          : null,
+        unreadCount,
+        lastMessagePreview,
+        lastMessageAt,
+      };
+    }
+
+    contacts.push({
+      contactKey: `staff:${colleague.id}`,
+      roomId: directRoom?.id ?? null,
+      roomType: ChatRoomType.INTERNAL_DIRECT,
+      actorType: isCoord ? 'COORDINATOR' : 'STAFF',
+      actorId: colleague.id,
+      displayName: colleague.displayName,
+      phone: colleague.phone,
+      isOnline,
+      assignmentStatus: null,
+      activeJobId,
+      activeJobStatus,
+      activeBookingId,
+      activeBookingStatus: null,
+      activeRoomCount,
+      workStatusLabel,
+      workPriorityTier,
+      lastMessagePreview,
+      lastMessageAt,
+      unreadCount,
+      room: roomDTO,
+    });
+  }
+
+  return contacts;
 }

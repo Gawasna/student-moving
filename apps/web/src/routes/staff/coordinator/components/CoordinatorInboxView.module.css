@@ -1,0 +1,454 @@
+.inboxContainer {
+  position: relative;
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr) 0px;
+  height: 100%;
+  min-height: 0;
+  background-color: var(--ds-color-bg-surface);
+  overflow: hidden;
+  transition: grid-template-columns 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.inboxContainerDrawerOpen {
+  grid-template-columns: 340px minmax(0, 1fr) 340px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inboxContainer {
+    transition: none;
+  }
+}
+
+.sidebarPane {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-surface);
+  min-height: 0;
+}
+
+.sidebarHeader {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ds-color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sidebarTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebarTitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ds-color-text);
+  margin: 0;
+}
+
+.searchFilterRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.searchInput {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.filterDropdownBtn {
+  position: relative;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--ds-radius-sm, 6px);
+  border: 1px solid var(--ds-color-border);
+  background-color: var(--ds-color-bg-canvas);
+  color: var(--ds-color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.filterDropdownBtn:hover {
+  border-color: var(--ds-color-primary, #1677ff);
+  color: var(--ds-color-primary, #1677ff);
+}
+
+.filterDropdownBtnActive {
+  border-color: var(--ds-color-primary, #1677ff);
+  background-color: var(--ds-color-primary-subtle, #e6f4ff);
+  color: var(--ds-color-primary, #1677ff);
+}
+
+.filterActiveDot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--ds-color-primary, #1677ff);
+  border: 1px solid var(--ds-color-bg-surface, #ffffff);
+}
+
+.menuIconSpacer {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+}
+
+.contactListScroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background-color: var(--ds-color-bg-canvas);
+  border-bottom: 1px solid var(--ds-color-border);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ds-color-text-muted);
+}
+
+.sectionHeaderButton {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.contactRow {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--ds-color-border);
+  background-color: transparent;
+  padding: 10px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.contactRow:hover {
+  background-color: var(--ds-color-bg-canvas);
+}
+
+.contactRowActive {
+  background-color: rgba(22, 119, 255, 0.08);
+}
+
+.avatarWrap {
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.avatarCustomer {
+  background-color: #0ea5e9;
+}
+
+.avatarStaff {
+  background-color: #10b981;
+}
+
+.avatarCoordinator {
+  background-color: #6366f1;
+}
+
+.onlineDot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ds-color-bg-surface);
+  background-color: #22c55e;
+}
+
+.offlineDot {
+  background-color: #94a3b8;
+}
+
+.contactBody {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.contactTopLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.contactName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ds-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contactTime {
+  font-size: 11px;
+  color: var(--ds-color-text-muted);
+  flex-shrink: 0;
+}
+
+.contactMetaLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.contactPreviewLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.contactPreview {
+  font-size: 12.5px;
+  color: var(--ds-color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contactPreviewUnread {
+  color: var(--ds-color-text);
+  font-weight: 600;
+}
+
+.chatPane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: var(--ds-color-bg-canvas);
+}
+
+.chatHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background-color: var(--ds-color-bg-surface);
+  border-bottom: 1px solid var(--ds-color-border);
+}
+
+.chatHeaderLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.chatHeaderInfo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chatHeaderTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.headerPresenceDot {
+  display: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.headerPresenceOnline {
+  background-color: var(--ds-color-success, #16a34a);
+}
+
+.headerPresenceOffline {
+  background-color: var(--ds-color-text-muted, #94a3b8);
+}
+
+.chatHeaderDesktopTag {
+  margin-inline-end: 0;
+}
+
+.chatHeaderMobileRole {
+  display: none;
+  font-weight: 600;
+  color: var(--ds-color-primary);
+}
+
+.chatHeaderMetaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chatHeaderName {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ds-color-text);
+}
+
+.chatHeaderSub {
+  font-size: 12px;
+  color: var(--ds-color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chatHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.chatContentRow {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.chatRoomMount {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.emptyPane {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.backButtonMobile {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .inboxContainer,
+  .inboxContainerDrawerOpen {
+    grid-template-columns: 1fr;
+    height: calc(100dvh - var(--coordinator-header-height, 57px));
+    min-height: 420px;
+  }
+
+  .mobileHidden {
+    display: none;
+  }
+
+  .backButtonMobile {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 640px) {
+  .chatHeader {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .chatHeaderLeft {
+    gap: 8px;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .chatHeaderTitleRow {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .headerPresenceDot {
+    display: inline-block;
+  }
+
+  .chatHeaderName {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chatHeaderDesktopTag {
+    display: none;
+  }
+
+  .chatHeaderSub {
+    font-size: 11.5px;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .chatHeaderMobileRole {
+    display: inline;
+    flex-shrink: 0;
+  }
+
+  .chatHeaderStatusText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+}

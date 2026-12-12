@@ -1,19 +1,26 @@
 import type {
+  BookingCompleteness,
   BookingStatus,
   ChatMessageType,
   ChatRefType,
   ChatRoomStatus,
+  ChatRoomType,
   ChatSenderType,
   CoordinatorAssignmentStatus,
   JobStatus,
   RoomMemberType,
   RoomMembershipStatus,
+  StaffRole,
 } from './enums.js';
 
 export interface ChatRoomDTO {
   id: string;
-  customerId: string;
+  roomType: ChatRoomType;
+  customerId: string | null;
   customerName?: string;
+  peerStaffId?: string | null;
+  peerName?: string | null;
+  peerRole?: StaffRole | null;
   status: ChatRoomStatus;
   createdAt: string;
   updatedAt: string;
@@ -21,6 +28,8 @@ export interface ChatRoomDTO {
   myMembership?: RoomMembershipDTO | null;
   peerLastReadAt?: string | null;
   unreadCount?: number;
+  lastMessagePreview?: string | null;
+  lastMessageAt?: string | null;
 }
 
 export interface CoordinatorAssignmentDTO {
@@ -34,6 +43,12 @@ export interface CoordinatorAssignmentDTO {
   releasedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ChatAssignmentUpdatedEvent {
+  roomId: string;
+  activeAssignment: CoordinatorAssignmentDTO | null;
+  waitingReason?: 'NO_COORDINATOR_ONLINE' | null;
 }
 
 export interface RoomMembershipDTO {
@@ -54,6 +69,7 @@ export interface ChatContextCardSnapshot {
   refType: ChatRefType;
   refId: string;
   status: BookingStatus | JobStatus;
+  completeness?: BookingCompleteness;
   pickupAddress?: string;
   dropoffAddress?: string;
   scheduledOrPreferredAt?: string;
@@ -128,4 +144,35 @@ export interface ChatReadReceiptEvent {
   readerId: string;
   lastReadAt: string;
   lastReadMessageId: string | null;
+}
+
+export type InboxActorType = 'CUSTOMER' | 'STAFF' | 'COORDINATOR';
+
+export type InboxWorkPriorityTier = 1 | 2 | 3 | 4 | 5;
+
+export interface CoordinatorInboxContactDTO {
+  contactKey: string;
+  roomId: string | null;
+  roomType: ChatRoomType;
+  actorType: InboxActorType;
+  actorId: string;
+  displayName: string;
+  phone: string | null;
+  isOnline: boolean;
+  assignmentStatus: CoordinatorAssignmentStatus | null;
+  activeJobId: string | null;
+  activeJobStatus: JobStatus | null;
+  activeBookingId: string | null;
+  activeBookingStatus: BookingStatus | null;
+  activeRoomCount: number | null;
+  workStatusLabel: string;
+  workPriorityTier: InboxWorkPriorityTier;
+  lastMessagePreview: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+  room: ChatRoomDTO | null;
+}
+
+export interface CreateDirectRoomRequest {
+  targetStaffId: string;
 }

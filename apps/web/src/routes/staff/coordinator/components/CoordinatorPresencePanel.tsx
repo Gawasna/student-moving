@@ -12,6 +12,7 @@ import { Button, Heading, Inline, Stack, StatusBadge, Text } from '@/design-syst
 import { authService } from '../../../../services/auth.service';
 import { presenceService } from '../../../../services/presence.service';
 import { connectRealtimeSocket } from '../../../../features/chat/chat.service';
+import styles from './CoordinatorPresencePanel.module.css';
 
 const ACTOR_LABELS: Record<PresenceActorType, string> = {
   customer: 'Khách hàng',
@@ -126,91 +127,86 @@ export const CoordinatorPresencePanel: React.FC = () => {
   }, [stats, actorFilter, statusFilter]);
 
   return (
-    <Card size="small" data-testid="coordinator-presence-panel">
+    <Card size="small" className={styles.panelCard} data-testid="coordinator-presence-panel">
       <Stack gap="md">
-        <Inline justify="space-between" align="center" wrap>
-          <Stack gap="xs">
+        <div className={styles.headerRow}>
+          <div className={styles.headerTitleGroup}>
             <Inline gap="xs" align="center">
               <Activity size={16} aria-hidden="true" />
-              <Heading level={3}>Trạng thái trực tuyến 3 vai trò (Realtime)</Heading>
+              <Heading level={3}>Trạng thái trực tuyến</Heading>
             </Inline>
-            <Text variant="secondary">
+            <Text variant="secondary" className={styles.headerSubtitle}>
               Chỉ Điều phối viên xem được. Phân biệt đang xem màn hình, rời ứng dụng (chuyển tab/nền) và ngoại tuyến.
             </Text>
-          </Stack>
+          </div>
           <Button
             variant="secondary"
             size="small"
+            aria-label="Làm mới trạng thái trực tuyến"
             loading={loading}
             icon={<RefreshCw size={14} aria-hidden="true" />}
             onClick={() => void loadStats()}
           >
-            Làm mới
+            <span className={styles.refreshLabel}>Làm mới</span>
           </Button>
-        </Inline>
+        </div>
 
         {error ? (
-          <Text variant="body-sm" style={{ color: 'var(--color-danger, #dc2626)' }}>
+          <Text variant="body-sm" className={styles.errorText}>
             {error}
           </Text>
         ) : null}
 
         {stats ? (
           <>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: 12,
-              }}
-            >
-              <Card size="small">
+            <div className={styles.summaryGrid}>
+              <Card size="small" className={styles.summaryRoleCard}>
                 <Stack gap="xs">
                   <Inline gap="xs" align="center">
                     <Users size={14} aria-hidden="true" />
                     <Text variant="body-sm"><strong>Khách hàng ({stats.summary.customer.total})</strong></Text>
                   </Inline>
-                  <Inline gap="md" wrap>
-                    <Text variant="body-sm">Trực tuyến: <strong>{stats.summary.customer.online}</strong></Text>
+                  <div className={styles.summaryStatsRow}>
+                    <Text variant="body-sm">Online: <strong>{stats.summary.customer.online}</strong></Text>
                     <Text variant="body-sm">Rời app: <strong>{stats.summary.customer.away}</strong></Text>
-                    <Text variant="body-sm">Ngoại tuyến: <strong>{stats.summary.customer.offline}</strong></Text>
-                  </Inline>
+                    <Text variant="body-sm">Offline: <strong>{stats.summary.customer.offline}</strong></Text>
+                  </div>
                 </Stack>
               </Card>
 
-              <Card size="small">
+              <Card size="small" className={styles.summaryRoleCard}>
                 <Stack gap="xs">
                   <Inline gap="xs" align="center">
                     <Truck size={14} aria-hidden="true" />
                     <Text variant="body-sm"><strong>Nhân viên ({stats.summary.staff.total})</strong></Text>
                   </Inline>
-                  <Inline gap="md" wrap>
-                    <Text variant="body-sm">Trực tuyến: <strong>{stats.summary.staff.online}</strong></Text>
+                  <div className={styles.summaryStatsRow}>
+                    <Text variant="body-sm">Online: <strong>{stats.summary.staff.online}</strong></Text>
                     <Text variant="body-sm">Rời app: <strong>{stats.summary.staff.away}</strong></Text>
-                    <Text variant="body-sm">Ngoại tuyến: <strong>{stats.summary.staff.offline}</strong></Text>
-                  </Inline>
+                    <Text variant="body-sm">Offline: <strong>{stats.summary.staff.offline}</strong></Text>
+                  </div>
                 </Stack>
               </Card>
 
-              <Card size="small">
+              <Card size="small" className={styles.summaryRoleCard}>
                 <Stack gap="xs">
                   <Inline gap="xs" align="center">
                     <Shield size={14} aria-hidden="true" />
                     <Text variant="body-sm"><strong>Điều phối ({stats.summary.coordinator.total})</strong></Text>
                   </Inline>
-                  <Inline gap="md" wrap>
-                    <Text variant="body-sm">Trực tuyến: <strong>{stats.summary.coordinator.online}</strong></Text>
+                  <div className={styles.summaryStatsRow}>
+                    <Text variant="body-sm">Online: <strong>{stats.summary.coordinator.online}</strong></Text>
                     <Text variant="body-sm">Rời app: <strong>{stats.summary.coordinator.away}</strong></Text>
-                    <Text variant="body-sm">Ngoại tuyến: <strong>{stats.summary.coordinator.offline}</strong></Text>
-                  </Inline>
+                    <Text variant="body-sm">Offline: <strong>{stats.summary.coordinator.offline}</strong></Text>
+                  </div>
                 </Stack>
               </Card>
             </div>
 
-            <Inline gap="sm" wrap>
+            <div className={styles.filtersRow}>
               <Select
                 size="small"
-                style={{ minWidth: 160 }}
+                className={styles.filterSelect}
                 value={actorFilter}
                 onChange={(v) => setActorFilter(v)}
                 options={[
@@ -222,7 +218,7 @@ export const CoordinatorPresencePanel: React.FC = () => {
               />
               <Select
                 size="small"
-                style={{ minWidth: 160 }}
+                className={styles.filterSelect}
                 value={statusFilter}
                 onChange={(v) => setStatusFilter(v)}
                 options={[
@@ -232,36 +228,28 @@ export const CoordinatorPresencePanel: React.FC = () => {
                   { value: 'OFFLINE', label: 'Ngoại tuyến' },
                 ]}
               />
-            </Inline>
+            </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 320, overflowY: 'auto' }}>
+            <div className={styles.actorsList}>
               {filteredActors.length === 0 ? (
                 <Text variant="secondary">Không có tài khoản nào khớp bộ lọc.</Text>
               ) : (
                 filteredActors.map((actor) => (
                   <div
                     key={`${actor.actorType}-${actor.id}`}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                      padding: '8px 12px',
-                      borderRadius: 8,
-                      border: '1px solid var(--color-border-subtle, #e2e8f0)',
-                    }}
+                    className={styles.actorRow}
                   >
-                    <Stack gap="xs">
-                      <Inline gap="xs" align="center" wrap>
+                    <div className={styles.actorInfo}>
+                      <div className={styles.actorTitleRow}>
                         <Text variant="body-sm">
                           <strong>{actor.displayName}</strong>
                         </Text>
                         <Text variant="caption">({ACTOR_LABELS[actor.actorType]} • {actor.phone})</Text>
-                      </Inline>
+                      </div>
                       <Text variant="caption">
-                        Hoạt động cuối: {formatTime(actor.lastActiveAt)} • Tín hiệu cuối: {formatTime(actor.lastSeenAt)}
+                        Hoạt động: {formatTime(actor.lastActiveAt)} • Tín hiệu: {formatTime(actor.lastSeenAt)}
                       </Text>
-                    </Stack>
+                    </div>
                     <StatusBadge status={actor.status} />
                   </div>
                 ))
