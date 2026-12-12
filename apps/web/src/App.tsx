@@ -30,11 +30,18 @@ import {
   resolveStaffPortalRouteGuard,
 } from './routes/bookingAuthGuard';
 import { StaffEntryPage, StaffWorkspace, CoordinatorWorkspace } from './routes/staff';
+import { StaffAvatar } from './routes/staff/components/StaffAvatar';
+import { StaffAvatarModal } from './routes/staff/components/StaffAvatarModal';
 import {
   clearStaffUiState,
   patchStaffUiState,
   readStaffUiState,
 } from './routes/staff/workspace/staffUiState';
+import { StaffCheckinGate } from './routes/staff/workspace/StaffCheckinGate';
+import {
+  shouldShowCheckinGate,
+  useStaffAttendance,
+} from './routes/staff/workspace/useStaffAttendance';
 import type { DispatchOverviewMetrics } from './routes/staff/coordinator/types';
 import { CustomerBookingPage } from './features/customer/CustomerBookingPage';
 import { FieldExecutionPage } from './features/jobs/FieldExecutionPage';
@@ -54,6 +61,7 @@ import {
   JobStatus,
   NotificationDTO,
   NotificationType,
+  StaffDutyStatus,
   SyncQueueItem,
   SyncStatus,
   getPendingSyncItems,
@@ -226,6 +234,7 @@ export const App: React.FC = () => {
   const [isSyncDrawerOpen, setIsSyncDrawerOpen] = useState(
     () => initialStaffUi?.isSyncDrawerOpen ?? false
   );
+  const [staffAvatarModalOpen, setStaffAvatarModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [chatOpenTrigger, setChatOpenTrigger] = useState(0);
   const [staffTab, setStaffTab] = useState<StaffModuleTab>(
@@ -776,6 +785,18 @@ export const App: React.FC = () => {
   const isStaffFieldRoute =
     activeNav === 'staff' && staffSession?.staff.role === 'STAFF';
 
+  const staffAttendance = useStaffAttendance({
+    staffId: staffSession?.staff.role === 'STAFF' ? staffSession.staff.id : null,
+    authToken: staffSession?.staff.role === 'STAFF' ? staffSession.token : null,
+    enabled: isStaffFieldRoute,
+    isOffline: !isOnline,
+  });
+
+  const showStaffCheckinGate = shouldShowCheckinGate({
+    isStaffFieldRoute,
+    dutyStatus: staffAttendance.attendance.dutyStatus,
+  });
+
   const syncDrawer = (
     <SyncQueueDrawer
       open={isSyncDrawerOpen}
@@ -869,6 +890,15 @@ export const App: React.FC = () => {
         <StaffFieldShell
           staffName={staffSession.staff.displayName}
           roleLabel={staffSession.staff.role === 'COORDINATOR' ? 'Điều phối' : 'Nhân viên'}
+          staffAvatar={
+            <StaffAvatar
+              avatarKey={staffSession.staff.avatarKey}
+              displayName={staffSession.staff.displayName}
+              size={28}
+              roleVariant={staffSession.staff.role === 'COORDINATOR' ? 'coordinator' : 'staff'}
+            />
+          }
+          onEditAvatar={() => setStaffAvatarModalOpen(true)}
           isOnline={isOnline}
           isSyncing={isSyncing}
           pendingSyncCount={unsyncedCount}
@@ -903,6 +933,7 @@ export const App: React.FC = () => {
               isSyncing={isSyncing}
               pendingSyncCount={syncQueue.length}
               activeTab={staffTab}
+              attendanceController={staffAttendance}
               onSelectJob={(id) => setSelectedJobId(id)}
               onTriggerSync={handleTriggerSync}
               onOpenSyncDrawer={() => setIsSyncDrawerOpen(true)}
@@ -912,6 +943,31 @@ export const App: React.FC = () => {
               hideHeader
             />
           )}
+          {showStaffCheckinGate ? (
+            <StaffCheckinGate
+              staffName={staffSession.staff.displayName}
+              isOnline={isOnline}
+              isLoading={staffAttendance.isLoading}
+              isSubmitting={staffAttendance.isSubmitting}
+              error={staffAttendance.error}
+              onClearError={staffAttendance.clearError}
+              onCheckIn={(coords) =>
+                staffAttendance.transitionDuty(
+                  StaffDutyStatus.AVAILABLE,
+                  'Check-in Sẵn sàng nhận việc',
+                  coords
+                )
+              }
+              onLogout={handleLogoutStaff}
+            />
+          ) : null}
+          <StaffAvatarModal
+            open={staffAvatarModalOpen}
+            onClose={() => setStaffAvatarModalOpen(false)}
+            displayName={staffSession.staff.displayName}
+            currentAvatarKey={staffSession.staff.avatarKey}
+            roleVariant={staffSession.staff.role === 'COORDINATOR' ? 'coordinator' : 'staff'}
+          />
         </StaffFieldShell>
       );
     }

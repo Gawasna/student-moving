@@ -6,6 +6,7 @@ import { AssignedJobList } from './AssignedJobList';
 import { StaffCheckinView } from './StaffCheckinView';
 import { StaffInboxView } from './StaffInboxView';
 import type { StaffJobFilterGroup } from './jobQuickHelpers';
+import type { StaffAttendanceController } from './useStaffAttendance';
 import styles from './StaffWorkspace.module.css';
 
 export interface StaffWorkspaceProps {
@@ -16,6 +17,7 @@ export interface StaffWorkspaceProps {
   isSyncing: boolean;
   pendingSyncCount: number;
   activeTab?: StaffModuleTab;
+  attendanceController?: StaffAttendanceController;
   onSelectJob: (jobId: string) => void;
   onTriggerSync?: () => void;
   onOpenSyncDrawer: () => void;
@@ -37,6 +39,7 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
   isLoading = false,
   isOffline,
   activeTab = 'jobs',
+  attendanceController,
   onSelectJob,
   onInboxUnreadChange,
   onLogout,
@@ -57,20 +60,31 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
     );
   }
 
+  const isInboxTab = activeTab === 'inbox';
+
   return (
-    <div className={styles.workspaceWrapper}>
-      <div className={styles.contentContainer}>
+    <div
+      className={`${styles.workspaceWrapper} ${
+        isInboxTab ? styles.workspaceWrapperFlush : ''
+      }`.trim()}
+    >
+      <div
+        className={`${styles.contentContainer} ${
+          isInboxTab ? styles.contentContainerFlush : ''
+        }`.trim()}
+      >
         <OfflineBanner isOffline={isOffline} />
 
         {activeTab === 'checkin' ? (
-          <StaffCheckinView
-            staffId={session.staff.id}
-            staffName={session.staff.displayName}
-            authToken={session.token}
-            jobs={jobs}
-            isOffline={isOffline}
-            onSelectJob={onSelectJob}
-          />
+          attendanceController ? (
+            <StaffCheckinView
+              staffName={session.staff.displayName}
+              jobs={jobs}
+              isOffline={isOffline}
+              attendanceController={attendanceController}
+              onSelectJob={onSelectJob}
+            />
+          ) : null
         ) : activeTab === 'inbox' ? (
           <StaffInboxView
             token={session.token}

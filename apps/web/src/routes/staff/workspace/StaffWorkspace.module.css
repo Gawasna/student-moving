@@ -87,6 +87,15 @@
   overflow: hidden;
 }
 
+.workspaceWrapper.workspaceWrapperFlush {
+  padding-top: 0;
+}
+
+.contentContainer.contentContainerFlush {
+  padding: 0;
+  max-width: none;
+}
+
 .assignedJobListRoot {
   flex: 1 1 0;
   min-height: 0;
@@ -1155,6 +1164,151 @@
   .inboxBackBtn {
     display: inline-flex;
   }
+}
+
+/* Mandatory Check-in Gate Overlay (On Top of App) */
+.checkinGateOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background-color: var(--ds-color-bg-canvas);
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--ds-safe-top);
+  padding-bottom: var(--ds-safe-bottom);
+  overflow-y: auto;
+}
+
+.checkinGateHeader {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background-color: var(--ds-color-bg-surface);
+  border-bottom: 1px solid var(--ds-color-border);
+}
+
+.checkinGateBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-width: 0;
+}
+
+.checkinGateIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.checkinGateName {
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checkinGateNetBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.checkinGateNetOnline {
+  color: var(--ds-color-success);
+}
+
+.checkinGateNetOffline {
+  color: var(--ds-color-warning);
+}
+
+.checkinGateBody {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ds-space-4);
+}
+
+.checkinGateCard {
+  width: 100%;
+  max-width: 420px;
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-sm);
+  padding: var(--ds-space-5) var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+.checkinGateClockBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-md);
+  background-color: var(--ds-color-bg-subtle);
+  border: 1px solid var(--ds-color-border-subtle);
+}
+
+.checkinGateClock {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+}
+
+.checkinGateDate {
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+  text-transform: capitalize;
+}
+
+.checkinGateTextGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  text-align: center;
+}
+
+.checkinGateEyebrow {
+  font-size: 11px;
+  font-weight: var(--ds-font-weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ds-color-accent);
+}
+
+.checkinGateTitle {
+  margin: 0;
+  font-size: var(--ds-font-size-h4, 20px);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+}
+
+.checkinGateDesc {
+  margin: 0;
+  font-size: var(--ds-font-size-body-sm);
+  color: var(--ds-color-text-secondary);
+  line-height: 1.45;
+}
+
+.checkinGateCta {
+  width: 100%;
+  min-height: 52px;
+  font-weight: var(--ds-font-weight-bold);
 }
 
 /* Responsive Rules (Mobile First 375px - 768px) */
