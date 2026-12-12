@@ -132,12 +132,30 @@ fileRouter.get(
 
       const evidence = await prisma.evidence.findFirst({
         where: { storageKey },
-        include: { job: { include: { booking: true } } },
+        include: {
+          job: {
+            include: {
+              booking: true,
+              assignments: { select: { staffId: true } },
+            },
+          },
+        },
       });
       const signature = !evidence
         ? await prisma.signature.findFirst({
             where: { storageKey },
-            include: { receipt: { include: { job: { include: { booking: true } } } } },
+            include: {
+              receipt: {
+                include: {
+                  job: {
+                    include: {
+                      booking: true,
+                      assignments: { select: { staffId: true } },
+                    },
+                  },
+                },
+              },
+            },
           })
         : null;
 
@@ -183,8 +201,16 @@ fileRouter.get(
           const parts = storageKey.split('/');
           const inferredJobId = parts.length >= 2 ? parts[1] : null;
           if (req.user!.role === 'staff' && inferredJobId) {
-            const preUploadJob = await prisma.job.findUnique({ where: { id: inferredJobId } });
-            if (!preUploadJob || preUploadJob.assignedStaffId !== req.user!.id) {
+            const preUploadJob = await prisma.job.findUnique({
+              where: { id: inferredJobId },
+              include: { assignments: { select: { staffId: true } } },
+            });
+            const isAssignedPreUpload =
+              preUploadJob &&
+              (preUploadJob.assignments.length > 0
+                ? preUploadJob.assignments.some((a) => a.staffId === req.user!.id)
+                : preUploadJob.assignedStaffId === req.user!.id);
+            if (!isAssignedPreUpload) {
               res.status(403).json({
                 success: false,
                 error: { code: 'FORBIDDEN', message: 'Không có quyền truy cập tệp này.' },
@@ -198,7 +224,12 @@ fileRouter.get(
             });
             return;
           }
-        } else if (req.user!.role === 'staff' && job.assignedStaffId !== req.user!.id) {
+        } else if (
+          req.user!.role === 'staff' &&
+          !(job.assignments.length > 0
+            ? job.assignments.some((a) => a.staffId === req.user!.id)
+            : job.assignedStaffId === req.user!.id)
+        ) {
           res.status(403).json({
             success: false,
             error: { code: 'FORBIDDEN', message: 'Không có quyền truy cập tệp này.' },

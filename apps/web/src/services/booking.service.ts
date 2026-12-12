@@ -266,6 +266,23 @@ class BookingService {
     );
   }
 
+  async claimBooking(
+    id: string,
+    actor: 'customer' | 'staff' = 'staff',
+  ): Promise<BookingServiceResult<BookingModel>> {
+    return this.requestBookingMutation<BookingModel>(
+      `/api/bookings/${encodeURIComponent(id)}/claim`,
+      actor,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+      'CLAIM_BOOKING_FAILED',
+      'Không thể nhận xử lý đơn lúc này.',
+    );
+  }
+
   private async requestBookingMutation<T>(
     url: string,
     actor: 'customer' | 'staff',

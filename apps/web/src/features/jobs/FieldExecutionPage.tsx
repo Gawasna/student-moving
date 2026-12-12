@@ -34,6 +34,7 @@ import {
 import { useDexieLiveQuery } from '@/hooks/useDexieLiveQuery';
 import { fieldExecutionService } from '@/services/field-execution.service';
 import { CameraError, mediaStorageService } from '@/services/media-storage.service';
+import { patchStaffUiState, readStaffUiState } from '@/routes/staff/workspace/staffUiState';
 import { CameraPreviewDialog } from './components/CameraPreviewDialog';
 import { DeleteItemModal } from './components/DeleteItemModal';
 import { HandoverSummaryStep } from './components/HandoverSummaryStep';
@@ -43,6 +44,7 @@ import styles from './FieldExecutionPage.module.css';
 
 export interface FieldExecutionPageProps {
   job: JobModel;
+  staffId?: string;
   staffDisplayName?: string;
   authToken?: string;
   onBack: () => void;
@@ -75,13 +77,23 @@ function getInitialStep(job: JobModel): number {
 
 export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   job: propJob,
+  staffId,
   staffDisplayName,
   authToken,
   onBack,
   onTriggerSync,
   isOffline,
 }) => {
-  const [step, setStep] = useState<number>(() => getInitialStep(propJob));
+  const [step, setStep] = useState<number>(() => {
+    const saved = readStaffUiState(staffId).executionStepByJobId[propJob.id];
+    return typeof saved === 'number' ? clampStep(saved) : getInitialStep(propJob);
+  });
+
+  useEffect(() => {
+    patchStaffUiState(staffId, {
+      executionStepByJobId: { [propJob.id]: step },
+    });
+  }, [staffId, propJob.id, step]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [deletingItem, setDeletingItem] = useState<ItemModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);

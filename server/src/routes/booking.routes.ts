@@ -30,6 +30,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma';
 import {
+  getActiveChatCoordinatorForCustomer,
   isCoordinatorAssignedToCustomer,
   postBookingEventToCustomerChat,
   submitCustomerBookingToChat,
@@ -252,6 +253,8 @@ function mapBookingBase(b: {
   quoteBreakdown?: unknown;
   createdByRole?: string | null;
   createdByCoordinatorId?: string | null;
+  assignedCoordinatorId?: string | null;
+  assignedCoordinator?: { id: string; displayName: string } | null;
   lastEditedByRole?: string | null;
   lastEditedAt?: Date | null;
   customerConfirmedAt?: Date | null;
@@ -302,6 +305,8 @@ function mapBookingBase(b: {
     quoteBreakdown: (b.quoteBreakdown as EconomyQuoteBreakdown) ?? null,
     createdByRole: (b.createdByRole as BookingActorRole) ?? BookingActorRole.CUSTOMER,
     createdByCoordinatorId: b.createdByCoordinatorId ?? null,
+    assignedCoordinatorId: b.assignedCoordinatorId ?? null,
+    assignedCoordinatorName: b.assignedCoordinator?.displayName ?? null,
     lastEditedByRole: (b.lastEditedByRole as BookingActorRole) ?? BookingActorRole.CUSTOMER,
     lastEditedAt: b.lastEditedAt ? b.lastEditedAt.toISOString() : null,
     customerConfirmedAt: b.customerConfirmedAt ? b.customerConfirmedAt.toISOString() : null,
@@ -332,9 +337,11 @@ function mapBookingDetail(b: Parameters<typeof mapBookingBase>[0] & {
 
 const bookingInclude = {
   customer: true,
+  assignedCoordinator: { select: { id: true, displayName: true } },
   job: {
     include: {
       assignedStaff: true,
+      assignments: { include: { staff: true } },
       completionReceipt: {
         include: {
           signature: true,
@@ -474,26 +481,8 @@ bookingRouter.post(
     }
 
     try {
-      const booking = await prisma.booking.findUnique({ where: { id } });
-
-      if (!booking) {
-        res.status(404).json({
-          success: false,
-          error: { code: 'NOT_FOUND', message: 'Không tìm thấy đơn đặt lịch yêu cầu.' },
-        });
-        return;
-      }
-
-      if (user.role === 'customer' && booking.customerId !== user.id) {
-        res.status(403).json({
-          success: false,
-          error: {
-            code: 'FORBIDDEN',
-            message: 'Bạn không có quyền hủy đơn đặt lịch của khách hàng khác.',
-          },
-        });
-        return;
-      }
+      const booking = await authorizeBookingMutationAccess(req, res, id);
+      if (!booking) return;
 
       if (booking.status === 'CONVERTED') {
         res.status(409).json({
@@ -839,6 +828,11 @@ bookingRouter.post(
             ? phone.trim()
             : null;
 
+      const activeChatCoord =
+        !isCoordinatorActor && resolvedCustomerId
+          ? await getActiveChatCoordinatorForCustomer(resolvedCustomerId)
+          : null;
+
       const booking = await prisma.booking.create({
         data: {
           customerId: resolvedCustomerId,
@@ -878,11 +872,18 @@ bookingRouter.post(
             : {}),
           createdByRole,
           createdByCoordinatorId: isCoordinatorActor && req.user ? req.user.id : null,
+          assignedCoordinatorId:
+            isCoordinatorActor && req.user
+              ? req.user.id
+              : activeChatCoord?.coordinatorId ?? null,
           lastEditedByRole: createdByRole,
           lastEditedAt: new Date(),
           status: initialStatus,
         },
-        include: { customer: true },
+        include: {
+          customer: true,
+          assignedCoordinator: { select: { id: true, displayName: true } },
+        },
       });
 
       if (isCoordinatorActor) {
@@ -970,18 +971,8 @@ bookingRouter.patch(
     }
 
     try {
-      const existing = await prisma.booking.findUnique({
-        where: { id },
-        include: { customer: true },
-      });
-
-      if (!existing) {
-        res.status(404).json({
-          success: false,
-          error: { code: 'NOT_FOUND', message: 'Không tìm thấy đơn đặt lịch yêu cầu.' },
-        });
-        return;
-      }
+      const existing = await authorizeBookingMutationAccess(req, res, id);
+      if (!existing) return;
 
       if (body.mode === 'RECALCULATE') {
         const pickupPoint = parseGeoPoint(
@@ -1051,7 +1042,10 @@ bookingRouter.patch(
             pricingSource: PricingSource.COORDINATOR_RECALCULATED,
             pricingNote: body.pricingNote?.trim() || null,
           },
-          include: { customer: true },
+          include: {
+            customer: true,
+            assignedCoordinator: { select: { id: true, displayName: true } },
+          },
         });
 
         res.json({ success: true, data: mapBookingBase(updated) });
@@ -1078,7 +1072,10 @@ bookingRouter.patch(
           pricingSource: PricingSource.MANUAL_OVERRIDE,
           pricingNote: body.pricingNote?.trim() || existing.pricingNote,
         },
-        include: { customer: true },
+        include: {
+          customer: true,
+          assignedCoordinator: { select: { id: true, displayName: true } },
+        },
       });
 
       bookingLogger.info('Updated booking pricing', {
@@ -1094,7 +1091,15 @@ bookingRouter.patch(
   }
 );
 
-async function authorizeBookingDocumentAccess(
+/**
+ * Authorizes mutation operations on a booking (document, confirm, pricing, dispatch, cancel).
+ * For coordinators:
+ * - Enforces exclusive ownership via `Booking.assignedCoordinatorId`.
+ * - If `assignedCoordinatorId` is null (e.g. customer full-mode e-commerce booking),
+ *   checks that no other coordinator is ACTIVE on the customer's support chat and
+ *   atomically auto-claims the booking for the acting coordinator.
+ */
+async function authorizeBookingMutationAccess(
   req: AuthenticatedRequest,
   res: Response,
   bookingId: string
@@ -1109,7 +1114,10 @@ async function authorizeBookingDocumentAccess(
 
   const existing = await prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { customer: true },
+    include: {
+      customer: true,
+      assignedCoordinator: { select: { id: true, displayName: true } },
+    },
   });
 
   if (!existing) {
@@ -1133,21 +1141,162 @@ async function authorizeBookingDocumentAccess(
   }
 
   if (user.role === 'coordinator') {
-    const assigned = await isCoordinatorAssignedToCustomer(user.id, existing.customerId);
-    if (!assigned) {
+    if (existing.assignedCoordinatorId && existing.assignedCoordinatorId !== user.id) {
       res.status(403).json({
         success: false,
         error: {
           code: 'FORBIDDEN',
-          message: 'Bạn chỉ có quyền xử lý đơn của khách hàng đang được gán với mình.',
+          message: 'Đơn đặt lịch này đang thuộc điều phối viên khác phụ trách.',
         },
       });
       return null;
+    }
+
+    if (!existing.assignedCoordinatorId) {
+      const activeChatCoord = await getActiveChatCoordinatorForCustomer(existing.customerId);
+      if (activeChatCoord && activeChatCoord.coordinatorId !== user.id) {
+        res.status(403).json({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Khách hàng của đơn này đang được điều phối viên khác phụ trách.',
+          },
+        });
+        return null;
+      }
+
+      const claimed = await prisma.booking.updateMany({
+        where: { id: existing.id, assignedCoordinatorId: null },
+        data: { assignedCoordinatorId: user.id },
+      });
+
+      if (claimed.count === 0) {
+        const latest = await prisma.booking.findUnique({
+          where: { id: existing.id },
+          select: { assignedCoordinatorId: true },
+        });
+        if (latest?.assignedCoordinatorId && latest.assignedCoordinatorId !== user.id) {
+          res.status(409).json({
+            success: false,
+            error: {
+              code: 'BOOKING_ALREADY_CLAIMED',
+              message: 'Đơn đặt lịch vừa được điều phối viên khác nhận xử lý.',
+            },
+          });
+          return null;
+        }
+      }
+
+      existing.assignedCoordinatorId = user.id;
     }
   }
 
   return existing;
 }
+
+// POST /api/bookings/:id/claim
+bookingRouter.post(
+  '/:id/claim',
+  authenticateToken,
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<BookingModel>>) => {
+    const { id } = req.params;
+    const user = req.user!;
+
+    if (!UUID_REGEX.test(id)) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Mã đơn đặt lịch không đúng định dạng UUID.' },
+      });
+      return;
+    }
+
+    try {
+      const existing = await prisma.booking.findUnique({
+        where: { id },
+        include: {
+          customer: true,
+          assignedCoordinator: { select: { id: true, displayName: true } },
+        },
+      });
+
+      if (!existing) {
+        res.status(404).json({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'Không tìm thấy đơn đặt lịch yêu cầu.' },
+        });
+        return;
+      }
+
+      if (existing.status === 'CANCELLED' || existing.status === 'CONVERTED') {
+        res.status(409).json({
+          success: false,
+          error: {
+            code: 'STATE_TRANSITION_ERROR',
+            message: 'Không thể nhận xử lý đơn ở trạng thái đã hoàn tất hoặc đã hủy.',
+          },
+        });
+        return;
+      }
+
+      if (existing.assignedCoordinatorId === user.id) {
+        res.json({ success: true, data: mapBookingBase(existing) });
+        return;
+      }
+
+      if (existing.assignedCoordinatorId && existing.assignedCoordinatorId !== user.id) {
+        res.status(409).json({
+          success: false,
+          error: {
+            code: 'BOOKING_ALREADY_CLAIMED',
+            message: `Đơn đặt lịch đã được ${existing.assignedCoordinator?.displayName ?? 'điều phối viên khác'} nhận xử lý.`,
+          },
+        });
+        return;
+      }
+
+      const activeChatCoord = await getActiveChatCoordinatorForCustomer(existing.customerId);
+      if (activeChatCoord && activeChatCoord.coordinatorId !== user.id) {
+        res.status(403).json({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: `Khách hàng đang được ${activeChatCoord.displayName} phụ trách trên phòng chat.`,
+          },
+        });
+        return;
+      }
+
+      const claimed = await prisma.booking.updateMany({
+        where: { id, assignedCoordinatorId: null },
+        data: { assignedCoordinatorId: user.id },
+      });
+
+      if (claimed.count === 0) {
+        res.status(409).json({
+          success: false,
+          error: {
+            code: 'BOOKING_ALREADY_CLAIMED',
+            message: 'Đơn đặt lịch vừa được điều phối viên khác nhận xử lý.',
+          },
+        });
+        return;
+      }
+
+      const updated = await prisma.booking.findUniqueOrThrow({
+        where: { id },
+        include: {
+          customer: true,
+          assignedCoordinator: { select: { id: true, displayName: true } },
+        },
+      });
+
+      res.json({ success: true, data: mapBookingBase(updated) });
+    } catch (error) {
+      sendRouteError(req, res, error, 'CLAIM_BOOKING_FAILED');
+    }
+  }
+);
 
 // PATCH /api/bookings/:id/document
 bookingRouter.patch(
@@ -1156,7 +1305,7 @@ bookingRouter.patch(
   requireRoles('customer', 'coordinator'),
   async (req: AuthenticatedRequest, res: Response<ApiResponse<BookingModel>>) => {
     try {
-      const existing = await authorizeBookingDocumentAccess(req, res, req.params.id);
+      const existing = await authorizeBookingMutationAccess(req, res, req.params.id);
       if (!existing) return;
 
       if (existing.status === 'CONVERTED' || existing.status === 'CANCELLED') {
@@ -1421,7 +1570,7 @@ bookingRouter.post(
   requireRoles('customer', 'coordinator'),
   async (req: AuthenticatedRequest, res: Response<ApiResponse<BookingModel>>) => {
     try {
-      const existing = await authorizeBookingDocumentAccess(req, res, req.params.id);
+      const existing = await authorizeBookingMutationAccess(req, res, req.params.id);
       if (!existing) return;
 
       const user = req.user!;
@@ -1500,11 +1649,17 @@ bookingRouter.post(
     }
 
     try {
+      const existing = await authorizeBookingMutationAccess(req, res, id);
+      if (!existing) return;
+
       const body = (req.body || {}) as DispatchBookingRequest;
       const job = await dispatchBookingToJob(id, body);
       const updatedBooking = await prisma.booking.findUnique({
         where: { id },
-        include: { customer: true },
+        include: {
+          customer: true,
+          assignedCoordinator: { select: { id: true, displayName: true } },
+        },
       });
 
       res.status(201).json({

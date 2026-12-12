@@ -69,6 +69,8 @@ export interface BookingModel {
   quoteBreakdown?: EconomyQuoteBreakdown | null;
   createdByRole?: BookingActorRole;
   createdByCoordinatorId?: string | null;
+  assignedCoordinatorId?: string | null;
+  assignedCoordinatorName?: string | null;
   lastEditedByRole?: BookingActorRole;
   lastEditedAt?: string | null;
   customerConfirmedAt?: string | null;
@@ -144,6 +146,7 @@ export interface JobModel {
   id: string;
   bookingId: string;
   assignedStaffId: string;
+  assignedStaffIds?: string[];
   scheduledAt: string;
   status: JobStatus;
   version: number;
@@ -154,6 +157,7 @@ export interface JobModel {
   updatedAt: string;
   booking?: BookingModel;
   assignedStaff?: StaffModel;
+  assignedStaffList?: StaffModel[];
   items?: ItemModel[];
   evidences?: EvidenceModel[];
   completionReceipt?: CompletionReceiptModel | null;

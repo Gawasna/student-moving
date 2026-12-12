@@ -230,6 +230,8 @@ export function applyOccMutation<T extends { version: number }>(
   };
 }
 
+export const STAFF_JOB_CONFLICT_WINDOW_HOURS = 4;
+
 const CONDITION_SEVERITY: Record<ItemCondition, number> = {
   [ItemCondition.GOOD]: 0,
   [ItemCondition.UNKNOWN]: 1,

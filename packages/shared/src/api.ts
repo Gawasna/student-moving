@@ -176,8 +176,21 @@ export interface ConfirmBookingRequest {
 }
 
 export interface DispatchBookingRequest {
-  staffId: string;
+  staffId?: string;
+  staffIds?: string[];
   scheduledAt?: string;
+}
+
+export interface AssignJobStaffRequest {
+  staffId?: string;
+  staffIds?: string[];
+  expectedVersion?: number;
+}
+
+export interface AssignJobStaffResponse {
+  assignedStaffId: string;
+  assignedStaffIds: string[];
+  version: number;
 }
 
 export interface DispatchBookingResponse {
@@ -358,3 +371,4 @@ export interface CancelBookingResponse {
 
 export type CustomerBookingsListResponse = CustomerBookingDetailDto[];
 export type CustomerBookingDetailResponse = CustomerBookingDetailDto;
+

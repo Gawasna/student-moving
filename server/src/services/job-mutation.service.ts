@@ -3,6 +3,8 @@ import { createLogger } from '../utils/logger';
 
 const jobLogger = createLogger('JobLifecycle');
 import {
+  AssignJobStaffRequest,
+  AssignJobStaffResponse,
   AttachEvidenceRequest,
   AuthPrincipal,
   BookingStatus,
@@ -22,6 +24,7 @@ import {
   JobStatus,
   NotificationRecipientType,
   NotificationType,
+  STAFF_JOB_CONFLICT_WINDOW_HOURS,
   StaffCandidateDto,
   StaffRole,
   StaffStatus,
@@ -31,6 +34,7 @@ import {
   canTransitionJob,
   isStaffChatAllowedForJobStatus,
 } from '@student-moving/shared';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma';
 import { ENV } from '../config/env';
 import { getStorage } from '../storage';
@@ -63,6 +67,7 @@ export class JobMutationError extends Error {
 export const JOB_FULL_INCLUDE = {
   booking: { include: { customer: true } },
   assignedStaff: true,
+  assignments: { include: { staff: true }, orderBy: { assignedAt: 'asc' as const } },
   items: { include: { inspections: true }, orderBy: { createdAt: 'asc' as const } },
   evidences: { orderBy: { capturedAt: 'asc' as const } },
   completionReceipt: { include: { signature: true } },
@@ -96,10 +101,42 @@ export function mapCompletionReceiptToModel(receipt: any): CompletionReceiptMode
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mapJobToModel(j: any): JobModel {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const assignmentRows: any[] = Array.isArray(j.assignments) ? j.assignments : [];
+  const assignedStaffIds =
+    assignmentRows.length > 0
+      ? assignmentRows.map((a) => a.staffId as string)
+      : [j.assignedStaffId as string];
+  const assignedStaffList =
+    assignmentRows.length > 0
+      ? assignmentRows
+          .filter((a) => Boolean(a.staff))
+          .map((a) => ({
+            id: a.staff.id,
+            phone: a.staff.phone,
+            displayName: a.staff.displayName,
+            status: a.staff.status,
+            createdAt: a.staff.createdAt.toISOString(),
+            updatedAt: a.staff.updatedAt.toISOString(),
+          }))
+      : j.assignedStaff
+        ? [
+            {
+              id: j.assignedStaff.id,
+              phone: j.assignedStaff.phone,
+              displayName: j.assignedStaff.displayName,
+              status: j.assignedStaff.status,
+              createdAt: j.assignedStaff.createdAt.toISOString(),
+              updatedAt: j.assignedStaff.updatedAt.toISOString(),
+            },
+          ]
+        : undefined;
+
   return {
     id: j.id,
     bookingId: j.bookingId,
-    assignedStaffId: j.assignedStaffId,
+    assignedStaffId: assignedStaffIds[0] ?? j.assignedStaffId,
+    assignedStaffIds,
     scheduledAt: j.scheduledAt.toISOString(),
     status: j.status,
     version: j.version,
@@ -142,6 +179,7 @@ export function mapJobToModel(j: any): JobModel {
           updatedAt: j.assignedStaff.updatedAt.toISOString(),
         }
       : undefined,
+    assignedStaffList,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     items: (j.items || []).map((i: any) => ({
       id: i.id,
@@ -182,12 +220,21 @@ export function mapJobToModel(j: any): JobModel {
   };
 }
 
-export function assertJobOwnership(job: { assignedStaffId: string }, actor: AuthPrincipal): void {
+export function assertJobOwnership(
+  job: { assignedStaffId: string; assignments?: Array<{ staffId: string }> },
+  actor: AuthPrincipal
+): void {
   if (actor.role === 'coordinator') {
     return;
   }
-  if (actor.role === 'staff' && job.assignedStaffId === actor.id) {
-    return;
+  if (actor.role === 'staff') {
+    const isAssigned =
+      job.assignments && job.assignments.length > 0
+        ? job.assignments.some((a) => a.staffId === actor.id)
+        : job.assignedStaffId === actor.id;
+    if (isAssigned) {
+      return;
+    }
   }
   throw new JobMutationError(
     403,
@@ -211,7 +258,10 @@ export async function checkInJob(
   actor: AuthPrincipal,
   dto: { pickupCheckinAt?: string; expectedVersion?: number }
 ): Promise<{ checkedInAt: string; version: number }> {
-  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: { assignments: { select: { staffId: true } } },
+  });
   if (!job) {
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
   }
@@ -259,7 +309,10 @@ export async function updateJobStatus(
 
   const job = await prisma.job.findUnique({
     where: { id: jobId },
-    include: { booking: { select: { customerId: true } } },
+    include: {
+      booking: { select: { customerId: true } },
+      assignments: { select: { staffId: true } },
+    },
   });
   if (!job) {
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
@@ -318,34 +371,130 @@ export async function updateJobStatus(
   return { status: updated.status as JobStatus, version: updated.version };
 }
 
-async function validateAssignableStaff(staffId: string) {
-  if (!staffId || typeof staffId !== 'string') {
-    throw new JobMutationError(400, 'VALIDATION_ERROR', 'staffId is required');
+function normalizeRequestedStaffIds(dto: { staffId?: string; staffIds?: string[] }): string[] {
+  const rawList =
+    Array.isArray(dto.staffIds) && dto.staffIds.length > 0
+      ? dto.staffIds
+      : dto.staffId
+        ? [dto.staffId]
+        : [];
+  const seen = new Set<string>();
+  const uniqueIds: string[] = [];
+  for (const id of rawList) {
+    if (typeof id !== 'string') continue;
+    const trimmed = id.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    uniqueIds.push(trimmed);
   }
-
-  const staff = await prisma.staff.findUnique({ where: { id: staffId } });
-  if (!staff) {
-    throw new JobMutationError(404, 'NOT_FOUND', `Staff ${staffId} not found`);
-  }
-
-  const assignCheck = canAssignStaffToJob(staff.role as StaffRole);
-  if (!assignCheck.allowed) {
+  if (uniqueIds.length === 0) {
     throw new JobMutationError(
       400,
-      'ASSIGNMENT_ROLE_VIOLATION',
-      assignCheck.reason || 'Assignment forbidden'
+      'VALIDATION_ERROR',
+      'Vui lòng chọn ít nhất một nhân viên (staffIds).'
+    );
+  }
+  return uniqueIds;
+}
+
+const ACTIVE_JOB_STATUSES_FOR_CONFLICT: JobStatus[] = [
+  JobStatus.ASSIGNED,
+  JobStatus.IN_PROGRESS,
+  JobStatus.PICKUP_COMPLETED,
+  JobStatus.IN_TRANSIT,
+  JobStatus.DELIVERY_INSPECTION,
+];
+
+async function lockAndValidateStaffIds(
+  tx: Prisma.TransactionClient,
+  staffIds: string[],
+  requiredCount: number
+) {
+  if (staffIds.length !== requiredCount) {
+    throw new JobMutationError(
+      400,
+      'VALIDATION_ERROR',
+      `Đơn này yêu cầu phân công đúng ${requiredCount} nhân viên (hiện chọn ${staffIds.length}).`
     );
   }
 
-  if (staff.status !== StaffStatus.ACTIVE) {
+  // Acquire row-level locks in deterministic ID order to prevent deadlocks on concurrent dispatches
+  const sortedIds = [...staffIds].sort();
+  await tx.$queryRaw`
+    SELECT id FROM "staff"
+    WHERE id IN (${Prisma.join(sortedIds.map((id) => Prisma.sql`${id}::uuid`))})
+    ORDER BY id ASC
+    FOR UPDATE
+  `;
+
+  const staffRows = await tx.staff.findMany({
+    where: { id: { in: staffIds } },
+  });
+  const staffMap = new Map(staffRows.map((s) => [s.id, s]));
+
+  const validated = [];
+  for (const id of staffIds) {
+    const staff = staffMap.get(id);
+    if (!staff) {
+      throw new JobMutationError(404, 'NOT_FOUND', `Staff ${id} not found`);
+    }
+    const assignCheck = canAssignStaffToJob(staff.role as StaffRole);
+    if (!assignCheck.allowed) {
+      throw new JobMutationError(
+        400,
+        'ASSIGNMENT_ROLE_VIOLATION',
+        assignCheck.reason || 'Assignment forbidden'
+      );
+    }
+    if (staff.status !== StaffStatus.ACTIVE) {
+      throw new JobMutationError(
+        409,
+        'STAFF_INACTIVE',
+        `Nhân viên ${staff.displayName} hiện không hoạt động (INACTIVE), không thể phân công.`
+      );
+    }
+    validated.push(staff);
+  }
+
+  return validated;
+}
+
+async function assertNoStaffScheduleConflict(
+  tx: Prisma.TransactionClient,
+  staffIds: string[],
+  scheduledAt: Date,
+  excludeJobId?: string
+): Promise<void> {
+  const halfWindowMs = STAFF_JOB_CONFLICT_WINDOW_HOURS * 60 * 60 * 1000;
+  const windowStart = new Date(scheduledAt.getTime() - halfWindowMs);
+  const windowEnd = new Date(scheduledAt.getTime() + halfWindowMs);
+
+  const conflict = await tx.jobAssignment.findFirst({
+    where: {
+      staffId: { in: staffIds },
+      job: {
+        ...(excludeJobId ? { id: { not: excludeJobId } } : {}),
+        status: { in: ACTIVE_JOB_STATUSES_FOR_CONFLICT },
+        scheduledAt: {
+          gte: windowStart,
+          lte: windowEnd,
+        },
+      },
+    },
+    include: {
+      staff: { select: { displayName: true } },
+      job: { select: { id: true, scheduledAt: true } },
+    },
+  });
+
+  if (conflict) {
     throw new JobMutationError(
       409,
-      'STAFF_INACTIVE',
-      `Nhân viên ${staff.displayName} hiện không hoạt động (INACTIVE), không thể phân công.`
+      'STAFF_SCHEDULE_CONFLICT',
+      `Nhân viên ${conflict.staff.displayName} đã có lịch thực hiện công việc #${conflict.job.id.slice(0, 8)} trùng khung giờ (±${STAFF_JOB_CONFLICT_WINDOW_HOURS} giờ).`,
+      true
     );
   }
-
-  return staff;
 }
 
 export async function listDispatchStaffCandidates(): Promise<StaffCandidateDto[]> {
@@ -363,16 +512,18 @@ export async function listDispatchStaffCandidates(): Promise<StaffCandidateDto[]
         status: true,
       },
     }),
-    prisma.job.groupBy({
-      by: ['assignedStaffId'],
+    prisma.jobAssignment.groupBy({
+      by: ['staffId'],
       where: {
-        status: {
-          notIn: [
-            JobStatus.COMPLETED,
-            JobStatus.CLIENT_CONFIRMED,
-            JobStatus.CLOSED,
-            JobStatus.ABANDONED,
-          ],
+        job: {
+          status: {
+            notIn: [
+              JobStatus.COMPLETED,
+              JobStatus.CLIENT_CONFIRMED,
+              JobStatus.CLOSED,
+              JobStatus.ABANDONED,
+            ],
+          },
         },
       },
       _count: { id: true },
@@ -381,7 +532,7 @@ export async function listDispatchStaffCandidates(): Promise<StaffCandidateDto[]
 
   const countMap = new Map<string, number>();
   for (const row of activeCounts) {
-    countMap.set(row.assignedStaffId, row._count.id);
+    countMap.set(row.staffId, row._count.id);
   }
 
   return staffList.map((s) => ({
@@ -397,9 +548,11 @@ export async function dispatchBookingToJob(
   bookingId: string,
   dto: DispatchBookingRequest
 ): Promise<JobModel> {
+  const requestedStaffIds = normalizeRequestedStaffIds(dto);
+
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { job: true },
+    include: { job: { include: { assignments: { select: { staffId: true } } } } },
   });
 
   if (!booking) {
@@ -422,8 +575,6 @@ export async function dispatchBookingToJob(
     );
   }
 
-  const staff = await validateAssignableStaff(dto.staffId);
-
   let scheduledAt = booking.preferredTime;
   if (dto.scheduledAt) {
     const parsed = new Date(dto.scheduledAt);
@@ -433,17 +584,44 @@ export async function dispatchBookingToJob(
     scheduledAt = parsed;
   }
 
+  const requiredStaffCount = 1 + Math.max(0, booking.laborHelperCount ?? 0);
   const lockedFinalPrice = booking.finalPrice ?? booking.estimatedPrice ?? null;
 
-  const createdJob = await prisma.$transaction(async (tx) => {
+  const { createdJob, staffList } = await prisma.$transaction(async (tx) => {
+    const latestBooking = await tx.booking.findUnique({
+      where: { id: bookingId },
+      include: { job: true },
+    });
+    if (!latestBooking || latestBooking.status !== BookingStatus.CONFIRMED || latestBooking.job) {
+      throw new JobMutationError(
+        409,
+        'STATE_TRANSITION_ERROR',
+        `Đơn #${bookingId.slice(0, 8)} đã được điều phối hoặc thay đổi trạng thái.`
+      );
+    }
+
+    const validatedStaff = await lockAndValidateStaffIds(
+      tx,
+      requestedStaffIds,
+      requiredStaffCount
+    );
+    await assertNoStaffScheduleConflict(tx, requestedStaffIds, scheduledAt);
+
     const job = await tx.job.create({
       data: {
         bookingId: booking.id,
-        assignedStaffId: staff.id,
+        assignedStaffId: validatedStaff[0].id,
         scheduledAt,
         status: JobStatus.ASSIGNED,
         version: 1,
       },
+    });
+
+    await tx.jobAssignment.createMany({
+      data: validatedStaff.map((s) => ({
+        jobId: job.id,
+        staffId: s.id,
+      })),
     });
 
     await tx.booking.update({
@@ -454,31 +632,37 @@ export async function dispatchBookingToJob(
       },
     });
 
-    return job;
+    return { createdJob: job, staffList: validatedStaff };
   });
 
   try {
+    const staffNames = staffList.map((s) => s.displayName).join(', ');
     await syncStaffChatOnJobAssignment({
       jobId: createdJob.id,
       customerId: booking.customerId,
-      newStaffId: staff.id,
+      newStaffId: staffList[0].id,
+      newStaffIds: staffList.map((s) => s.id),
     });
     await postJobAssignedToCustomerChat({
       customerId: booking.customerId,
       jobId: createdJob.id,
       bookingId: booking.id,
-      staffDisplayName: staff.displayName,
-      staffPhone: staff.phone,
+      staffDisplayName: staffNames,
+      staffPhone: staffList[0].phone,
     });
-    await createAndDispatchNotification({
-      recipientType: NotificationRecipientType.STAFF,
-      recipientId: staff.id,
-      type: NotificationType.ROOM_CLAIMED,
-      title: 'Bạn được phân công chuyến mới',
-      body: `Đơn #${booking.id.slice(0, 8)}: ${booking.pickupAddress} → ${booking.dropoffAddress}`,
-      data: { jobId: createdJob.id, bookingId: booking.id },
-      skipPushIfOnline: true,
-    });
+    await Promise.all(
+      staffList.map((staff) =>
+        createAndDispatchNotification({
+          recipientType: NotificationRecipientType.STAFF,
+          recipientId: staff.id,
+          type: NotificationType.ROOM_CLAIMED,
+          title: 'Bạn được phân công chuyến mới',
+          body: `Đơn #${booking.id.slice(0, 8)}: ${booking.pickupAddress} → ${booking.dropoffAddress}`,
+          data: { jobId: createdJob.id, bookingId: booking.id },
+          skipPushIfOnline: true,
+        })
+      )
+    );
   } catch (sideEffectErr) {
     jobLogger.warn('Post-dispatch side effects failed partially', {
       jobId: createdJob.id,
@@ -490,7 +674,7 @@ export async function dispatchBookingToJob(
   jobLogger.info('Dispatched booking to job', {
     bookingId: booking.id,
     jobId: createdJob.id,
-    staffId: staff.id,
+    staffIds: staffList.map((s) => s.id),
     finalPrice: lockedFinalPrice,
   });
 
@@ -504,51 +688,90 @@ export async function dispatchBookingToJob(
 
 export async function assignJobStaff(
   jobId: string,
-  dto: { staffId: string; expectedVersion?: number }
-): Promise<{ assignedStaffId: string; version: number }> {
-  const staff = await validateAssignableStaff(dto.staffId);
+  dto: AssignJobStaffRequest
+): Promise<AssignJobStaffResponse> {
+  const requestedStaffIds = normalizeRequestedStaffIds(dto);
 
-  const job = await prisma.job.findUnique({
-    where: { id: jobId },
-    include: { booking: { select: { customerId: true } } },
-  });
-  if (!job) {
-    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
-  }
+  const { updated, previousStaffIds, nextStaffIds } = await prisma.$transaction(async (tx) => {
+    const job = await tx.job.findUnique({
+      where: { id: jobId },
+      include: {
+        booking: { select: { customerId: true, laborHelperCount: true } },
+        assignments: { select: { staffId: true } },
+      },
+    });
+    if (!job) {
+      throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+    }
 
-  if (dto.expectedVersion !== undefined && Number(dto.expectedVersion) !== job.version) {
-    throw new JobMutationError(
-      409,
-      'OCC_CONFLICT',
-      `OCC Conflict: Expected version ${dto.expectedVersion} does not match current version ${job.version}`,
-      true
+    if (dto.expectedVersion !== undefined && Number(dto.expectedVersion) !== job.version) {
+      throw new JobMutationError(
+        409,
+        'OCC_CONFLICT',
+        `OCC Conflict: Expected version ${dto.expectedVersion} does not match current version ${job.version}`,
+        true
+      );
+    }
+
+    const requiredStaffCount = 1 + Math.max(0, job.booking.laborHelperCount ?? 0);
+    const validatedStaff = await lockAndValidateStaffIds(
+      tx,
+      requestedStaffIds,
+      requiredStaffCount
     );
-  }
+    await assertNoStaffScheduleConflict(tx, requestedStaffIds, job.scheduledAt, jobId);
 
-  const updated = await prisma.job.update({
-    where: { id: jobId },
-    data: {
-      assignedStaffId: staff.id,
-      version: { increment: 1 },
-    },
+    const prevIds =
+      job.assignments.length > 0
+        ? job.assignments.map((a) => a.staffId)
+        : [job.assignedStaffId];
+
+    await tx.jobAssignment.deleteMany({ where: { jobId } });
+    await tx.jobAssignment.createMany({
+      data: validatedStaff.map((s) => ({
+        jobId,
+        staffId: s.id,
+      })),
+    });
+
+    const updatedJob = await tx.job.update({
+      where: { id: jobId },
+      data: {
+        assignedStaffId: validatedStaff[0].id,
+        version: { increment: 1 },
+      },
+      include: { booking: { select: { customerId: true } } },
+    });
+
+    return {
+      updated: updatedJob,
+      previousStaffIds: prevIds,
+      nextStaffIds: validatedStaff.map((s) => s.id),
+    };
   });
 
   if (isStaffChatAllowedForJobStatus(updated.status as JobStatus)) {
     await syncStaffChatOnJobAssignment({
       jobId: updated.id,
-      customerId: job.booking.customerId,
-      newStaffId: updated.assignedStaffId,
-      oldStaffId: job.assignedStaffId,
+      customerId: updated.booking.customerId,
+      newStaffId: nextStaffIds[0],
+      newStaffIds: nextStaffIds,
+      oldStaffId: previousStaffIds[0],
+      oldStaffIds: previousStaffIds,
     });
   }
 
   jobLogger.info('Assigned staff', {
     jobId: updated.id,
-    staffId: staff.id,
+    staffIds: nextStaffIds,
     version: updated.version,
   });
 
-  return { assignedStaffId: updated.assignedStaffId, version: updated.version };
+  return {
+    assignedStaffId: updated.assignedStaffId,
+    assignedStaffIds: nextStaffIds,
+    version: updated.version,
+  };
 }
 
 export async function createJobItem(
@@ -566,7 +789,10 @@ export async function createJobItem(
     throw new JobMutationError(400, 'VALIDATION_ERROR', 'Item quantity must be a positive integer');
   }
 
-  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: { assignments: { select: { staffId: true } } },
+  });
   if (!job) {
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
   }
@@ -613,7 +839,7 @@ export async function updateJobItem(
 ): Promise<ItemModel> {
   const existing = await prisma.item.findUnique({
     where: { id: itemId },
-    include: { job: true },
+    include: { job: { include: { assignments: { select: { staffId: true } } } } },
   });
   if (!existing) {
     throw new JobMutationError(404, 'NOT_FOUND', `Item ${itemId} not found`);
@@ -671,7 +897,7 @@ export async function deleteJobItem(
 ): Promise<void> {
   const existing = await prisma.item.findUnique({
     where: { id: itemId },
-    include: { job: true },
+    include: { job: { include: { assignments: { select: { staffId: true } } } } },
   });
   if (!existing) {
     if (options?.idempotent) {
@@ -697,7 +923,7 @@ export async function upsertItemInspection(
 ): Promise<ItemInspectionModel> {
   const item = await prisma.item.findUnique({
     where: { id: itemId },
-    include: { job: true },
+    include: { job: { include: { assignments: { select: { staffId: true } } } } },
   });
   if (!item) {
     throw new JobMutationError(404, 'NOT_FOUND', `Item ${itemId} not found`);
@@ -761,7 +987,10 @@ export async function attachJobEvidence(
   actor: AuthPrincipal,
   dto: AttachEvidenceRequest
 ): Promise<EvidenceModel> {
-  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: { assignments: { select: { staffId: true } } },
+  });
   if (!job) {
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
   }
@@ -972,7 +1201,10 @@ export async function confirmJobByCustomer(
 
   const job = await prisma.job.findUnique({
     where: { id: jobId },
-    include: { booking: { select: { customerId: true } } },
+    include: {
+      booking: { select: { customerId: true } },
+      assignments: { select: { staffId: true } },
+    },
   });
   if (!job) {
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
@@ -1015,7 +1247,10 @@ export async function closeJobByCoordinator(
 
   const job = await prisma.job.findUnique({
     where: { id: jobId },
-    include: { booking: { select: { customerId: true } } },
+    include: {
+      booking: { select: { customerId: true } },
+      assignments: { select: { staffId: true } },
+    },
   });
   if (!job) {
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
@@ -1063,7 +1298,10 @@ export async function reopenJobByCoordinator(
 
   const job = await prisma.job.findUnique({
     where: { id: jobId },
-    include: { booking: { select: { customerId: true } } },
+    include: {
+      booking: { select: { customerId: true } },
+      assignments: { select: { staffId: true } },
+    },
   });
   if (!job) {
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);

@@ -209,9 +209,35 @@ export async function enqueuePendingAssignment(
     include: { customer: { select: { displayName: true } } },
   });
 
+  const preferredBooking = room?.customerId
+    ? await prisma.booking.findFirst({
+        where: {
+          customerId: room.customerId,
+          assignedCoordinatorId: { not: null },
+          status: {
+            in: [
+              BookingStatus.CREATED,
+              BookingStatus.PENDING_CUSTOMER_CONFIRM,
+              BookingStatus.CONFIRMED,
+            ],
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+        select: { assignedCoordinatorId: true },
+      })
+    : null;
+
   const customerName = room?.customer?.displayName ?? 'Khách hàng';
   const targetCoordinators = ranked.filter((c) => c.online);
-  const notifyList = (targetCoordinators.length > 0 ? targetCoordinators : ranked).slice(0, 3);
+  const baseNotify = targetCoordinators.length > 0 ? targetCoordinators : ranked;
+  const preferredCoordId = preferredBooking?.assignedCoordinatorId;
+  const sortedNotify = preferredCoordId
+    ? [
+        ...baseNotify.filter((c) => c.id === preferredCoordId),
+        ...baseNotify.filter((c) => c.id !== preferredCoordId),
+      ]
+    : baseNotify;
+  const notifyList = sortedNotify.slice(0, 3);
 
   for (const coord of notifyList) {
     realtimeHub.emitToUser(coord.id, 'coordinator:queue_updated', { roomId });
@@ -552,10 +578,30 @@ export async function claimRoom(
         coordinatorId,
         status: CoordinatorAssignmentStatus.ACTIVE,
       },
-      include: { coordinator: { select: { displayName: true } } },
+      include: {
+        coordinator: { select: { displayName: true } },
+        room: { select: { customerId: true } },
+      },
       orderBy: { claimedAt: 'desc' },
     });
   });
+
+  if (updatedAssignment.room?.customerId) {
+    await prisma.booking.updateMany({
+      where: {
+        customerId: updatedAssignment.room.customerId,
+        assignedCoordinatorId: null,
+        status: {
+          in: [
+            BookingStatus.CREATED,
+            BookingStatus.PENDING_CUSTOMER_CONFIRM,
+            BookingStatus.CONFIRMED,
+          ],
+        },
+      },
+      data: { assignedCoordinatorId: coordinatorId },
+    });
+  }
 
   cancelPendingTimer(roomId);
   noCoordinatorOnlineRooms.delete(roomId);

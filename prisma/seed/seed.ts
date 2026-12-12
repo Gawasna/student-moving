@@ -155,6 +155,18 @@ async function main() {
     },
   });
 
+  const staff3 = await prisma.staff.upsert({
+    where: { phone: '0988000333' },
+    update: {},
+    create: {
+      phone: '0988000333',
+      displayName: 'Hoang Gia Bao (Field Staff)',
+      passwordHash: defaultStaffPasswordHash,
+      role: StaffRole.STAFF,
+      status: StaffStatus.ACTIVE,
+    },
+  });
+
   const coordinator = await prisma.staff.upsert({
     where: { phone: '0988000999' },
     update: {},
@@ -287,7 +299,7 @@ async function main() {
 
   console.log('[seed] Completed successfully!');
   console.log(`- Baseline customers: ${customer1.phone}, ${customer2.phone}`);
-  console.log(`- Baseline staff: ${staff1.phone}, ${staff2.phone}, coordinator: ${coordinator.phone}`);
+  console.log(`- Baseline staff: ${staff1.phone}, ${staff2.phone}, ${staff3.phone}, coordinator: ${coordinator.phone}`);
 }
 
 main()

@@ -33,6 +33,7 @@ import {
   Text,
 } from '@/design-system';
 import { authFetch } from '../../../services/http';
+import { bookingService } from '../../../services/booking.service';
 import { BookingDocumentSheet } from '../../../features/booking-document/BookingDocumentSheet';
 import { StaffSession } from '../../../services/auth.service';
 import { CoordinatorWorkspaceHeader } from './CoordinatorWorkspaceHeader';
@@ -110,6 +111,7 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
     useState<DispatchMetricFilterKey>('ALL');
   const [pendingBookings, setPendingBookings] = useState<BookingModel[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
+  const [claimingBookingId, setClaimingBookingId] = useState<string | null>(null);
   const [activeDocBookingId, setActiveDocBookingId] = useState<string | null>(null);
 
   const isEmbeddedInShell = Boolean(embeddedInShell || hideHeader);
@@ -367,7 +369,12 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
           </Text>
         ) : (
           <Stack gap="xs">
-            {pendingBookings.map((b) => (
+            {pendingBookings.map((b) => {
+              const isOwnedByOther =
+                Boolean(b.assignedCoordinatorId) &&
+                b.assignedCoordinatorId !== session.staff.id;
+              const isUnclaimed = !b.assignedCoordinatorId;
+              return (
               <div
                 key={b.id}
                 style={{
@@ -398,21 +405,54 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
                           : 'Chưa đầy đủ'
                       }
                     />
+                    <StatusBadge
+                      status={isUnclaimed ? 'PENDING_SYNC' : 'ACTIVE'}
+                      label={
+                        isUnclaimed
+                          ? 'Chưa có người nhận'
+                          : isOwnedByOther
+                            ? `Phụ trách: ${b.assignedCoordinatorName || 'Điều phối khác'}`
+                            : 'Đang phụ trách'
+                      }
+                    />
                   </Inline>
                   <Text variant="caption" color="secondary">
                     {b.pickupAddress} → {b.dropoffAddress}
                   </Text>
                 </div>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  onClick={() => setActiveDocBookingId(b.id)}
-                  icon={<FileText size={14} aria-hidden="true" />}
-                >
-                  Mở tờ đơn
-                </Button>
+                <Inline gap="xs">
+                  {isUnclaimed && (
+                    <Button
+                      variant="primary"
+                      size="small"
+                      loading={claimingBookingId === b.id}
+                      onClick={async () => {
+                        setClaimingBookingId(b.id);
+                        try {
+                          const res = await bookingService.claimBooking(b.id, 'staff');
+                          if (res.success) {
+                            await loadPendingBookings();
+                          }
+                        } finally {
+                          setClaimingBookingId(null);
+                        }
+                      }}
+                    >
+                      Nhận đơn
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={() => setActiveDocBookingId(b.id)}
+                    icon={<FileText size={14} aria-hidden="true" />}
+                  >
+                    {isOwnedByOther ? 'Xem tờ đơn' : 'Mở tờ đơn'}
+                  </Button>
+                </Inline>
               </div>
-            ))}
+              );
+            })}
           </Stack>
         )}
       </Card>

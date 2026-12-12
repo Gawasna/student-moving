@@ -55,9 +55,9 @@ jobRouter.get(
       const requestedStaffId = req.query.staffId as string | undefined;
       const whereClause =
         req.user!.role === 'staff'
-          ? { assignedStaffId: req.user!.id }
+          ? { assignments: { some: { staffId: req.user!.id } } }
           : requestedStaffId
-            ? { assignedStaffId: requestedStaffId }
+            ? { assignments: { some: { staffId: requestedStaffId } } }
             : undefined;
 
       const jobs = await prisma.job.findMany({
