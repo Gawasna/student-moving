@@ -78,6 +78,7 @@ export interface StaffFieldShellProps {
   isSyncing?: boolean;
   pendingSyncCount?: number;
   activeJobsCount?: number;
+  unreadInboxCount?: number;
   hasInProgressWork?: boolean;
   hasSyncError?: boolean;
   hasSyncConflict?: boolean;
@@ -100,6 +101,7 @@ export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
   isSyncing = false,
   pendingSyncCount = 0,
   activeJobsCount = 0,
+  unreadInboxCount = 0,
   hasInProgressWork = false,
   hasSyncError = false,
   hasSyncConflict = false,
@@ -290,6 +292,7 @@ export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
       id: 'cta-inbox',
       label: 'Hộp thư',
       icon: Inbox,
+      badgeCount: unreadInboxCount > 0 ? unreadInboxCount : undefined,
       isActive: activeTab === 'inbox',
       onClick: () => handleSelectTab('inbox'),
     },

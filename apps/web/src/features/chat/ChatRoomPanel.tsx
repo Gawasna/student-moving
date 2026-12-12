@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Dropdown, Empty, Input, Spin, Tag, Typography, message } from 'antd';
-import type { MenuProps } from 'antd';
+import type { InputRef, MenuProps } from 'antd';
 import {
   AlertCircle,
   Camera,
@@ -60,6 +60,33 @@ interface PendingLocalMessage {
 
 const ROOM_INFO_TTL_MS = 24 * 60 * 60 * 1000;
 const MESSAGE_CLUSTER_WINDOW_MS = 3 * 60 * 1000;
+
+function getDraftStorageKey(userId: string, roomId: string): string {
+  return `chat.draft.${userId}.${roomId}`;
+}
+
+function readStoredDraft(userId: string, roomId: string): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(getDraftStorageKey(userId, roomId)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeStoredDraft(userId: string, roomId: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const key = getDraftStorageKey(userId, roomId);
+    if (!value) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
 
 function getRoomInfoStorageKey(roomId: string): string {
   return `chat_room_info_dismissed_${roomId}`;
@@ -146,6 +173,7 @@ interface ChatRoomPanelProps {
   currentUserId: string;
   currentSenderType: ChatSenderType;
   isOffline?: boolean;
+  isPeerOnline?: boolean;
   mentionableItems?: MentionableItem[];
   hideRoomInfo?: boolean;
   onReleaseRoom?: () => void;
@@ -157,6 +185,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
   currentUserId,
   currentSenderType,
   isOffline = false,
+  isPeerOnline = false,
   mentionableItems = [],
   hideRoomInfo = false,
   onReleaseRoom,
@@ -164,8 +193,17 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
   const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => readStoredDraft(currentUserId, room.id));
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    setDraft(readStoredDraft(currentUserId, room.id));
+  }, [currentUserId, room.id]);
+
+  const handleDraftChange = (value: string) => {
+    setDraft(value);
+    writeStoredDraft(currentUserId, room.id, value);
+  };
   const [pendingLocal, setPendingLocal] = useState<PendingLocalMessage[]>([]);
   const [selectedMention, setSelectedMention] = useState<MentionableItem | null>(null);
   const [selectedImages, setSelectedImages] = useState<SelectedImageItem[]>([]);
@@ -192,6 +230,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
   const wasNearBottomRef = useRef(true);
   const justSentRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const messageInputRef = useRef<InputRef | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const selectedImagesRef = useRef<SelectedImageItem[]>([]);
@@ -235,7 +274,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
         setMessages(page.items);
         setHasMoreOlder(page.hasMore);
         setNextCursor(page.nextCursor);
-        if (page.items.some((m) => m.senderType !== currentSenderType)) {
+        if (page.items.some((m) => m.senderId !== currentUserId || m.senderType !== currentSenderType)) {
           void chatService.markRoomAsRead(token, room.id).catch(() => {});
         }
       })
@@ -268,7 +307,7 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
               (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
             );
           });
-          if (page.items.some((m) => m.senderType !== currentSenderType)) {
+          if (page.items.some((m) => m.senderId !== currentUserId || m.senderType !== currentSenderType)) {
             void chatService.markRoomAsRead(token, room.id).catch(() => {});
           }
         })
@@ -278,14 +317,14 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
     const handleNewMessage = (msg: ChatMessageDTO) => {
       if (msg.roomId !== room.id) return;
       setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-      if (msg.senderType !== currentSenderType) {
+      if (msg.senderId !== currentUserId || msg.senderType !== currentSenderType) {
         void chatService.markRoomAsRead(token, room.id).catch(() => {});
       }
     };
 
     const handleRoomRead = (payload: ChatReadReceiptEvent) => {
       if (payload.roomId !== room.id) return;
-      if (payload.readerType !== currentSenderType) {
+      if (payload.readerId !== currentUserId || payload.readerType !== currentSenderType) {
         setPeerLastReadAt(payload.lastReadAt);
       }
     };
@@ -497,11 +536,18 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
     const textContent = parts.join('\n');
 
     setDraft('');
+    writeStoredDraft(currentUserId, room.id, '');
     setSelectedMention(null);
     setSelectedLocationText(null);
     setSelectedImages([]);
     for (const item of imagesToSend) {
       URL.revokeObjectURL(item.previewUrl);
+    }
+
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        messageInputRef.current?.focus();
+      });
     }
 
     if (imagesToSend.length > 0) {
@@ -840,6 +886,11 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
                           <CheckCheck size={12} />
                           <span>Đã xem</span>
                         </span>
+                      ) : isPeerOnline ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          <CheckCheck size={12} />
+                          <span>Đã nhận</span>
+                        </span>
                       ) : (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                           <Check size={12} />
@@ -1097,11 +1148,15 @@ export const ChatRoomPanel: React.FC<ChatRoomPanelProps> = ({
             </Dropdown>
 
             <Input
+              ref={messageInputRef}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onPressEnter={() => void handleSend()}
+              onChange={(e) => handleDraftChange(e.target.value)}
+              onPressEnter={(e) => {
+                e.preventDefault();
+                void handleSend();
+              }}
               placeholder="Nhập tin nhắn..."
-              disabled={sending}
+              disabled={Boolean(accessDeniedMessage)}
             />
             <Button
               variant="primary"

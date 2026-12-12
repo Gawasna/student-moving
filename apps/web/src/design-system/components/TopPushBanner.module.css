@@ -1,0 +1,99 @@
+.overlayWrap {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1200;
+  display: flex;
+  justify-content: center;
+  padding: calc(var(--ds-space-2) + var(--ds-safe-top)) var(--ds-space-3) 0;
+  pointer-events: none;
+}
+
+.bannerCard {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 440px;
+  background-color: var(--ds-color-bg-surface);
+  border: 1px solid var(--ds-color-primary-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-md, 0 8px 24px rgba(15, 23, 42, 0.14));
+  padding: var(--ds-space-3) var(--ds-space-3) var(--ds-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  touch-action: pan-x;
+  animation: slideDownIn 0.22s var(--ds-ease);
+  transition: transform 0.18s var(--ds-ease), opacity 0.18s var(--ds-ease);
+}
+
+@keyframes slideDownIn {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bannerCard {
+    animation: none;
+    transition: none;
+  }
+}
+
+.contentRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-width: 0;
+}
+
+.iconBadge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-primary-subtle);
+  color: var(--ds-color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.textCol {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title {
+  font-size: var(--ds-font-size-body-sm);
+  font-weight: var(--ds-font-weight-bold);
+  color: var(--ds-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.body {
+  font-size: var(--ds-font-size-caption);
+  color: var(--ds-color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grabHandle {
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-color-border);
+}

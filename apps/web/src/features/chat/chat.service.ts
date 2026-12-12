@@ -95,6 +95,10 @@ export const chatService = {
     return requestJson<CoordinatorInboxContactDTO[]>('/api/chat/coordinator/inbox', token);
   },
 
+  listStaffContacts(token: string): Promise<CoordinatorInboxContactDTO[]> {
+    return requestJson<CoordinatorInboxContactDTO[]>('/api/chat/staff/contacts', token);
+  },
+
   openDirectRoom(token: string, targetStaffId: string): Promise<ChatRoomDTO> {
     return requestJson<ChatRoomDTO>('/api/chat/rooms/direct', token, {
       method: 'POST',

@@ -19,6 +19,7 @@ export interface StaffWorkspaceProps {
   onSelectJob: (jobId: string) => void;
   onTriggerSync?: () => void;
   onOpenSyncDrawer: () => void;
+  onInboxUnreadChange?: (count: number) => void;
   onLogout: () => void;
   onRefresh?: () => void;
   hideHeader?: boolean;
@@ -37,6 +38,7 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
   isOffline,
   activeTab = 'jobs',
   onSelectJob,
+  onInboxUnreadChange,
   onLogout,
   onRefresh,
 }) => {
@@ -64,6 +66,7 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
           <StaffCheckinView
             staffId={session.staff.id}
             staffName={session.staff.displayName}
+            authToken={session.token}
             jobs={jobs}
             isOffline={isOffline}
             onSelectJob={onSelectJob}
@@ -74,9 +77,11 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
             staffId={session.staff.id}
             isOffline={isOffline}
             jobs={jobs}
+            onUnreadCountChange={onInboxUnreadChange}
           />
         ) : (
           <AssignedJobList
+            staffId={session.staff.id}
             jobs={jobs}
             isLoading={isLoading}
             isOffline={isOffline}

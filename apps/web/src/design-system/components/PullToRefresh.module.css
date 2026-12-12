@@ -1,0 +1,52 @@
+.container {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  display: flex;
+  flex-direction: column;
+}
+
+.indicator {
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: height 0.18s var(--ds-ease), opacity 0.15s var(--ds-ease);
+}
+
+.indicatorContent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ds-font-size-caption);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-primary);
+  white-space: nowrap;
+}
+
+.arrowIcon {
+  transition: transform 0.18s var(--ds-ease);
+}
+
+.arrowReady {
+  transform: rotate(180deg);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinIcon {
+  animation: spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator,
+  .arrowIcon {
+    transition: none;
+  }
+}

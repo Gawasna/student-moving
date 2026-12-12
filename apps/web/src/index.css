@@ -13,6 +13,7 @@
 html {
   height: 100%;
   overflow-y: scroll;
+  overscroll-behavior-y: contain;
   scroll-padding-top: var(--ds-header-height);
 }
 
@@ -30,6 +31,7 @@ html:has(> body.ant-scrolling-effect) {
 
 body {
   min-height: 100%;
+  overscroll-behavior-y: contain;
   font-family: var(--ds-font-sans);
   font-size: var(--ds-font-size-body);
   line-height: var(--ds-line-height-body);

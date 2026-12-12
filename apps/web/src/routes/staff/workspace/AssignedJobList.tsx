@@ -14,6 +14,8 @@ import {
   EmptyState,
   Input,
   LoadingState,
+  PullToRefresh,
+  Select,
   StatusBadge,
 } from '@/design-system';
 import { AssignedJobItem } from './AssignedJobItem';
@@ -26,9 +28,11 @@ import {
   matchesJobFilterGroup,
   pickPriorityJob,
 } from './jobQuickHelpers';
+import { patchStaffUiState, readStaffUiState } from './staffUiState';
 import styles from './StaffWorkspace.module.css';
 
 export interface AssignedJobListProps {
+  staffId?: string;
   jobs: JobModel[];
   isLoading?: boolean;
   isOffline: boolean;
@@ -46,6 +50,7 @@ const FILTER_OPTIONS: ReadonlyArray<{ key: StaffJobFilterGroup; label: string }>
 ];
 
 export const AssignedJobList: React.FC<AssignedJobListProps> = ({
+  staffId,
   jobs,
   isLoading = false,
   isOffline,
@@ -53,12 +58,30 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
   onSelectJob,
   onRefresh,
 }) => {
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StaffJobFilterGroup>(initialFilterGroup);
+  const [search, setSearch] = useState(() => readStaffUiState(staffId).jobSearch);
+  const [statusFilter, setStatusFilter] = useState<StaffJobFilterGroup>(() => {
+    if (initialFilterGroup !== 'ALL') return initialFilterGroup;
+    return readStaffUiState(staffId).jobFilterGroup;
+  });
 
+  const prevInitialGroupRef = React.useRef(initialFilterGroup);
   React.useEffect(() => {
-    setStatusFilter(initialFilterGroup);
-  }, [initialFilterGroup]);
+    if (prevInitialGroupRef.current !== initialFilterGroup) {
+      prevInitialGroupRef.current = initialFilterGroup;
+      setStatusFilter(initialFilterGroup);
+      patchStaffUiState(staffId, { jobFilterGroup: initialFilterGroup });
+    }
+  }, [initialFilterGroup, staffId]);
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    patchStaffUiState(staffId, { jobSearch: value });
+  };
+
+  const handleFilterChange = (group: StaffJobFilterGroup) => {
+    setStatusFilter(group);
+    patchStaffUiState(staffId, { jobFilterGroup: group });
+  };
 
   const countsByGroup = useMemo(() => {
     const counts: Record<StaffJobFilterGroup, number> = {
@@ -99,7 +122,11 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
   const priorityPhone = priorityJob?.booking?.customer?.phone || '';
 
   return (
-    <div className={styles.assignedJobListRoot}>
+    <PullToRefresh
+      onRefresh={onRefresh}
+      disabled={isLoading}
+      className={styles.assignedJobListRoot}
+    >
       {!isLoading && priorityJob && !search.trim() && statusFilter === 'ALL' ? (
         <section
           className={`${styles.priorityCard} ${
@@ -190,49 +217,28 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
             placeholder="Tìm mã đơn, địa chỉ, SĐT..."
             aria-label="Tìm kiếm công việc"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
             allowClear
             size="large"
             className={styles.searchInput}
           />
 
-          {onRefresh ? (
-            <Button
-              variant="secondary"
-              touchSize="field"
-              className={styles.refreshButton}
-              icon={<RefreshCw size={17} className={isLoading ? styles.spinIcon : undefined} aria-hidden="true" />}
-              onClick={onRefresh}
-              disabled={isLoading}
-              aria-label="Làm mới danh sách công việc"
-              title="Làm mới danh sách"
-            >
-              <span className={styles.refreshLabel}>Làm mới</span>
-            </Button>
-          ) : null}
-        </div>
-
-        <div className={styles.filterChipsRow} role="tablist" aria-label="Lọc nhanh trạng thái công việc">
-          {FILTER_OPTIONS.map((option) => {
-            const count = countsByGroup[option.key];
-            if (option.key === 'ABANDONED' && count === 0 && statusFilter !== 'ABANDONED') {
-              return null;
-            }
-            const isSelected = statusFilter === option.key;
-            return (
-              <button
-                key={option.key}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => setStatusFilter(option.key)}
-                className={`${styles.filterChip} ${isSelected ? styles.filterChipActive : ''}`.trim()}
-              >
-                <span>{option.label}</span>
-                <span className={styles.filterChipCount}>{count}</span>
-              </button>
-            );
-          })}
+          <Select
+            value={statusFilter}
+            onChange={(val) => handleFilterChange(val as StaffJobFilterGroup)}
+            size="large"
+            aria-label="Lọc trạng thái công việc"
+            className={styles.jobFilterSelect}
+            options={FILTER_OPTIONS.filter(
+              (option) =>
+                option.key !== 'ABANDONED' ||
+                countsByGroup.ABANDONED > 0 ||
+                statusFilter === 'ABANDONED'
+            ).map((option) => ({
+              value: option.key,
+              label: `${option.label} (${countsByGroup[option.key]})`,
+            }))}
+          />
         </div>
       </div>
 
@@ -265,8 +271,8 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
                   variant="secondary"
                   touchSize="field"
                   onClick={() => {
-                    setSearch('');
-                    setStatusFilter('ALL');
+                    handleSearchChange('');
+                    handleFilterChange('ALL');
                   }}
                 >
                   Xem tất cả
@@ -298,6 +304,6 @@ export const AssignedJobList: React.FC<AssignedJobListProps> = ({
           ))}
         </div>
       ) : null}
-    </div>
+    </PullToRefresh>
   );
 };

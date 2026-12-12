@@ -5,6 +5,7 @@
   width: 100%;
   min-width: 0;
   overflow: hidden;
+  overscroll-behavior-y: none;
   display: flex;
   flex-direction: column;
   background-color: var(--ds-color-bg-canvas);

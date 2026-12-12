@@ -1,17 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Badge, Empty, Input, Spin } from 'antd';
-import { ArrowLeft, MessageSquare, RefreshCw, Search } from 'lucide-react';
+import { Badge, Empty, Input, Select, Spin, Tag, message } from 'antd';
+import { ArrowLeft, Bell, MessageSquare, Search } from 'lucide-react';
 import {
   ChatRefType,
   ChatSenderType,
+  NotificationType,
   type ChatMessageDTO,
+  type ChatReadReceiptEvent,
   type ChatRoomDTO,
+  type CoordinatorInboxContactDTO,
   type JobModel,
+  type NotificationDTO,
+  type PresenceUpdatedEvent,
 } from '@student-moving/shared';
-import { Button } from '@/design-system';
+import { Button, PullToRefresh } from '@/design-system';
 import { chatService, connectRealtimeSocket } from '../../../features/chat/chat.service';
 import { ChatRoomPanel } from '../../../features/chat/ChatRoomPanel';
 import type { MentionableItem } from '../../../features/chat/MentionCardPicker';
+import { notificationService } from '../../../features/notifications/notification.service';
+import {
+  patchStaffUiState,
+  readStaffUiState,
+  type StaffInboxRoleFilter,
+} from './staffUiState';
 import styles from './StaffWorkspace.module.css';
 
 export interface StaffInboxViewProps {
@@ -19,11 +30,14 @@ export interface StaffInboxViewProps {
   staffId: string;
   isOffline: boolean;
   jobs?: JobModel[];
+  onUnreadCountChange?: (totalUnread: number) => void;
 }
+
+type ContactRoleFilter = StaffInboxRoleFilter;
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'HT';
+  if (parts.length === 0) return 'NV';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
@@ -44,98 +58,228 @@ function formatCompactTime(iso?: string | null): string {
   return date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 }
 
-function getRoomDisplayName(room: ChatRoomDTO, staffId: string): string {
-  if (room.customerName) return room.customerName;
-  const activeCoord = room.activeAssignment?.coordinatorName;
-  if (activeCoord && room.activeAssignment?.coordinatorId !== staffId) {
-    return activeCoord;
-  }
-  return room.roomType === 'INTERNAL_DIRECT' ? 'Điều phối viên' : `Phòng #${room.id.slice(0, 6)}`;
-}
-
 export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
   token,
   staffId,
   isOffline,
   jobs = [],
+  onUnreadCountChange,
 }) => {
-  const [rooms, setRooms] = useState<ChatRoomDTO[]>([]);
+  const [contacts, setContacts] = useState<CoordinatorInboxContactDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [search, setSearch] = useState(() => readStaffUiState(staffId).inboxSearch);
+  const [roleFilter, setRoleFilter] = useState<ContactRoleFilter>(
+    () => readStaffUiState(staffId).inboxRoleFilter
+  );
 
-  const loadRooms = useCallback(async () => {
+  const [selectedContactKey, setSelectedContactKey] = useState<string | null>(
+    () => readStaffUiState(staffId).inboxSelectedContactKey
+  );
+  const [activeRoom, setActiveRoom] = useState<ChatRoomDTO | null>(null);
+  const [openingRoom, setOpeningRoom] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(() =>
+    typeof window !== 'undefined' && 'Notification' in window
+      ? window.Notification.permission
+      : 'denied'
+  );
+
+  const handleRequestNotificationPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const result = await window.Notification.requestPermission();
+      setNotificationPermission(result);
+      if (result === 'granted') {
+        void notificationService.registerDevicePush(token);
+        message.success('Đã bật thông báo đẩy cho tin nhắn mới.');
+      }
+    } catch {
+      // Ignore permission request errors on unsupported browsers
+    }
+  };
+
+  const loadContacts = useCallback(async () => {
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const data = await chatService.listRooms(token);
-      setRooms(data);
+      const data = await chatService.listStaffContacts(token);
+      setContacts(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải danh sách hộp thư.');
+      setError(err instanceof Error ? err.message : 'Không thể tải danh sách liên lạc.');
     } finally {
       setLoading(false);
     }
   }, [token]);
 
   useEffect(() => {
-    void loadRooms();
-  }, [loadRooms]);
+    void loadContacts();
+  }, [loadContacts]);
+
+  useEffect(() => {
+    if (loading || !selectedContactKey) return;
+    const target = contacts.find((c) => c.contactKey === selectedContactKey);
+    if (!target) {
+      setSelectedContactKey(null);
+      setActiveRoom(null);
+      patchStaffUiState(staffId, { inboxSelectedContactKey: null });
+      return;
+    }
+    if (!activeRoom && !openingRoom) {
+      if (target.room) {
+        setActiveRoom(target.room);
+      } else if (!isOffline) {
+        void handleSelectContact(target);
+      }
+    }
+  }, [loading, contacts, selectedContactKey, activeRoom, openingRoom, isOffline, staffId]);
+
+  useEffect(() => {
+    if (!onUnreadCountChange) return;
+    const totalUnread = contacts.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0);
+    onUnreadCountChange(totalUnread);
+  }, [contacts, onUnreadCountChange]);
 
   useEffect(() => {
     if (!token || isOffline) return;
     const socket = connectRealtimeSocket(token);
 
     const handleIncomingMessage = (msg: ChatMessageDTO) => {
-      setRooms((prev) => {
-        const exists = prev.some((r) => r.id === msg.roomId);
-        if (!exists) {
-          void loadRooms();
+      let matchedExistingRoom = false;
+      setContacts((prev) => {
+        matchedExistingRoom = prev.some((c) => c.roomId === msg.roomId);
+        if (!matchedExistingRoom) {
           return prev;
         }
         return prev
-          .map((r) =>
-            r.id === msg.roomId
-              ? {
-                  ...r,
-                  lastMessageAt: msg.createdAt,
-                  lastMessagePreview: msg.content,
-                  unreadCount:
-                    selectedRoomId === r.id || msg.senderId === staffId
-                      ? 0
-                      : (r.unreadCount ?? 0) + 1,
-                }
-              : r
-          )
+          .map((contact) => {
+            if (contact.roomId !== msg.roomId) return contact;
+            const isCurrentRoom = activeRoom?.id === msg.roomId;
+            return {
+              ...contact,
+              lastMessageAt: msg.createdAt,
+              lastMessagePreview: msg.content,
+              unreadCount:
+                isCurrentRoom || msg.senderId === staffId
+                  ? 0
+                  : contact.unreadCount + 1,
+              room: contact.room
+                ? {
+                    ...contact.room,
+                    lastMessageAt: msg.createdAt,
+                    lastMessagePreview: msg.content,
+                  }
+                : contact.room,
+            };
+          })
           .sort((a, b) => {
             const tA = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
             const tB = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
-            return tB - tA;
+            if (tA !== tB) return tB - tA;
+            if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+            return a.displayName.localeCompare(b.displayName, 'vi');
           });
       });
+
+      if (!matchedExistingRoom) {
+        void loadContacts();
+      }
+    };
+
+    const handleNewNotification = (n: NotificationDTO) => {
+      if (n.type !== NotificationType.NEW_MESSAGE) return;
+      const roomId = typeof n.data?.roomId === 'string' ? n.data.roomId : null;
+      if (!roomId) return;
+      const hasRoom = contacts.some((c) => c.roomId === roomId);
+      if (!hasRoom) {
+        void loadContacts();
+      }
+    };
+
+    const handlePresenceUpdated = (event: PresenceUpdatedEvent) => {
+      if (event.actorType !== 'staff' && event.actorType !== 'coordinator') return;
+      setContacts((prev) =>
+        prev.map((c) =>
+          c.actorId === event.userId
+            ? { ...c, isOnline: event.status === 'ONLINE' }
+            : c
+        )
+      );
+    };
+
+    const handleRoomRead = (payload: ChatReadReceiptEvent) => {
+      if (payload.readerId === staffId) {
+        setContacts((prev) =>
+          prev.map((c) => (c.roomId === payload.roomId ? { ...c, unreadCount: 0 } : c))
+        );
+        return;
+      }
+      setContacts((prev) =>
+        prev.map((c) =>
+          c.roomId === payload.roomId && c.room
+            ? { ...c, room: { ...c.room, peerLastReadAt: payload.lastReadAt } }
+            : c
+        )
+      );
+      setActiveRoom((prev) =>
+        prev && prev.id === payload.roomId
+          ? { ...prev, peerLastReadAt: payload.lastReadAt }
+          : prev
+      );
+    };
+
+    const handleReconnect = () => {
+      void loadContacts();
     };
 
     socket.on('chat:message', handleIncomingMessage);
+    socket.on('chat:read', handleRoomRead);
+    socket.on('notification:new', handleNewNotification);
+    socket.on('presence:updated', handlePresenceUpdated);
+    socket.on('connect', handleReconnect);
     return () => {
       socket.off('chat:message', handleIncomingMessage);
+      socket.off('chat:read', handleRoomRead);
+      socket.off('notification:new', handleNewNotification);
+      socket.off('presence:updated', handlePresenceUpdated);
+      socket.off('connect', handleReconnect);
     };
-  }, [token, isOffline, staffId, selectedRoomId, loadRooms]);
+  }, [token, isOffline, staffId, activeRoom?.id, loadContacts, contacts]);
 
-  const selectedRoom = useMemo(
-    () => rooms.find((r) => r.id === selectedRoomId) ?? null,
-    [rooms, selectedRoomId]
+  const selectedContact = useMemo(
+    () => contacts.find((c) => c.contactKey === selectedContactKey) ?? null,
+    [contacts, selectedContactKey]
   );
 
-  const filteredRooms = useMemo(() => {
+  const filteredContacts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rooms;
-    return rooms.filter((room) => {
-      const title = getRoomDisplayName(room, staffId).toLowerCase();
-      const preview = (room.lastMessagePreview || '').toLowerCase();
-      return title.includes(q) || preview.includes(q) || room.id.toLowerCase().includes(q);
-    });
-  }, [rooms, search, staffId]);
+    return contacts
+      .filter((c) => {
+        if (roleFilter !== 'ALL' && c.actorType !== roleFilter) return false;
+        if (!q) return true;
+        return (
+          c.displayName.toLowerCase().includes(q) ||
+          (c.phone || '').includes(q) ||
+          (c.lastMessagePreview || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const tA = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
+        const tB = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
+        if (tA !== tB) return tB - tA;
+        if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+        return a.displayName.localeCompare(b.displayName, 'vi');
+      });
+  }, [contacts, roleFilter, search]);
+
+  const roleCounts = useMemo(
+    () => ({
+      ALL: contacts.length,
+      COORDINATOR: contacts.filter((c) => c.actorType === 'COORDINATOR').length,
+      STAFF: contacts.filter((c) => c.actorType === 'STAFF').length,
+    }),
+    [contacts]
+  );
 
   const mentionableItems: MentionableItem[] = useMemo(
     () =>
@@ -149,141 +293,230 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
     [jobs]
   );
 
-  const handleSelectRoom = (roomId: string) => {
-    setSelectedRoomId(roomId);
-    setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, unreadCount: 0 } : r)));
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    patchStaffUiState(staffId, { inboxSearch: value });
+  };
+
+  const handleRoleFilterChange = (value: ContactRoleFilter) => {
+    setRoleFilter(value);
+    patchStaffUiState(staffId, { inboxRoleFilter: value });
+  };
+
+  const handleSelectContact = async (contact: CoordinatorInboxContactDTO) => {
+    setSelectedContactKey(contact.contactKey);
+    patchStaffUiState(staffId, { inboxSelectedContactKey: contact.contactKey });
+    if (contact.room) {
+      setActiveRoom(contact.room);
+      setContacts((prev) =>
+        prev.map((c) => (c.contactKey === contact.contactKey ? { ...c, unreadCount: 0 } : c))
+      );
+      if (contact.unreadCount > 0 && !isOffline) {
+        void chatService.markRoomAsRead(token, contact.room.id).catch(() => {});
+      }
+      return;
+    }
+
+    if (isOffline) {
+      message.warning('Cần kết nối mạng để mở cuộc trò chuyện mới.');
+      return;
+    }
+
+    setOpeningRoom(true);
+    try {
+      const room = await chatService.openDirectRoom(token, contact.actorId);
+      setActiveRoom(room);
+      setContacts((prev) =>
+        prev.map((c) =>
+          c.contactKey === contact.contactKey
+            ? { ...c, roomId: room.id, room, unreadCount: 0 }
+            : c
+        )
+      );
+      if ((room.unreadCount ?? 0) > 0) {
+        void chatService.markRoomAsRead(token, room.id).catch(() => {});
+      }
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Không thể mở cuộc trò chuyện.');
+    } finally {
+      setOpeningRoom(false);
+    }
   };
 
   return (
-    <div className={styles.inboxShell} data-has-selection={Boolean(selectedRoom)}>
-      <aside className={styles.inboxListPane} aria-label="Danh sách cuộc trò chuyện">
+    <div className={styles.inboxShell} data-has-selection={Boolean(selectedContact)}>
+      <aside className={styles.inboxListPane} aria-label="Danh sách liên lạc đồng nghiệp">
         <div className={styles.inboxToolbar}>
           <Input
             prefix={<Search size={15} className={styles.searchIcon} aria-hidden="true" />}
-            placeholder="Tìm cuộc trò chuyện..."
-            aria-label="Tìm kiếm hộp thư"
+            placeholder="Tìm đồng nghiệp, SĐT..."
+            aria-label="Tìm kiếm liên lạc"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
             allowClear
             size="middle"
             className={styles.searchInput}
           />
-          <Button
-            variant="secondary"
-            touchSize="field"
-            className={styles.inboxRefreshBtn}
-            onClick={() => void loadRooms()}
-            disabled={loading || isOffline}
-            icon={<RefreshCw size={16} className={loading ? styles.spinIcon : undefined} aria-hidden="true" />}
-            aria-label="Làm mới hộp thư"
+          <Select<ContactRoleFilter>
+            value={roleFilter}
+            onChange={handleRoleFilterChange}
+            aria-label="Lọc vai trò liên lạc"
+            size="middle"
+            className={styles.compactFilterSelect}
+            options={[
+              { value: 'ALL', label: `Tất cả (${roleCounts.ALL})` },
+              { value: 'COORDINATOR', label: `Điều phối (${roleCounts.COORDINATOR})` },
+              { value: 'STAFF', label: `Nhân viên (${roleCounts.STAFF})` },
+            ]}
           />
         </div>
 
-        <div className={styles.inboxRoomList}>
+        {notificationPermission === 'default' ? (
+          <div className={styles.inboxNotifyBanner}>
+            <span className={styles.inboxNotifyText}>Bật thông báo để nhận tin nhắn mới ngay lập tức</span>
+            <button
+              type="button"
+              className={styles.inboxNotifyBtn}
+              onClick={() => void handleRequestNotificationPermission()}
+            >
+              <Bell size={13} aria-hidden="true" />
+              <span>Bật thông báo</span>
+            </button>
+          </div>
+        ) : null}
+
+        <PullToRefresh
+          onRefresh={loadContacts}
+          disabled={loading || isOffline}
+          className={styles.inboxRoomList}
+        >
           {loading ? (
             <div className={styles.inboxCenterState}>
               <Spin size="small" />
-              <span>Đang tải hộp thư...</span>
+              <span>Đang tải danh sách liên lạc...</span>
             </div>
           ) : error ? (
             <div className={styles.inboxCenterState}>
               <Empty description={error} image={Empty.PRESENTED_IMAGE_SIMPLE} />
-              <Button variant="secondary" onClick={() => void loadRooms()}>
+              <Button variant="secondary" onClick={() => void loadContacts()}>
                 Thử lại
               </Button>
             </div>
-          ) : filteredRooms.length === 0 ? (
+          ) : filteredContacts.length === 0 ? (
             <div className={styles.inboxCenterState}>
               <Empty
                 description={
                   search.trim()
-                    ? 'Không tìm thấy cuộc trò chuyện phù hợp'
-                    : 'Chưa có cuộc trò chuyện nào'
+                    ? 'Không tìm thấy đồng nghiệp phù hợp'
+                    : 'Chưa có đồng nghiệp nào khả dụng'
                 }
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
               />
             </div>
           ) : (
-            filteredRooms.map((room) => {
-              const title = getRoomDisplayName(room, staffId);
-              const isSelected = room.id === selectedRoomId;
-              const unread = room.unreadCount ?? 0;
+            filteredContacts.map((contact) => {
+              const isSelected = contact.contactKey === selectedContactKey;
+              const isCoord = contact.actorType === 'COORDINATOR';
+              const hasUnread = (contact.unreadCount ?? 0) > 0;
 
               return (
                 <button
-                  key={room.id}
+                  key={contact.contactKey}
                   type="button"
-                  onClick={() => handleSelectRoom(room.id)}
+                  onClick={() => void handleSelectContact(contact)}
                   className={`${styles.inboxRoomItem} ${
                     isSelected ? styles.inboxRoomItemActive : ''
-                  }`.trim()}
+                  } ${hasUnread ? styles.inboxRoomItemUnread : ''}`.trim()}
                 >
                   <span className={styles.inboxAvatar} aria-hidden="true">
-                    {getInitials(title)}
+                    {getInitials(contact.displayName)}
+                    <span
+                      className={`${styles.inboxPresenceDot} ${
+                        contact.isOnline ? styles.inboxPresenceOnline : styles.inboxPresenceOffline
+                      }`}
+                    />
                   </span>
+
                   <div className={styles.inboxRoomMeta}>
                     <div className={styles.inboxRoomTop}>
-                      <span className={styles.inboxRoomTitle}>{title}</span>
+                      <span className={styles.inboxRoomTitle}>{contact.displayName}</span>
                       <span className={styles.inboxRoomTime}>
-                        {formatCompactTime(room.lastMessageAt)}
+                        {formatCompactTime(contact.lastMessageAt)}
                       </span>
                     </div>
+
                     <div className={styles.inboxRoomBottom}>
                       <span className={styles.inboxRoomPreview}>
-                        {room.lastMessagePreview || 'Bắt đầu trao đổi...'}
+                        {contact.lastMessagePreview || contact.workStatusLabel}
                       </span>
-                      {unread > 0 ? <Badge count={unread} size="small" /> : null}
+                      <div className={styles.inboxTagGroup}>
+                        <Tag color={isCoord ? 'purple' : 'green'} className={styles.inboxRoleTag}>
+                          {isCoord ? 'Điều phối' : 'Nhân viên'}
+                        </Tag>
+                        {contact.unreadCount > 0 ? (
+                          <Badge count={contact.unreadCount} size="small" />
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                 </button>
               );
             })
           )}
-        </div>
+        </PullToRefresh>
       </aside>
 
       <section className={styles.inboxChatPane} aria-label="Nội dung trò chuyện">
-        {selectedRoom ? (
+        {selectedContact ? (
           <>
             <div className={styles.inboxChatHeader}>
               <button
                 type="button"
                 className={styles.inboxBackBtn}
-                onClick={() => setSelectedRoomId(null)}
-                aria-label="Quay lại danh sách hộp thư"
+                onClick={() => {
+                  setSelectedContactKey(null);
+                  setActiveRoom(null);
+                  patchStaffUiState(staffId, { inboxSelectedContactKey: null });
+                }}
+                aria-label="Quay lại danh sách liên lạc"
               >
                 <ArrowLeft size={17} aria-hidden="true" />
               </button>
               <div className={styles.inboxChatHeaderInfo}>
-                <span className={styles.inboxChatTitle}>
-                  {getRoomDisplayName(selectedRoom, staffId)}
-                </span>
+                <span className={styles.inboxChatTitle}>{selectedContact.displayName}</span>
                 <span className={styles.inboxChatSub}>
-                  {selectedRoom.roomType === 'INTERNAL_DIRECT'
-                    ? 'Kênh liên lạc nội bộ'
-                    : 'Hỗ trợ đơn hàng'}
+                  {selectedContact.isOnline ? 'Đang trực tuyến' : 'Ngoại tuyến'} ·{' '}
+                  {selectedContact.actorType === 'COORDINATOR' ? 'Điều phối viên' : 'Nhân viên hiện trường'}
                 </span>
               </div>
             </div>
 
             <div className={styles.inboxRoomPanelWrap}>
-              <ChatRoomPanel
-                token={token}
-                room={selectedRoom}
-                currentUserId={staffId}
-                currentSenderType={ChatSenderType.STAFF}
-                isOffline={isOffline}
-                mentionableItems={mentionableItems}
-                hideRoomInfo
-              />
+              {openingRoom || !activeRoom ? (
+                <div className={styles.inboxCenterState}>
+                  <Spin size="small" />
+                  <span>Đang mở phòng trò chuyện...</span>
+                </div>
+              ) : (
+                <ChatRoomPanel
+                  token={token}
+                  room={activeRoom}
+                  currentUserId={staffId}
+                  currentSenderType={ChatSenderType.STAFF}
+                  isOffline={isOffline}
+                  isPeerOnline={selectedContact.isOnline}
+                  mentionableItems={mentionableItems}
+                  hideRoomInfo
+                />
+              )}
             </div>
           </>
         ) : (
           <div className={styles.inboxEmptyChatPane}>
             <MessageSquare size={32} className={styles.detailIcon} aria-hidden="true" />
-            <p className={styles.inboxEmptyTitle}>Chọn một cuộc trò chuyện</p>
+            <p className={styles.inboxEmptyTitle}>Chọn đồng nghiệp để nhắn tin</p>
             <p className={styles.inboxEmptyDesc}>
-              Trao đổi trực tiếp với điều phối viên hoặc theo dõi thông tin đơn hàng.
+              Liên lạc trực tiếp với điều phối viên hoặc nhân viên hiện trường khác.
             </p>
           </div>
         )}

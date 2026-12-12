@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { ConfigProvider, message } from 'antd';
 import {
   antdTheme,
@@ -12,6 +12,8 @@ import {
   StaffFieldShell,
   StaffModuleTab,
   SyncQueueDrawer,
+  TopPushBanner,
+  type TopPushBannerItem,
 } from '@/design-system';
 import { HomePage } from './routes/home';
 import { ServicePage } from './routes/services';
@@ -28,6 +30,11 @@ import {
   resolveStaffPortalRouteGuard,
 } from './routes/bookingAuthGuard';
 import { StaffEntryPage, StaffWorkspace, CoordinatorWorkspace } from './routes/staff';
+import {
+  clearStaffUiState,
+  patchStaffUiState,
+  readStaffUiState,
+} from './routes/staff/workspace/staffUiState';
 import type { DispatchOverviewMetrics } from './routes/staff/coordinator/types';
 import { CustomerBookingPage } from './features/customer/CustomerBookingPage';
 import { FieldExecutionPage } from './features/jobs/FieldExecutionPage';
@@ -36,14 +43,17 @@ import { useDexieLiveQuery } from './hooks/useDexieLiveQuery';
 import { authService, CustomerSession, StaffSession } from './services/auth.service';
 import { authFetch } from './services/http';
 import { FloatingChatAndNotifyDock } from './features/chat/FloatingChatAndNotifyDock';
-import { connectRealtimeSocket, disconnectRealtimeSocket } from './features/chat/chat.service';
+import { chatService, connectRealtimeSocket, disconnectRealtimeSocket } from './features/chat/chat.service';
 import { notificationService } from './features/notifications/notification.service';
 import { localDb } from './services/db';
 import { fieldExecutionService } from './services/field-execution.service';
 import { syncService } from './services/sync.service';
 import {
+  ChatMessageDTO,
   JobModel,
   JobStatus,
+  NotificationDTO,
+  NotificationType,
   SyncQueueItem,
   SyncStatus,
   getPendingSyncItems,
@@ -156,6 +166,8 @@ const initialDemoJobs: JobModel[] = [
 export const App: React.FC = () => {
   const { isOnline } = useNetworkStatus();
   const [messageApi, messageContextHolder] = message.useMessage();
+  const [staffPushBanner, setStaffPushBanner] = useState<TopPushBannerItem | null>(null);
+  const dismissStaffPushBanner = useCallback(() => setStaffPushBanner(null), []);
   const isLoggingOutRef = useRef(false);
   const seasonalTheme = useMemo(() => resolveSeasonalTheme(), []);
 
@@ -200,12 +212,29 @@ export const App: React.FC = () => {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('phone')?.trim() || '';
   });
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const initialStaffUi =
+    initialStaffSession?.staff.role === 'STAFF'
+      ? readStaffUiState(initialStaffSession.staff.id)
+      : null;
+
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(
+    () => initialStaffUi?.selectedJobId ?? null
+  );
+  const selectedJobIdRef = useRef<string | null>(null);
+  selectedJobIdRef.current = selectedJobId;
   const [isLoadingJobs, setIsLoadingJobs] = useState(false);
-  const [isSyncDrawerOpen, setIsSyncDrawerOpen] = useState(false);
+  const [isSyncDrawerOpen, setIsSyncDrawerOpen] = useState(
+    () => initialStaffUi?.isSyncDrawerOpen ?? false
+  );
   const [isSyncing, setIsSyncing] = useState(false);
   const [chatOpenTrigger, setChatOpenTrigger] = useState(0);
-  const [staffTab, setStaffTab] = useState<StaffModuleTab>('jobs');
+  const [staffTab, setStaffTab] = useState<StaffModuleTab>(
+    () => initialStaffUi?.activeTab ?? 'jobs'
+  );
+  const [staffUnreadCount, setStaffUnreadCount] = useState(0);
+  const staffTabRef = useRef(staffTab);
+  staffTabRef.current = staffTab;
+  const notifiedStaffMsgIdsRef = useRef<Set<string>>(new Set());
   const [coordinatorTab, setCoordinatorTab] = useState<CoordinatorModuleTab>(() => {
     if (typeof window === 'undefined') return 'dispatch';
     try {
@@ -326,12 +355,93 @@ export const App: React.FC = () => {
     loadStaffJobs();
   }, [staffSession, isOnline]);
 
-  // Register realtime online presence and push notifications for authenticated field staff
+  // Register realtime online presence, push notifications, and incoming message alerts for field staff
   useEffect(() => {
     if (!isOnline || !staffSession?.token || staffSession.staff.role !== 'STAFF') return;
-    connectRealtimeSocket(staffSession.token);
-    void notificationService.registerDevicePush(staffSession.token);
-  }, [isOnline, staffSession?.token, staffSession?.staff.role]);
+
+    const token = staffSession.token;
+    const staffId = staffSession.staff.id;
+    const socket = connectRealtimeSocket(token);
+    void notificationService.registerDevicePush(token);
+
+    const syncUnreadFromContacts = async () => {
+      try {
+        const contacts = await chatService.listStaffContacts(token);
+        const total = contacts.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0);
+        setStaffUnreadCount(total);
+      } catch {
+        // Ignore transient fetch errors
+      }
+    };
+
+    void syncUnreadFromContacts();
+
+    const notifyStaffIncoming = (msgId: string, senderLabel: string, preview: string) => {
+      const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      const isOutsideInbox = staffTabRef.current !== 'inbox' || Boolean(selectedJobIdRef.current);
+      if (!isHidden && !isOutsideInbox) return;
+      if (notifiedStaffMsgIdsRef.current.has(msgId)) return;
+      notifiedStaffMsgIdsRef.current.add(msgId);
+
+      void syncUnreadFromContacts();
+
+      setStaffPushBanner({
+        id: msgId,
+        title: `Tin nhắn mới từ ${senderLabel}`,
+        body: preview.slice(0, 100),
+      });
+
+      if (
+        isHidden &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        window.Notification.permission === 'granted'
+      ) {
+        try {
+          const osNoti = new window.Notification(`Tin nhắn mới từ ${senderLabel}`, {
+            body: preview.slice(0, 120),
+          });
+          osNoti.onclick = () => {
+            window.focus();
+            setSelectedJobId(null);
+            setStaffTab('inbox');
+            osNoti.close();
+          };
+        } catch {
+          // Ignore browser Notification constructor errors
+        }
+      }
+    };
+
+    const handleChatMessage = (msg: ChatMessageDTO) => {
+      if (msg.senderId === staffId) return;
+      notifyStaffIncoming(msg.id, msg.senderName || 'Đồng nghiệp', msg.content);
+    };
+
+    const handleNewNotification = (n: NotificationDTO) => {
+      if (n.type !== NotificationType.NEW_MESSAGE) return;
+      const msgId = typeof n.data?.messageId === 'string' ? n.data.messageId : n.id;
+      notifyStaffIncoming(
+        msgId,
+        n.title.replace(/^Tin nhắn mới từ\s*/i, '') || 'Đồng nghiệp',
+        n.body
+      );
+    };
+
+    const handleReconnect = () => {
+      void syncUnreadFromContacts();
+    };
+
+    socket.on('chat:message', handleChatMessage);
+    socket.on('notification:new', handleNewNotification);
+    socket.on('connect', handleReconnect);
+
+    return () => {
+      socket.off('chat:message', handleChatMessage);
+      socket.off('notification:new', handleNewNotification);
+      socket.off('connect', handleReconnect);
+    };
+  }, [isOnline, staffSession?.token, staffSession?.staff.id, staffSession?.staff.role]);
 
   // Verify and maintain session integrity on mount and online sync
   useEffect(() => {
@@ -547,19 +657,51 @@ export const App: React.FC = () => {
     navigateTo('login', `/login?redirect=${encodeURIComponent(currentPath || '/bookings')}`);
   };
 
+  const lastHydratedStaffIdRef = useRef<string | null>(
+    initialStaffSession?.staff.role === 'STAFF' ? initialStaffSession.staff.id : null
+  );
+
+  useEffect(() => {
+    const activeStaffId =
+      staffSession?.staff.role === 'STAFF' ? staffSession.staff.id : null;
+    if (!activeStaffId) {
+      lastHydratedStaffIdRef.current = null;
+      return;
+    }
+    if (lastHydratedStaffIdRef.current !== activeStaffId) {
+      lastHydratedStaffIdRef.current = activeStaffId;
+      const saved = readStaffUiState(activeStaffId);
+      setStaffTab(saved.activeTab);
+      setSelectedJobId(saved.selectedJobId);
+      setIsSyncDrawerOpen(saved.isSyncDrawerOpen);
+    }
+  }, [staffSession?.staff.id, staffSession?.staff.role]);
+
+  useEffect(() => {
+    if (staffSession?.staff.role !== 'STAFF') return;
+    patchStaffUiState(staffSession.staff.id, {
+      activeTab: staffTab,
+      selectedJobId,
+      isSyncDrawerOpen,
+    });
+  }, [staffSession?.staff.id, staffSession?.staff.role, staffTab, selectedJobId, isSyncDrawerOpen]);
+
   const handleLogoutStaff = async () => {
     if (isLoggingOutRef.current) return;
     isLoggingOutRef.current = true;
     try {
       const currentToken = staffSession?.token;
+      const currentStaffId = staffSession?.staff.id;
       if (currentToken) {
         await notificationService.unregisterDevicePush(currentToken);
       }
       disconnectRealtimeSocket();
       await authService.staffLogout();
+      clearStaffUiState(currentStaffId);
       setStaffSession(null);
       setRoleParam(null);
       setSelectedJobId(null);
+      setStaffTab('jobs');
       setIsSyncDrawerOpen(false);
       handleCoordinatorTabChange('dispatch');
       navigateTo('staff-login', '/staff-login');
@@ -731,6 +873,7 @@ export const App: React.FC = () => {
           isSyncing={isSyncing}
           pendingSyncCount={unsyncedCount}
           activeJobsCount={activeStaffJobsCount}
+          unreadInboxCount={staffUnreadCount}
           hasInProgressWork={hasInProgressStaffWork}
           hasSyncError={hasSyncError}
           hasSyncConflict={hasSyncConflict}
@@ -744,6 +887,7 @@ export const App: React.FC = () => {
           {selectedJob ? (
             <FieldExecutionPage
               job={selectedJob}
+              staffId={staffSession.staff.id}
               staffDisplayName={staffSession.staff.displayName}
               authToken={staffSession.token}
               onBack={() => setSelectedJobId(null)}
@@ -762,6 +906,7 @@ export const App: React.FC = () => {
               onSelectJob={(id) => setSelectedJobId(id)}
               onTriggerSync={handleTriggerSync}
               onOpenSyncDrawer={() => setIsSyncDrawerOpen(true)}
+              onInboxUnreadChange={setStaffUnreadCount}
               onLogout={handleLogoutStaff}
               onRefresh={loadStaffJobs}
               hideHeader
@@ -886,6 +1031,14 @@ export const App: React.FC = () => {
   return (
     <ConfigProvider theme={antdTheme}>
       {messageContextHolder}
+      <TopPushBanner
+        item={staffPushBanner}
+        onDismiss={dismissStaffPushBanner}
+        onPress={() => {
+          setSelectedJobId(null);
+          setStaffTab('inbox');
+        }}
+      />
       {renderContent()}
       {syncDrawer}
       {activeDockAuth && (

@@ -27,6 +27,7 @@ import {
   getOrCreateCustomerRoom,
   getOrCreateDirectRoom,
   listCoordinatorInboxContacts,
+  listInternalInboxContacts,
   listRoomMessages,
   listRoomsForActor,
   markRoomAsRead,
@@ -319,10 +320,27 @@ chatRouter.get(
   }
 );
 
+// GET /api/chat/staff/contacts (List internal colleagues for staff/coordinator)
+chatRouter.get(
+  '/staff/contacts',
+  requireRoles('staff', 'coordinator'),
+  async (
+    req: AuthenticatedRequest,
+    res: Response<ApiResponse<CoordinatorInboxContactDTO[]>>
+  ) => {
+    try {
+      const contacts = await listInternalInboxContacts(req.user!.id);
+      res.json({ success: true, data: contacts });
+    } catch (error) {
+      handleChatError(res, error, 'FETCH_STAFF_CONTACTS_FAILED');
+    }
+  }
+);
+
 // POST /api/chat/rooms/direct
 chatRouter.post(
   '/rooms/direct',
-  requireRoles('coordinator'),
+  requireRoles('staff', 'coordinator'),
   async (req: AuthenticatedRequest, res: Response<ApiResponse<ChatRoomDTO>>) => {
     try {
       const body = req.body as Partial<CreateDirectRoomRequest>;
