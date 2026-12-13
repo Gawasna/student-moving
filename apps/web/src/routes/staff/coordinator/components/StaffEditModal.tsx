@@ -14,7 +14,7 @@ export interface StaffEditModalProps {
   open: boolean;
   staff?: StaffProfile | null;
   onClose: () => void;
-  onSave: (payload: Partial<StaffProfile>) => Promise<void> | void;
+  onSave: (payload: Partial<StaffProfile> & { initialPassword?: string }) => Promise<void> | void;
   isLoading?: boolean;
   inline?: boolean;
 }
@@ -72,6 +72,7 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
   );
   const [maxCapacity, setMaxCapacity] = useState<number>(staff?.workload?.maxCapacity || 3);
   const [rating, setRating] = useState<number>(staff?.rating ?? 5.0);
+  const [initialPassword, setInitialPassword] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -85,9 +86,11 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
       setSkills(staff.skills || []);
       setMaxCapacity(staff.workload?.maxCapacity || 3);
       setRating(staff.rating ?? 5.0);
+      setInitialPassword('');
     } else {
       setDisplayName('');
       setPhone('');
+      setInitialPassword('');
       setRole(StaffRole.STAFF);
       setDutyStatus(StaffDutyStatus.AVAILABLE);
       setActiveArea('KTX Khu A - ĐHQG');
@@ -112,9 +115,14 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
       return;
     }
 
+    if (!staff?.id && initialPassword.trim().length < 6) {
+      setValidationError('Mật khẩu khởi tạo phải có ít nhất 6 ký tự.');
+      return;
+    }
+
     setValidationError(null);
 
-    const payload: Partial<StaffProfile> = {
+    const payload: Partial<StaffProfile> & { initialPassword?: string } = {
       displayName: trimmedName,
       phone: trimmedPhone,
       role,
@@ -143,6 +151,8 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
 
     if (staff?.id) {
       payload.id = staff.id;
+    } else {
+      payload.initialPassword = initialPassword;
     }
 
     await onSave(payload);
@@ -238,6 +248,19 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
             />
           </FormField>
         </div>
+
+        {!isEditing && (
+          <div>
+            <FormField label="Mật khẩu khởi tạo (bắt buộc đổi lần đầu)" required>
+              <Input
+                type="password"
+                value={initialPassword}
+                onChange={(e) => setInitialPassword(e.target.value)}
+                placeholder="Tối thiểu 6 ký tự"
+              />
+            </FormField>
+          </div>
+        )}
 
         {/* Active Area */}
         <div>

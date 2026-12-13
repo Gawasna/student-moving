@@ -5,7 +5,7 @@ import { StaffSession } from '../../../services/auth.service';
 import { AssignedJobList } from './AssignedJobList';
 import { StaffCheckinView } from './StaffCheckinView';
 import { StaffInboxView } from './StaffInboxView';
-import { StaffDebugDiagnosticView } from './StaffDebugDiagnosticView';
+import { StaffIncidentView } from './StaffIncidentView';
 import type { StaffJobFilterGroup } from './jobQuickHelpers';
 import type { StaffAttendanceController } from './useStaffAttendance';
 import styles from './StaffWorkspace.module.css';
@@ -87,7 +87,11 @@ export const StaffWorkspace: React.FC<StaffWorkspaceProps> = ({
             />
           ) : null
         ) : activeTab === 'incident' ? (
-          <StaffDebugDiagnosticView />
+          <StaffIncidentView
+            jobs={jobs}
+            isOffline={isOffline}
+            onIncidentReported={onRefresh}
+          />
         ) : activeTab === 'inbox' ? (
           <StaffInboxView
             token={session.token}

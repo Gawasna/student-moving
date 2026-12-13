@@ -184,6 +184,30 @@ describe('Shared Domain: State Machine & OCC Invariants', () => {
       );
     });
 
+    it('should forbid STAFF and CUSTOMER from transitioning a job to ABANDONED while allowing COORDINATOR', () => {
+      assert.strictEqual(
+        canTransitionJob(JobStatus.IN_PROGRESS, JobStatus.ABANDONED, {
+          actorRole: StaffRole.STAFF,
+          abandonedReason: 'Xe thủng lốp ngoài đường',
+        }).allowed,
+        false
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.IN_PROGRESS, JobStatus.ABANDONED, {
+          actorRole: 'CUSTOMER',
+          abandonedReason: 'Khách tự hủy giữa chừng',
+        }).allowed,
+        false
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.IN_PROGRESS, JobStatus.ABANDONED, {
+          actorRole: StaffRole.COORDINATOR,
+          abandonedReason: 'Điều phối viên xác nhận hủy chuyến',
+        }).allowed,
+        true
+      );
+    });
+
     it('should evaluate isStaffChatAllowedForJobStatus accurately across all statuses', () => {
       assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.ASSIGNED), true);
       assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.IN_PROGRESS), true);

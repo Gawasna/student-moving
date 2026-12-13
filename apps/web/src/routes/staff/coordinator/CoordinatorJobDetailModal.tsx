@@ -294,6 +294,19 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
           </div>
         </div>
 
+        {job.activeIncident?.status === 'OPEN' && (
+          <div className={styles.conflictPanel} role="alert">
+            <div className={styles.conflictHeader}>
+              <ShieldAlert size={16} aria-hidden="true" />
+              <span>Sự cố ngoài hiện trường đang chờ điều phối</span>
+            </div>
+            <p className={styles.conflictBody}>
+              <strong>Lý do:</strong> {job.activeIncident.reason}
+              {job.activeIncident.note ? ` — ${job.activeIncident.note}` : ''}
+            </p>
+          </div>
+        )}
+
         {hasConflict && (
           <div className={styles.conflictPanel} role="alert">
             <div className={styles.conflictHeader}>

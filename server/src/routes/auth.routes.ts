@@ -13,7 +13,7 @@ import {
 import { AuthActorType } from '@prisma/client';
 import { prisma } from '../db/prisma';
 import { ENV } from '../config/env';
-import { authenticateToken, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { authenticateToken, AuthenticatedRequest, requireRoles } from '../middlewares/auth.middleware';
 import { logClassifiedError, sendRouteError } from '../middlewares/errorHandler';
 import { phoneBloomService } from '../services/phone-bloom.service';
 import { createLogger } from '../utils/logger';
@@ -344,6 +344,7 @@ async function handleStaffLogin(req: Request, res: Response): Promise<void> {
           displayName: staff.displayName,
           role: staff.role,
           status: staff.status,
+          mustChangePassword: Boolean(staff.mustChangePassword),
           avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
           createdAt: staff.createdAt.toISOString(),
           updatedAt: staff.updatedAt.toISOString(),
@@ -483,6 +484,91 @@ authRouter.post('/customer/login', handleCustomerLogin);
 authRouter.post('/staff/login', handleStaffLogin);
 
 /**
+ * POST /api/v1/auth/staff/change-password (and /api/auth/staff/change-password)
+ * Allows staff/coordinator to change their password (mandatory on first login).
+ * Revokes all active sessions so the user must log in again with the new password.
+ */
+authRouter.post(
+  '/staff/change-password',
+  authenticateToken,
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const { currentPassword, newPassword } = req.body ?? {};
+    const user = req.user!;
+
+    if (!currentPassword || !newPassword) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Vui lòng nhập mật khẩu hiện tại và mật khẩu mới.',
+        },
+      });
+      return;
+    }
+
+    const nextPassword = String(newPassword);
+    if (!isValidPassword(nextPassword)) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Mật khẩu mới phải có ít nhất 6 ký tự.',
+        },
+      });
+      return;
+    }
+
+    if (String(currentPassword) === nextPassword) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
+        },
+      });
+      return;
+    }
+
+    try {
+      const staff = await prisma.staff.findUnique({ where: { id: user.id } });
+      if (!staff || !staff.passwordHash || !(await verifyPassword(String(currentPassword), staff.passwordHash))) {
+        res.status(401).json({
+          success: false,
+          error: {
+            code: 'INVALID_CREDENTIALS',
+            message: 'Mật khẩu hiện tại không chính xác.',
+          },
+        });
+        return;
+      }
+
+      const passwordHash = await hashPassword(nextPassword);
+      await prisma.staff.update({
+        where: { id: staff.id },
+        data: {
+          passwordHash,
+          mustChangePassword: false,
+        },
+      });
+
+      await revokeAllActorSessions(AuthActorType.STAFF, staff.id, 'PASSWORD_CHANGED');
+      authLogger.info('Staff changed password and revoked sessions', { userId: staff.id });
+
+      res.json({
+        success: true,
+        data: {
+          requiresRelogin: true,
+          message: 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.',
+        },
+      });
+    } catch (error) {
+      sendRouteError(req, res, error, 'SERVER_ERROR');
+    }
+  }
+);
+
+/**
  * POST /api/v1/auth/refresh
  * Rotates refresh token and issues a new short-lived access JWT.
  */
@@ -600,6 +686,7 @@ authRouter.get('/me', authenticateToken, async (req: AuthenticatedRequest, res: 
         displayName: user.displayName,
         role: (user.role as string).toUpperCase(),
         status: user.status || 'ACTIVE',
+        mustChangePassword: Boolean(user.mustChangePassword),
         avatarKey: user.avatarKey ?? null,
       },
     },

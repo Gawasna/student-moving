@@ -25,6 +25,8 @@ import {
   ItemModel,
   ItemReconciliationStatus,
   ItemSource,
+  JobIncidentModel,
+  JobIncidentStatus,
   JobModel,
   JobStatus,
   NotificationRecipientType,
@@ -84,7 +86,30 @@ export const JOB_FULL_INCLUDE = {
   evidences: { orderBy: { capturedAt: 'asc' as const } },
   completionReceipt: { include: { signature: true } },
   priceAdjustments: { orderBy: { createdAt: 'asc' as const } },
+  incidents: {
+    where: { status: JobIncidentStatus.OPEN },
+    include: { reportedByStaff: { select: { displayName: true } } },
+    orderBy: { createdAt: 'desc' as const },
+    take: 1,
+  },
 };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mapIncidentToModel(inc: any): JobIncidentModel {
+  return {
+    id: inc.id,
+    jobId: inc.jobId,
+    reportedByStaffId: inc.reportedByStaffId,
+    reportedByStaffName: inc.reportedByStaff?.displayName ?? undefined,
+    reason: inc.reason,
+    note: inc.note ?? null,
+    status: inc.status as JobIncidentStatus,
+    resolvedByCoordinatorId: inc.resolvedByCoordinatorId ?? null,
+    resolvedAt: inc.resolvedAt ? inc.resolvedAt.toISOString() : null,
+    createdAt: inc.createdAt.toISOString(),
+    updatedAt: inc.updatedAt.toISOString(),
+  };
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mapCompletionReceiptToModel(receipt: any): CompletionReceiptModel | null {
@@ -275,7 +300,25 @@ export function mapJobToModel(j: any): JobModel {
             j.priceAdjustments.map(mapPriceAdjustmentToModel)
           )
         : undefined,
+    activeIncident:
+      Array.isArray(j.incidents) && j.incidents.length > 0
+        ? mapIncidentToModel(j.incidents[0])
+        : null,
   };
+}
+
+async function assertNoOpenIncident(jobId: string): Promise<void> {
+  const openIncident = await prisma.jobIncident.findFirst({
+    where: { jobId, status: JobIncidentStatus.OPEN },
+    select: { id: true },
+  });
+  if (openIncident) {
+    throw new JobMutationError(
+      409,
+      'JOB_INCIDENT_LOCKED',
+      'Chuyến đang tạm khóa tiến độ để chờ điều phối viên xử lý sự cố.'
+    );
+  }
 }
 
 export function assertJobOwnership(
@@ -324,6 +367,7 @@ export async function checkInJob(
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
   }
   assertJobOwnership(job, actor);
+  await assertNoOpenIncident(jobId);
 
   const transitionCheck = canTransitionJob(job.status as JobStatus, JobStatus.IN_PROGRESS);
   if (!transitionCheck.allowed) {
@@ -399,6 +443,9 @@ export async function updateJobStatus(
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
   }
   assertJobOwnership(job, actor);
+  if (dto.status !== JobStatus.ABANDONED) {
+    await assertNoOpenIncident(jobId);
+  }
 
   const actorRole = actor.role === 'coordinator' ? StaffRole.COORDINATOR : StaffRole.STAFF;
   const transitionCheck = canTransitionJob(job.status as JobStatus, dto.status, {
@@ -444,6 +491,17 @@ export async function updateJobStatus(
         : {}),
     },
   });
+
+  if (updated.status === JobStatus.ABANDONED) {
+    await prisma.jobIncident.updateMany({
+      where: { jobId: updated.id, status: JobIncidentStatus.OPEN },
+      data: {
+        status: JobIncidentStatus.RESOLVED_ABANDONED,
+        resolvedByCoordinatorId: actor.role === 'coordinator' ? actor.id : null,
+        resolvedAt: now,
+      },
+    });
+  }
 
   await syncStaffChatOnJobStatusChange({
     jobId: updated.id,
@@ -802,7 +860,8 @@ export async function dispatchBookingToJob(
 
 export async function assignJobStaff(
   jobId: string,
-  dto: AssignJobStaffRequest
+  dto: AssignJobStaffRequest,
+  coordinatorId?: string
 ): Promise<AssignJobStaffResponse> {
   const requestedStaffIds = normalizeRequestedStaffIds(dto);
 
@@ -868,6 +927,15 @@ export async function assignJobStaff(
         version: { increment: 1 },
       },
       include: { booking: { select: { customerId: true } } },
+    });
+
+    await tx.jobIncident.updateMany({
+      where: { jobId, status: JobIncidentStatus.OPEN },
+      data: {
+        status: JobIncidentStatus.RESOLVED_REASSIGNED,
+        resolvedByCoordinatorId: coordinatorId ?? null,
+        resolvedAt: new Date(),
+      },
     });
 
     return {
@@ -1374,6 +1442,7 @@ export async function completeJobAtomic(
     throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
   }
   assertJobOwnership(job, actor);
+  await assertNoOpenIncident(jobId);
 
   // Idempotent replay support for sync retries
   if (
@@ -1670,4 +1739,138 @@ export async function autoConfirmExpiredCompletedJobs(
     confirmedCount += res.count;
   }
   return confirmedCount;
+}
+
+export async function reportJobIncident(
+  jobId: string,
+  actor: AuthPrincipal,
+  dto: { reason: string; note?: string | null }
+): Promise<JobIncidentModel> {
+  const reason = typeof dto.reason === 'string' ? dto.reason.trim() : '';
+  const note = typeof dto.note === 'string' && dto.note.trim().length > 0 ? dto.note.trim() : null;
+
+  if (reason.length < 3) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'Lý do sự cố phải có ít nhất 3 ký tự.');
+  }
+
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: {
+      booking: { select: { id: true, assignedCoordinatorId: true, pickupAddress: true, dropoffAddress: true } },
+      assignments: { select: { staffId: true } },
+    },
+  });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+  }
+  assertJobOwnership(job, actor);
+
+  if (
+    job.status === JobStatus.COMPLETED ||
+    job.status === JobStatus.CLIENT_CONFIRMED ||
+    job.status === JobStatus.CLOSED ||
+    job.status === JobStatus.ABANDONED
+  ) {
+    throw new JobMutationError(
+      409,
+      'STATE_TRANSITION_ERROR',
+      `Không thể báo cáo sự cố khi chuyến đã ở trạng thái ${job.status}.`
+    );
+  }
+
+  const existingOpen = await prisma.jobIncident.findFirst({
+    where: { jobId, status: JobIncidentStatus.OPEN },
+    select: { id: true },
+  });
+  if (existingOpen) {
+    throw new JobMutationError(
+      409,
+      'INCIDENT_ALREADY_OPEN',
+      'Chuyến này đã có báo cáo sự cố đang chờ điều phối viên xử lý.'
+    );
+  }
+
+  const incident = await prisma.jobIncident.create({
+    data: {
+      jobId,
+      reportedByStaffId: actor.id,
+      reason,
+      note,
+      status: JobIncidentStatus.OPEN,
+    },
+    include: {
+      reportedByStaff: { select: { displayName: true } },
+    },
+  });
+
+  try {
+    const coordinators = job.booking.assignedCoordinatorId
+      ? [{ id: job.booking.assignedCoordinatorId }]
+      : await prisma.staff.findMany({
+          where: { role: StaffRole.COORDINATOR, status: StaffStatus.ACTIVE },
+          select: { id: true },
+        });
+    await Promise.all(
+      coordinators.map((coord) =>
+        createAndDispatchNotification({
+          recipientType: NotificationRecipientType.STAFF,
+          recipientId: coord.id,
+          type: NotificationType.JOB_INCIDENT_REPORTED,
+          title: `Sự cố ngoài hiện trường (#${job.booking.id.slice(0, 8)})`,
+          body: `${actor.displayName}: ${reason}${note ? ` — ${note}` : ''}`,
+          data: { jobId: job.id, incidentId: incident.id, reason },
+        })
+      )
+    );
+  } catch (notifyErr) {
+    jobLogger.warn('Failed to dispatch incident notification to coordinators', {
+      jobId: job.id,
+      incidentId: incident.id,
+      error: (notifyErr as Error).message,
+    });
+  }
+
+  jobLogger.info('Job incident reported', {
+    jobId: job.id,
+    incidentId: incident.id,
+    reportedByStaffId: actor.id,
+    reason,
+  });
+
+  return mapIncidentToModel(incident);
+}
+
+export async function listJobIncidents(
+  jobId: string,
+  actor: AuthPrincipal
+): Promise<JobIncidentModel[]> {
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: { assignments: { select: { staffId: true } } },
+  });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+  }
+  assertJobOwnership(job, actor);
+
+  const incidents = await prisma.jobIncident.findMany({
+    where: { jobId },
+    include: { reportedByStaff: { select: { displayName: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+  return incidents.map(mapIncidentToModel);
+}
+
+export async function listStaffIncidents(staffId: string): Promise<JobIncidentModel[]> {
+  const incidents = await prisma.jobIncident.findMany({
+    where: {
+      OR: [
+        { reportedByStaffId: staffId },
+        { job: { assignments: { some: { staffId } } } },
+      ],
+    },
+    include: { reportedByStaff: { select: { displayName: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+  return incidents.map(mapIncidentToModel);
 }

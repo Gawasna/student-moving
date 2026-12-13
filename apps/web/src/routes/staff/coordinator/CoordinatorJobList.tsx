@@ -122,8 +122,15 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
       title: 'Trạng thái',
       dataIndex: 'status',
       key: 'status',
-      width: 150,
-      render: (status: JobStatus) => <StatusBadge status={status} />,
+      width: 170,
+      render: (status: JobStatus, record: JobModel) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <StatusBadge status={status} />
+          {record.activeIncident?.status === 'OPEN' ? (
+            <StatusBadge status="CONFLICT" label="Có sự cố" />
+          ) : null}
+        </div>
+      ),
     },
     {
       title: 'Thao tác',

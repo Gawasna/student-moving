@@ -67,6 +67,12 @@ enum DelayStatus {
   DELAYED
 }
 
+enum JobIncidentStatus {
+  OPEN
+  RESOLVED_REASSIGNED
+  RESOLVED_ABANDONED
+}
+
 enum ChatRoomStatus {
   OPEN
   ARCHIVED
@@ -128,6 +134,7 @@ enum NotificationType {
   JOB_AT_RISK
   JOB_DELAYED
   JOB_DELAY_REPORTED
+  JOB_INCIDENT_REPORTED
 }
 
 enum PushPlatform {
@@ -223,6 +230,7 @@ model Staff {
   passwordHash           String?                @map("password_hash") @db.Text
   role                   StaffRole              @default(STAFF)
   status                 StaffStatus            @default(ACTIVE)
+  mustChangePassword     Boolean                @default(false) @map("must_change_password")
   avatarKey              String?                @map("avatar_key") @db.VarChar(512)
   dutyStatus             StaffDutyStatus        @default(OFF_DUTY) @map("duty_status")
   lastCheckinAt          DateTime?              @map("last_checkin_at") @db.Timestamptz
@@ -241,6 +249,8 @@ model Staff {
   reviewedEvidences      Evidence[]             @relation("EvidenceReviewedBy")
   createdAdjustments     PriceAdjustment[]      @relation("AdjustmentCreatedBy")
   resolvedAdjustments    PriceAdjustment[]      @relation("AdjustmentResolvedBy")
+  reportedIncidents      JobIncident[]          @relation("IncidentReportedBy")
+  resolvedIncidents      JobIncident[]          @relation("IncidentResolvedBy")
 
   @@map("staff")
 }
@@ -354,10 +364,32 @@ model Job {
   completionReceipt CompletionReceipt?
   roomMemberships   RoomMembership[]
   priceAdjustments  PriceAdjustment[]
+  incidents         JobIncident[]
 
   @@index([assignedStaffId])
   @@index([status])
   @@map("jobs")
+}
+
+model JobIncident {
+  id                      String            @id @default(uuid()) @db.Uuid
+  jobId                   String            @map("job_id") @db.Uuid
+  reportedByStaffId       String            @map("reported_by_staff_id") @db.Uuid
+  reason                  String            @db.VarChar(255)
+  note                    String?           @db.Text
+  status                  JobIncidentStatus @default(OPEN)
+  resolvedByCoordinatorId String?           @map("resolved_by_coordinator_id") @db.Uuid
+  resolvedAt              DateTime?         @map("resolved_at") @db.Timestamptz
+  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  job                   Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  reportedByStaff       Staff  @relation("IncidentReportedBy", fields: [reportedByStaffId], references: [id], onDelete: Restrict)
+  resolvedByCoordinator Staff? @relation("IncidentResolvedBy", fields: [resolvedByCoordinatorId], references: [id], onDelete: SetNull)
+
+  @@index([jobId, status])
+  @@index([reportedByStaffId])
+  @@map("job_incidents")
 }
 
 model JobAssignment {

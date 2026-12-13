@@ -9,6 +9,7 @@ import {
   ItemInspectionModel,
   ItemModel,
   JobAdjustmentsResponse,
+  JobIncidentModel,
   JobModel,
   JobStatus,
   ReviewEvidenceRequest,
@@ -49,8 +50,10 @@ import {
   confirmJobByCustomer,
   createJobItem,
   listDispatchStaffCandidates,
+  listJobIncidents,
   mapJobToModel,
   reopenJobByCoordinator,
+  reportJobIncident,
   reviewJobEvidence,
   updateJobStatus,
   upsertItemInspection,
@@ -174,7 +177,7 @@ jobRouter.patch(
   requireRoles('coordinator'),
   async (req: AuthenticatedRequest, res: Response<ApiResponse<{ assignedStaffId: string; version: number }>>) => {
     try {
-      const data = await assignJobStaff(req.params.id, req.body);
+      const data = await assignJobStaff(req.params.id, req.body, req.user!.id);
       res.json({ success: true, data });
     } catch (error) {
       handleJobError(res, error, 'ASSIGN_STAFF_FAILED');
@@ -465,6 +468,34 @@ jobRouter.post(
       res.json({ success: true, data });
     } catch (error) {
       handleJobError(res, error, 'RESOLVE_ADJUSTMENT_FAILED');
+    }
+  }
+);
+
+// GET /api/jobs/:id/incidents
+jobRouter.get(
+  '/:id/incidents',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobIncidentModel[]>>) => {
+    try {
+      const data = await listJobIncidents(req.params.id, req.user!);
+      res.json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'FETCH_INCIDENTS_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/incidents
+jobRouter.post(
+  '/:id/incidents',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobIncidentModel>>) => {
+    try {
+      const data = await reportJobIncident(req.params.id, req.user!, req.body || {});
+      res.status(201).json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'REPORT_INCIDENT_FAILED');
     }
   }
 );

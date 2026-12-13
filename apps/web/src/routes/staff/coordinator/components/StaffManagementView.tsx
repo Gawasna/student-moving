@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Tag, Tooltip } from 'antd';
+import { Tag, Tooltip, message } from 'antd';
 import {
   CheckCircle2,
   Clock,
@@ -31,6 +31,7 @@ import {
 } from '../types';
 import { StaffDutyStatus as SharedStaffDutyStatus, type StaffDutyUpdatedEvent } from '@student-moving/shared';
 import { authService } from '../../../../services/auth.service';
+import { bookingService } from '../../../../services/booking.service';
 import { staffAttendanceService } from '../../../../services/staff-attendance.service';
 import { connectRealtimeSocket } from '../../../../features/chat/chat.service';
 import {
@@ -150,7 +151,7 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
   };
 
   // Handle Save (Create or Update)
-  const handleSaveStaff = async (payload: Partial<StaffProfile>) => {
+  const handleSaveStaff = async (payload: Partial<StaffProfile> & { initialPassword?: string }) => {
     if (payload.id) {
       setStaffList((prev) =>
         prev.map((s) => {
@@ -165,11 +166,23 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
         })
       );
     } else {
-      const newStaff: StaffProfile = {
-        id: `staff-${Date.now().toString().slice(-4)}`,
-        displayName: payload.displayName || 'Nhân viên mới',
+      const res = await bookingService.createStaffAccount({
         phone: payload.phone || '',
-        role: payload.role || StaffRole.STAFF,
+        displayName: payload.displayName || '',
+        initialPassword: payload.initialPassword || '',
+      });
+
+      if (!res.success || !res.data) {
+        message.error(res.error?.message || 'Không thể tạo tài khoản nhân viên.');
+        return;
+      }
+
+      message.success(`Đã tạo tài khoản ${res.data.displayName} (yêu cầu đổi mật khẩu lần đầu).`);
+      const newStaff: StaffProfile = {
+        id: res.data.id,
+        displayName: res.data.displayName,
+        phone: res.data.phone,
+        role: (res.data.role as StaffRole) || StaffRole.STAFF,
         dutyStatus: payload.dutyStatus || StaffDutyStatus.AVAILABLE,
         skills: payload.skills || [StaffSkillTag.HEAVY_LIFTING],
         workload: payload.workload || {
@@ -183,8 +196,8 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
         vehicleType: payload.vehicleType || 'Xe ba gác điện',
         activeArea: payload.activeArea || 'KTX Khu A - ĐHQG',
         activeJobIds: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: res.data.createdAt,
+        updatedAt: res.data.updatedAt,
       };
       setStaffList((prev) => [newStaff, ...prev]);
     }

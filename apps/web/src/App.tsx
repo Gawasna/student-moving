@@ -29,7 +29,12 @@ import {
   resolveCustomerRouteGuard,
   resolveStaffPortalRouteGuard,
 } from './routes/bookingAuthGuard';
-import { StaffEntryPage, StaffWorkspace, CoordinatorWorkspace } from './routes/staff';
+import {
+  StaffEntryPage,
+  StaffForceChangePasswordView,
+  StaffWorkspace,
+  CoordinatorWorkspace,
+} from './routes/staff';
 import { StaffAvatar } from './routes/staff/components/StaffAvatar';
 import { StaffAvatarModal } from './routes/staff/components/StaffAvatarModal';
 import {
@@ -915,6 +920,16 @@ export const App: React.FC = () => {
             />
           )}
         </AuthEntryShell>
+      );
+    }
+
+    if (staffSession && staffSession.staff.mustChangePassword) {
+      return (
+        <StaffForceChangePasswordView
+          staffDisplayName={staffSession.staff.displayName}
+          onCompleted={handleLogoutStaff}
+          onLogout={handleLogoutStaff}
+        />
       );
     }
 

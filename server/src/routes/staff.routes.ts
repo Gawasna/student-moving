@@ -2,19 +2,28 @@ import { Router, Response } from 'express';
 import multer from 'multer';
 import {
   ApiResponse,
+  JobIncidentModel,
   StaffAttendanceLogDTO,
   StaffAttendanceSummaryDTO,
   StaffAvatarUpdateResponse,
   StaffDutyStatus,
   StaffDutyUpdatedEvent,
+  StaffModel,
+  StaffRole,
+  StaffStatus,
   UpdateStaffDutyStatusRequest,
+  hashPassword,
+  isValidDisplayName,
+  isValidPassword,
+  isValidVietnamesePhone,
+  normalizeVietnamesePhone,
 } from '@student-moving/shared';
 import { prisma } from '../db/prisma';
 import { authenticateToken, AuthenticatedRequest, requireRoles } from '../middlewares/auth.middleware';
 import { sendRouteError } from '../middlewares/errorHandler';
 import { realtimeHub } from '../realtime/socket';
 import { deleteStaffAvatar, updateStaffAvatar } from '../services/avatar.service';
-import { JobMutationError } from '../services/job-mutation.service';
+import { JobMutationError, listStaffIncidents } from '../services/job-mutation.service';
 
 export const staffRouter = Router();
 
@@ -416,6 +425,108 @@ staffRouter.delete(
         return;
       }
       sendRouteError(req, res, error, 'AVATAR_DELETE_FAILED');
+    }
+  }
+);
+
+// POST /api/staff — Coordinator creates a new Staff account with temporary password
+staffRouter.post(
+  '/',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<StaffModel>>) => {
+    const { phone, displayName, initialPassword } = req.body ?? {};
+    const normalizedPhone = normalizeVietnamesePhone(String(phone || ''));
+    const trimmedName = String(displayName || '').trim();
+    const rawPassword = String(initialPassword || '');
+
+    if (!isValidVietnamesePhone(normalizedPhone)) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Số điện thoại nhân viên không hợp lệ.',
+        },
+      });
+      return;
+    }
+
+    if (!isValidDisplayName(trimmedName)) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Tên hiển thị nhân viên không hợp lệ (tối thiểu 2 ký tự).',
+        },
+      });
+      return;
+    }
+
+    if (!isValidPassword(rawPassword)) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Mật khẩu khởi tạo phải có ít nhất 6 ký tự.',
+        },
+      });
+      return;
+    }
+
+    try {
+      const existing = await prisma.staff.findUnique({ where: { phone: normalizedPhone } });
+      if (existing) {
+        res.status(409).json({
+          success: false,
+          error: {
+            code: 'PHONE_ALREADY_EXISTS',
+            message: 'Số điện thoại này đã được đăng ký cho tài khoản nhân sự khác.',
+          },
+        });
+        return;
+      }
+
+      const passwordHash = await hashPassword(rawPassword);
+      const created = await prisma.staff.create({
+        data: {
+          phone: normalizedPhone,
+          displayName: trimmedName,
+          passwordHash,
+          role: StaffRole.STAFF,
+          status: StaffStatus.ACTIVE,
+          mustChangePassword: true,
+        },
+      });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          id: created.id,
+          phone: created.phone,
+          displayName: created.displayName,
+          role: created.role as StaffRole,
+          status: created.status as StaffStatus,
+          mustChangePassword: Boolean(created.mustChangePassword),
+          avatarKey: created.avatarKey ?? null,
+          createdAt: created.createdAt.toISOString(),
+          updatedAt: created.updatedAt.toISOString(),
+        },
+      });
+    } catch (error) {
+      sendRouteError(req, res, error, 'STAFF_CREATE_FAILED');
+    }
+  }
+);
+
+// GET /api/staff/incidents — Staff views incidents they reported or on their assigned jobs
+staffRouter.get(
+  '/incidents',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobIncidentModel[]>>) => {
+    try {
+      const data = await listStaffIncidents(req.user!.id);
+      res.json({ success: true, data });
+    } catch (error) {
+      sendRouteError(req, res, error, 'FETCH_STAFF_INCIDENTS_FAILED');
     }
   }
 );

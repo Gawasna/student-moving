@@ -60,6 +60,13 @@ export const DelayStatus = {
 } as const;
 export type DelayStatus = (typeof DelayStatus)[keyof typeof DelayStatus];
 
+export const JobIncidentStatus = {
+  OPEN: 'OPEN',
+  RESOLVED_REASSIGNED: 'RESOLVED_REASSIGNED',
+  RESOLVED_ABANDONED: 'RESOLVED_ABANDONED',
+} as const;
+export type JobIncidentStatus = (typeof JobIncidentStatus)[keyof typeof JobIncidentStatus];
+
 export const InspectionCheckpoint = {
   PICKUP: 'PICKUP',
   DELIVERY: 'DELIVERY',
@@ -176,6 +183,7 @@ export const NotificationType = {
   JOB_AT_RISK: 'JOB_AT_RISK',
   JOB_DELAYED: 'JOB_DELAYED',
   JOB_DELAY_REPORTED: 'JOB_DELAY_REPORTED',
+  JOB_INCIDENT_REPORTED: 'JOB_INCIDENT_REPORTED',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 

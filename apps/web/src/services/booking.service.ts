@@ -14,10 +14,12 @@ import {
   DispatchBookingRequest,
   DispatchBookingResponse,
   JobAdjustmentsResponse,
+  JobIncidentModel,
   PriceAdjustmentModel,
   ReviewEvidenceRequest,
   ReviewEvidenceResponse,
   StaffCandidateDto,
+  StaffModel,
   StaffConfirmAdjustmentOnDeviceRequest,
   StaffDelayExplanationRequest,
   SuggestedBulkyAdjustment,
@@ -600,6 +602,63 @@ class BookingService {
         },
       };
     }
+  }
+
+  async reportJobIncident(
+    jobId: string,
+    payload: { reason: string; note?: string | null },
+  ): Promise<BookingServiceResult<JobIncidentModel>> {
+    return this.requestBookingMutation<JobIncidentModel>(
+      `/api/jobs/${encodeURIComponent(jobId)}/incidents`,
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'REPORT_INCIDENT_FAILED',
+      'Không thể gửi báo cáo sự cố lúc này.',
+    );
+  }
+
+  async listJobIncidents(
+    jobId: string,
+  ): Promise<BookingServiceResult<JobIncidentModel[]>> {
+    return this.requestBookingMutation<JobIncidentModel[]>(
+      `/api/jobs/${encodeURIComponent(jobId)}/incidents`,
+      'staff',
+      { method: 'GET' },
+      'FETCH_INCIDENTS_FAILED',
+      'Không thể tải lịch sử sự cố của chuyến.',
+    );
+  }
+
+  async listStaffIncidents(): Promise<BookingServiceResult<JobIncidentModel[]>> {
+    return this.requestBookingMutation<JobIncidentModel[]>(
+      '/api/staff/incidents',
+      'staff',
+      { method: 'GET' },
+      'FETCH_STAFF_INCIDENTS_FAILED',
+      'Không thể tải danh sách sự cố.',
+    );
+  }
+
+  async createStaffAccount(payload: {
+    phone: string;
+    displayName: string;
+    initialPassword: string;
+  }): Promise<BookingServiceResult<StaffModel>> {
+    return this.requestBookingMutation<StaffModel>(
+      '/api/staff',
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'STAFF_CREATE_FAILED',
+      'Không thể tạo tài khoản nhân viên mới.',
+    );
   }
 }
 

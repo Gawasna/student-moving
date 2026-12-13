@@ -18,6 +18,7 @@ import {
   InspectionCheckpoint,
   ItemCondition,
   ItemModel,
+  JobIncidentStatus,
   JobModel,
   JobStatus,
   STAFF_DELAY_REASONS,
@@ -103,7 +104,11 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [deletingItem, setDeletingItem] = useState<ItemModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isAbandonDialogOpen, setIsAbandonDialogOpen] = useState(false);
+  const [isIncidentModalOpen, setIsIncidentModalOpen] = useState(false);
+  const [incidentReason, setIncidentReason] = useState('Xe gặp sự cố kỹ thuật / thủng lốp');
+  const [incidentNote, setIncidentNote] = useState('');
+  const [isSubmittingIncident, setIsSubmittingIncident] = useState(false);
+  const [localIncidentReported, setLocalIncidentReported] = useState(false);
   const [isDelayModalOpen, setIsDelayModalOpen] = useState(false);
   const [delayReason, setDelayReason] = useState<string>(STAFF_DELAY_REASONS[0]);
   const [delayMinutes, setDelayMinutes] = useState<number>(15);
@@ -182,6 +187,9 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
 
   const isTerminal =
     activeJob.status === JobStatus.COMPLETED || activeJob.status === JobStatus.ABANDONED;
+  const hasOpenIncident =
+    localIncidentReported || activeJob.activeIncident?.status === JobIncidentStatus.OPEN;
+  const isExecutionLocked = isTerminal || hasOpenIncident;
 
   useEffect(() => {
     if (isOffline || isTerminal) return;
@@ -535,20 +543,26 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     }
   };
 
-  const handleConfirmAbandon = async (reason?: string) => {
-    const trimmedReason = (reason || '').trim();
-    if (trimmedReason.length < 5) return;
-    try {
-      setActionError(null);
-      await fieldExecutionService.abandonJobOffline(activeJob.id, trimmedReason);
-      setIsAbandonDialogOpen(false);
-      markLocalSaved('Đã lưu trạng thái bỏ dở công việc trên thiết bị');
-      setStep(4);
-      if (!isOffline) {
-        onTriggerSync?.();
-      }
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Không thể bỏ dở công việc');
+  const handleReportIncident = async () => {
+    const trimmedReason = incidentReason.trim();
+    if (trimmedReason.length < 3) {
+      message.error('Vui lòng nhập lý do sự cố (tối thiểu 3 ký tự).');
+      return;
+    }
+    setIsSubmittingIncident(true);
+    const res = await bookingService.reportJobIncident(activeJob.id, {
+      reason: trimmedReason,
+      note: incidentNote.trim() || null,
+    });
+    setIsSubmittingIncident(false);
+    if (res.success) {
+      setLocalIncidentReported(true);
+      setIsIncidentModalOpen(false);
+      setIncidentNote('');
+      message.success('Đã gửi báo cáo sự cố. Tiến độ chuyến tạm khóa để chờ điều phối viên xử lý.');
+      onTriggerSync?.();
+    } else {
+      setActionError(res.error?.message || 'Không thể gửi báo cáo sự cố.');
     }
   };
 
@@ -633,14 +647,18 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     </div>
   );
 
-  const primaryAction = isTerminal ? (
+  const primaryAction = isExecutionLocked ? (
     <Button
       variant="primary"
       touchSize="field"
       disabled
       icon={<CheckCircle2 size={18} aria-hidden="true" />}
     >
-      {activeJob.status === JobStatus.COMPLETED ? 'Đã hoàn tất dịch vụ' : 'Công việc đã hủy'}
+      {hasOpenIncident && !isTerminal
+        ? 'Đang chờ điều phối xử lý sự cố'
+        : activeJob.status === JobStatus.COMPLETED
+          ? 'Đã hoàn tất dịch vụ'
+          : 'Công việc đã hủy'}
     </Button>
   ) : step === 1 ? (
     <Button
@@ -1003,15 +1021,28 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                 />
               )}
 
-              {!isTerminal ? (
+              {hasOpenIncident && !isTerminal ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message="Chuyến đang tạm khóa do có sự cố đang chờ xử lý"
+                  description={
+                    activeJob.activeIncident?.reason
+                      ? `Lý do: ${activeJob.activeIncident.reason}. Vui lòng chờ điều phối viên điều phối nhân sự thay thế hoặc hủy chuyến.`
+                      : 'Vui lòng chờ điều phối viên điều phối nhân sự thay thế hoặc hủy chuyến.'
+                  }
+                />
+              ) : null}
+
+              {!isTerminal && !hasOpenIncident ? (
                 <section
                   className={styles.incidentCard}
-                  aria-label="Xử lý sự cố ngoài hiện trường"
+                  aria-label="Báo cáo sự cố ngoài hiện trường"
                 >
                   <div className={styles.incidentTextGroup}>
-                    <span className={styles.incidentTitle}>Không thể tiếp tục công việc?</span>
+                    <span className={styles.incidentTitle}>Gặp sự cố ngoài hiện trường?</span>
                     <span className={styles.incidentDescription}>
-                      Chỉ sử dụng khi khách hủy tại chỗ hoặc phát sinh sự cố bất khả kháng.
+                      Báo cáo ngay để điều phối viên thay người (Reassign) hoặc xử lý hủy chuyến.
                     </span>
                   </div>
 
@@ -1019,9 +1050,10 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                     variant="danger"
                     touchSize="field"
                     icon={<ShieldAlert size={18} aria-hidden="true" />}
-                    onClick={() => setIsAbandonDialogOpen(true)}
+                    disabled={isOffline}
+                    onClick={() => setIsIncidentModalOpen(true)}
                   >
-                    Bỏ dở công việc
+                    Báo cáo sự cố
                   </Button>
                 </section>
               ) : null}
@@ -1069,20 +1101,45 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
         onCancel={() => setSoftWarning(null)}
       />
 
-      <ConfirmDialog
-        open={isAbandonDialogOpen}
-        severity="danger"
-        title="Xác nhận bỏ dở công việc"
-        description="Thao tác này sẽ đánh dấu công việc là Đã hủy và đồng bộ về điều phối viên. Vui lòng ghi rõ lý do hiện trường."
-        requireReason
-        minReasonLength={5}
-        reasonLabel="Lý do bỏ dở công việc"
-        reasonPlaceholder="VD: Khách vắng mặt quá 30 phút và không liên lạc được..."
-        confirmText="Xác nhận bỏ dở"
+      <Modal
+        title="Báo cáo sự cố ngoài hiện trường"
+        open={isIncidentModalOpen}
+        onCancel={() => setIsIncidentModalOpen(false)}
+        okText="Gửi báo cáo sự cố"
         cancelText="Quay lại"
-        onConfirm={handleConfirmAbandon}
-        onCancel={() => setIsAbandonDialogOpen(false)}
-      />
+        okButtonProps={{ danger: true }}
+        confirmLoading={isSubmittingIncident}
+        onOk={handleReportIncident}
+      >
+        <Stack gap="sm">
+          <Alert
+            type="warning"
+            showIcon
+            message="Tiến độ chuyến sẽ tạm khóa cho tới khi điều phối viên điều người thay thế hoặc chốt hủy chuyến."
+          />
+          <div>
+            <label style={{ fontWeight: 600, display: 'block', marginBottom: 4 }}>
+              Loại sự cố
+            </label>
+            <Input
+              value={incidentReason}
+              onChange={(e) => setIncidentReason(e.target.value)}
+              placeholder="VD: Xe thủng lốp, tai nạn, nhân sự gặp sự cố..."
+            />
+          </div>
+          <div>
+            <label style={{ fontWeight: 600, display: 'block', marginBottom: 4 }}>
+              Ghi chú chi tiết (không bắt buộc)
+            </label>
+            <Input.TextArea
+              rows={3}
+              value={incidentNote}
+              onChange={(e) => setIncidentNote(e.target.value)}
+              placeholder="Vị trí hiện tại hoặc tình trạng hàng hóa..."
+            />
+          </div>
+        </Stack>
+      </Modal>
 
       <Modal
         title="Giải trình trễ giờ hẹn lấy hàng"

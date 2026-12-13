@@ -8,6 +8,74 @@ export interface AuthenticatedRequest extends Request {
   user?: AuthPrincipal;
 }
 
+const PASSWORD_CHANGE_ALLOWED_PATHS = new Set([
+  '/api/auth/staff/change-password',
+  '/api/v1/auth/staff/change-password',
+  '/api/auth/logout',
+  '/api/v1/auth/logout',
+  '/api/auth/logout-all',
+  '/api/v1/auth/logout-all',
+  '/api/auth/me',
+  '/api/v1/auth/me',
+]);
+
+function isAllowedWhilePasswordChangeRequired(req: Request): boolean {
+  const fullPath = `${req.baseUrl || ''}${req.path || ''}`.replace(/\/+$/, '');
+  return PASSWORD_CHANGE_ALLOWED_PATHS.has(fullPath);
+}
+
+async function attachStaffPrincipal(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+  staff: {
+    id: string;
+    phone: string;
+    displayName: string;
+    role: string;
+    status: string;
+    mustChangePassword?: boolean;
+    avatarKey?: string | null;
+  },
+  sid?: string
+): Promise<void> {
+  if (staff.status === 'INACTIVE') {
+    await revokeAllActorSessions('STAFF', staff.id, 'STAFF_INACTIVE').catch(() => {});
+    res.status(403).json({
+      success: false,
+      error: {
+        code: 'STAFF_INACTIVE',
+        message: 'Tài khoản nhân sự đã bị vô hiệu hóa.',
+      },
+    });
+    return;
+  }
+
+  const mustChangePassword = Boolean(staff.mustChangePassword);
+  if (mustChangePassword && !isAllowedWhilePasswordChangeRequired(req)) {
+    res.status(403).json({
+      success: false,
+      error: {
+        code: 'PASSWORD_CHANGE_REQUIRED',
+        message: 'Tài khoản nhân sự mới cần đổi mật khẩu lần đầu trước khi sử dụng hệ thống.',
+      },
+    });
+    return;
+  }
+
+  req.user = {
+    id: staff.id,
+    phone: staff.phone,
+    displayName: staff.displayName,
+    role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
+    status: staff.status as AuthPrincipal['status'],
+    mustChangePassword,
+    avatarKey: staff.avatarKey ?? null,
+    ...(sid ? { sid } : {}),
+  };
+  next();
+}
+
 /**
  * Authentication Middleware
  * Validates Bearer token from Authorization header and attaches principal to req.user.
@@ -84,26 +152,7 @@ export async function authenticateToken(
         return;
       }
 
-      if (staff.status === 'INACTIVE') {
-        res.status(403).json({
-          success: false,
-          error: {
-            code: 'STAFF_INACTIVE',
-            message: 'Tài khoản nhân sự đã bị vô hiệu hóa.',
-          },
-        });
-        return;
-      }
-
-      req.user = {
-        id: staff.id,
-        phone: staff.phone,
-        displayName: staff.displayName,
-        role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
-        status: staff.status,
-        avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
-      };
-      next();
+      await attachStaffPrincipal(req, res, next, staff);
       return;
     }
 
@@ -122,26 +171,7 @@ export async function authenticateToken(
         return;
       }
 
-      if (staff.status === 'INACTIVE') {
-        res.status(403).json({
-          success: false,
-          error: {
-            code: 'STAFF_INACTIVE',
-            message: 'Tài khoản nhân sự đã bị vô hiệu hóa.',
-          },
-        });
-        return;
-      }
-
-      req.user = {
-        id: staff.id,
-        phone: staff.phone,
-        displayName: staff.displayName,
-        role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
-        status: staff.status,
-        avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
-      };
-      next();
+      await attachStaffPrincipal(req, res, next, staff);
       return;
     }
 
@@ -150,26 +180,7 @@ export async function authenticateToken(
       const phone = token.replace('dev-token-', '');
       const staff = await prisma.staff.findUnique({ where: { phone } });
       if (staff) {
-        if (staff.status === 'INACTIVE') {
-          res.status(403).json({
-            success: false,
-            error: {
-              code: 'STAFF_INACTIVE',
-              message: 'Tài khoản nhân sự đã bị vô hiệu hóa.',
-            },
-          });
-          return;
-        }
-
-        req.user = {
-          id: staff.id,
-          phone: staff.phone,
-          displayName: staff.displayName,
-          role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
-          status: staff.status,
-          avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
-        };
-        next();
+        await attachStaffPrincipal(req, res, next, staff);
         return;
       }
 
@@ -241,28 +252,7 @@ export async function authenticateToken(
               return;
             }
 
-            if (staff.status === 'INACTIVE') {
-              await revokeAllActorSessions('STAFF', staff.id, 'STAFF_INACTIVE').catch(() => {});
-              res.status(403).json({
-                success: false,
-                error: {
-                  code: 'STAFF_INACTIVE',
-                  message: 'Tài khoản nhân sự đã bị vô hiệu hóa.',
-                },
-              });
-              return;
-            }
-
-            req.user = {
-              id: staff.id,
-              phone: staff.phone,
-              displayName: staff.displayName,
-              role: staff.role === 'COORDINATOR' ? 'coordinator' : 'staff',
-              status: staff.status,
-              avatarKey: (staff as { avatarKey?: string | null }).avatarKey ?? null,
-              sid: payload.sid,
-            };
-            next();
+            await attachStaffPrincipal(req, res, next, staff, payload.sid);
             return;
           }
         }

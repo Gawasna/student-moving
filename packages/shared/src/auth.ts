@@ -162,6 +162,7 @@ export interface AuthPrincipal {
   displayName: string;
   role: AuthRole;
   status?: StaffStatus;
+  mustChangePassword?: boolean;
   avatarKey?: string | null;
   sid?: string;
 }

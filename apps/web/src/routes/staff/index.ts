@@ -1,4 +1,5 @@
 export * from './StaffEntryPage';
+export * from './StaffForceChangePasswordView';
 export * from './RoleOption';
 export * from './StaffAuthForm';
 export * from './workspace/StaffWorkspace';

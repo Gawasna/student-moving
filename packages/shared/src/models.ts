@@ -10,6 +10,7 @@ import {
   ItemCondition,
   ItemReconciliationStatus,
   ItemSource,
+  JobIncidentStatus,
   JobStatus,
   PriceAdjustmentStatus,
   PricingSource,
@@ -42,6 +43,7 @@ export interface StaffModel {
   displayName: string;
   role?: StaffRole;
   status: StaffStatus;
+  mustChangePassword?: boolean;
   avatarKey?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -192,6 +194,20 @@ export interface CompletionReceiptModel {
   signature?: SignatureModel | null;
 }
 
+export interface JobIncidentModel {
+  id: string;
+  jobId: string;
+  reportedByStaffId: string;
+  reportedByStaffName?: string;
+  reason: string;
+  note?: string | null;
+  status: JobIncidentStatus;
+  resolvedByCoordinatorId?: string | null;
+  resolvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface JobModel {
   id: string;
   bookingId: string;
@@ -223,6 +239,7 @@ export interface JobModel {
   completionReceipt?: CompletionReceiptModel | null;
   priceAdjustments?: PriceAdjustmentModel[];
   settlement?: EconomySettlementSummary | null;
+  activeIncident?: JobIncidentModel | null;
 }
 
 export interface OfflineJobRecord extends JobModel {

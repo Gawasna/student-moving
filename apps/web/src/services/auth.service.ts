@@ -39,6 +39,7 @@ export interface StaffProfile {
   displayName: string;
   role: 'STAFF' | 'COORDINATOR';
   status: 'ACTIVE' | 'INACTIVE';
+  mustChangePassword?: boolean;
   avatarKey?: string | null;
 }
 
@@ -849,6 +850,8 @@ class AuthService {
             displayName: json.data.user.displayName,
             role: staffRole,
             status: json.data.user.status || 'ACTIVE',
+            mustChangePassword: Boolean(json.data.user.mustChangePassword),
+            avatarKey: json.data.user.avatarKey ?? null,
           },
         };
 
@@ -923,6 +926,58 @@ class AuthService {
         error: {
           code: 'INVALID_CREDENTIALS',
           message: 'Thông tin đăng nhập nội bộ không chính xác hoặc nhân sự chưa được cấp quyền.',
+        },
+      };
+    }
+  }
+
+  async changeStaffPassword(payload: {
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<{
+    success: boolean;
+    requiresRelogin?: boolean;
+    message?: string;
+    error?: AuthError;
+  }> {
+    const session = this.getStaffSession();
+    if (!session?.token) {
+      return {
+        success: false,
+        error: { code: 'AUTH_REQUIRED', message: 'Phiên đăng nhập đã hết hạn.' },
+      };
+    }
+
+    try {
+      const res = await fetch(resolveApiPath('/api/v1/auth/staff/change-password'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return {
+          success: true,
+          requiresRelogin: Boolean(json.data?.requiresRelogin ?? true),
+          message: json.data?.message || 'Đổi mật khẩu thành công.',
+        };
+      }
+      return {
+        success: false,
+        error: {
+          code: json?.error?.code || 'CHANGE_PASSWORD_FAILED',
+          message: json?.error?.message || 'Không thể đổi mật khẩu.',
+        },
+      };
+    } catch {
+      return {
+        success: false,
+        error: {
+          code: 'NETWORK_ERROR',
+          message: 'Lỗi kết nối máy chủ. Vui lòng thử lại.',
         },
       };
     }

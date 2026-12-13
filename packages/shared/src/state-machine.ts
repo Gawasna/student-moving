@@ -151,6 +151,12 @@ export function canTransitionJob(
 
   // Transition to ABANDONED
   if (targetStatus === JobStatus.ABANDONED) {
+    if (options?.actorRole === StaffRole.STAFF || options?.actorRole === 'CUSTOMER') {
+      return {
+        allowed: false,
+        reason: 'Only COORDINATOR or SYSTEM can transition a job to ABANDONED',
+      };
+    }
     if (!ABANDONABLE_STATES.has(currentStatus)) {
       return {
         allowed: false,
