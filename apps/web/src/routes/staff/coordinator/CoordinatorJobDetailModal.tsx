@@ -1,18 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Input, InputNumber, Modal, Tag, message } from 'antd';
+import { Image, Input, InputNumber, Modal, Tag, message } from 'antd';
 import {
   AlertTriangle,
   Camera,
+  Check,
   CheckCircle2,
   Clock,
   MapPin,
   RefreshCw,
   ShieldAlert,
   User,
+  X,
 } from 'lucide-react';
 import {
   DelayStatus,
   EconomySettlementSummary,
+  EvidenceModel,
+  EvidenceReviewStatus,
   ItemReconciliationStatus,
   ItemSource,
   JobModel,
@@ -49,6 +53,10 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   const [settlement, setSettlement] = useState<EconomySettlementSummary | null>(null);
   const [editAmountById, setEditAmountById] = useState<Record<string, number>>({});
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [localEvidences, setLocalEvidences] = useState<EvidenceModel[]>([]);
+  const [reviewingEvidenceId, setReviewingEvidenceId] = useState<string | null>(null);
+  const [rejectingEvidenceId, setRejectingEvidenceId] = useState<string | null>(null);
+  const [rejectNote, setRejectNote] = useState<string>('');
 
   useEffect(() => {
     if (!job || !open) return;
@@ -67,6 +75,9 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
     if (!job) return;
     setNotifyMessage(job.staffDelayReason || '');
     setNotifyDelayMinutes(job.estimatedDelayMinutes || 15);
+    setLocalEvidences(job.evidences || []);
+    setRejectingEvidenceId(null);
+    setRejectNote('');
   }, [job]);
 
   useEffect(() => {
@@ -107,8 +118,37 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   const staffName = job.assignedStaff?.displayName || 'Chưa phân công nhân sự';
   const staffPhone = job.assignedStaff?.phone || '';
   const items = job.items || [];
-  const evidences = job.evidences || [];
+  const evidences = localEvidences;
   const incidents = coordJob.incidents || [];
+
+  const handleReviewEvidence = async (
+    evidenceId: string,
+    status: 'VERIFIED' | 'REJECTED',
+    note?: string
+  ) => {
+    try {
+      setReviewingEvidenceId(evidenceId);
+      const res = await bookingService.reviewJobEvidence(job.id, evidenceId, {
+        status,
+        ...(note ? { reviewNote: note } : {}),
+      });
+      if (!res.success || !res.data?.evidence) {
+        message.error(res.error?.message || 'Không thể cập nhật trạng thái đối soát');
+        return;
+      }
+      const updated = res.data.evidence;
+      setLocalEvidences((prev) => prev.map((ev) => (ev.id === evidenceId ? updated : ev)));
+      setRejectingEvidenceId(null);
+      setRejectNote('');
+      message.success(
+        status === EvidenceReviewStatus.VERIFIED
+          ? 'Đã duyệt bằng chứng ảnh'
+          : 'Đã ghi nhận từ chối đối soát nội bộ'
+      );
+    } finally {
+      setReviewingEvidenceId(null);
+    }
+  };
 
   const hasVersionMismatch =
     typeof coordJob.serverVersion === 'number' && coordJob.serverVersion !== job.version;
@@ -591,23 +631,171 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
                     <Camera size={13} aria-hidden="true" />
                     <span>{evidences.length} ảnh đã đồng bộ</span>
                   </span>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--ds-space-2)' }}>
-                    {evidences.map((ev) =>
-                      evidenceUrls[ev.id] ? (
-                        <img
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ds-space-2)' }}>
+                    {evidences.map((ev) => {
+                      const reviewStatus = ev.reviewStatus ?? EvidenceReviewStatus.PENDING;
+                      const linkedItem = ev.itemId
+                        ? items.find((item) => item.id === ev.itemId)
+                        : undefined;
+                      const isRejecting = rejectingEvidenceId === ev.id;
+                      const isBusy = reviewingEvidenceId === ev.id;
+                      return (
+                        <div
                           key={ev.id}
-                          src={evidenceUrls[ev.id]}
-                          alt={`Bằng chứng ${ev.type}`}
                           style={{
-                            width: 64,
-                            height: 64,
-                            objectFit: 'cover',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 'var(--ds-space-2)',
+                            padding: 'var(--ds-space-2)',
                             borderRadius: 'var(--ds-radius-sm)',
                             border: '1px solid var(--ds-color-border)',
+                            background: 'var(--ds-color-surface)',
                           }}
-                        />
-                      ) : null
-                    )}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 'var(--ds-space-2)',
+                            }}
+                          >
+                            {evidenceUrls[ev.id] ? (
+                              <Image
+                                src={evidenceUrls[ev.id]}
+                                alt={`Bằng chứng ${ev.type}`}
+                                width={56}
+                                height={56}
+                                style={{
+                                  objectFit: 'cover',
+                                  borderRadius: 'var(--ds-radius-sm)',
+                                }}
+                              />
+                            ) : (
+                              <div
+                                style={{
+                                  width: 56,
+                                  height: 56,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: 'var(--ds-font-size-xs)',
+                                  borderRadius: 'var(--ds-radius-sm)',
+                                  border: '1px solid var(--ds-color-border)',
+                                }}
+                              >
+                                {ev.type}
+                              </div>
+                            )}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                }}
+                              >
+                                <Tag>{ev.type}</Tag>
+                                <Tag
+                                  color={
+                                    reviewStatus === EvidenceReviewStatus.VERIFIED
+                                      ? 'success'
+                                      : reviewStatus === EvidenceReviewStatus.REJECTED
+                                        ? 'error'
+                                        : 'default'
+                                  }
+                                >
+                                  {reviewStatus === EvidenceReviewStatus.VERIFIED
+                                    ? 'Đã duyệt'
+                                    : reviewStatus === EvidenceReviewStatus.REJECTED
+                                      ? 'Từ chối'
+                                      : 'Chờ đối soát'}
+                                </Tag>
+                              </div>
+                              <div className={styles.modalMutedText} style={{ marginTop: 2 }}>
+                                {linkedItem ? `${linkedItem.name} · ` : ''}
+                                {formatSchedule(ev.capturedAt)}
+                              </div>
+                              {ev.reviewNote ? (
+                                <div
+                                  style={{
+                                    marginTop: 4,
+                                    fontSize: 'var(--ds-font-size-xs)',
+                                    color:
+                                      reviewStatus === EvidenceReviewStatus.REJECTED
+                                        ? 'var(--ds-color-danger, #dc2626)'
+                                        : 'var(--ds-color-text-secondary)',
+                                  }}
+                                >
+                                  Ghi chú đối soát: {ev.reviewNote}
+                                </div>
+                              ) : null}
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                              <Button
+                                size="small"
+                                variant={
+                                  reviewStatus === EvidenceReviewStatus.VERIFIED
+                                    ? 'primary'
+                                    : 'secondary'
+                                }
+                                loading={isBusy}
+                                disabled={isBusy}
+                                icon={<Check size={14} aria-hidden="true" />}
+                                onClick={() =>
+                                  void handleReviewEvidence(ev.id, EvidenceReviewStatus.VERIFIED)
+                                }
+                              >
+                                Duyệt
+                              </Button>
+                              <Button
+                                size="small"
+                                variant="danger"
+                                disabled={isBusy}
+                                icon={<X size={14} aria-hidden="true" />}
+                                onClick={() => {
+                                  setRejectingEvidenceId(isRejecting ? null : ev.id);
+                                  setRejectNote(ev.reviewNote || '');
+                                }}
+                              >
+                                Từ chối
+                              </Button>
+                            </div>
+                          </div>
+                          {isRejecting ? (
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 'var(--ds-space-2)',
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Input
+                                size="small"
+                                placeholder="Nhập lý do từ chối (bắt buộc để nhân viên chụp bù)..."
+                                value={rejectNote}
+                                onChange={(e) => setRejectNote(e.target.value)}
+                              />
+                              <Button
+                                size="small"
+                                variant="danger"
+                                loading={isBusy}
+                                disabled={isBusy || !rejectNote.trim()}
+                                onClick={() =>
+                                  void handleReviewEvidence(
+                                    ev.id,
+                                    EvidenceReviewStatus.REJECTED,
+                                    rejectNote.trim()
+                                  )
+                                }
+                              >
+                                Xác nhận
+                              </Button>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ) : (

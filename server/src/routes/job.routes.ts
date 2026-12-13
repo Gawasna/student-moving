@@ -11,6 +11,8 @@ import {
   JobAdjustmentsResponse,
   JobModel,
   JobStatus,
+  ReviewEvidenceRequest,
+  ReviewEvidenceResponse,
   StaffCandidateDto,
   StaffConfirmAdjustmentOnDeviceRequest,
   StaffDelayExplanationRequest,
@@ -49,6 +51,7 @@ import {
   listDispatchStaffCandidates,
   mapJobToModel,
   reopenJobByCoordinator,
+  reviewJobEvidence,
   updateJobStatus,
   upsertItemInspection,
 } from '../services/job-mutation.service';
@@ -225,6 +228,25 @@ jobRouter.post(
       res.status(201).json({ success: true, data: evidence });
     } catch (error) {
       handleJobError(res, error, 'ATTACH_EVIDENCE_FAILED');
+    }
+  }
+);
+
+// PATCH /api/jobs/:id/evidences/:evidenceId/review
+jobRouter.patch(
+  '/:id/evidences/:evidenceId/review',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<ReviewEvidenceResponse>>) => {
+    try {
+      const evidence = await reviewJobEvidence(
+        req.params.id,
+        req.params.evidenceId,
+        req.user!,
+        (req.body || {}) as ReviewEvidenceRequest
+      );
+      res.json({ success: true, data: { evidence } });
+    } catch (error) {
+      handleJobError(res, error, 'REVIEW_EVIDENCE_FAILED');
     }
   }
 );

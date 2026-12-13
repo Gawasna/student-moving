@@ -16,6 +16,7 @@ import {
   DispatchBookingRequest,
   EconomyBulkyItemInput,
   EvidenceModel,
+  EvidenceReviewStatus,
   EvidenceType,
   InspectItemRequest,
   InspectionCheckpoint,
@@ -29,6 +30,7 @@ import {
   NotificationRecipientType,
   NotificationType,
   PriceAdjustmentStatus,
+  ReviewEvidenceRequest,
   STAFF_JOB_CONFLICT_WINDOW_HOURS,
   StaffCandidateDto,
   StaffDutyStatus,
@@ -107,6 +109,29 @@ export function mapCompletionReceiptToModel(receipt: any): CompletionReceiptMode
           updatedAt: receipt.signature.updatedAt.toISOString(),
         }
       : null,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapEvidenceToModel(e: any): EvidenceModel {
+  return {
+    id: e.id,
+    jobId: e.jobId,
+    itemId: e.itemId,
+    capturedByStaffId: e.capturedByStaffId ?? null,
+    type: e.type as EvidenceType,
+    storageKey: e.storageKey,
+    mimeType: e.mimeType,
+    fileSize: Number(e.fileSize),
+    capturedAt: e.capturedAt.toISOString(),
+    latitude: e.latitude !== null && e.latitude !== undefined ? Number(e.latitude) : null,
+    longitude: e.longitude !== null && e.longitude !== undefined ? Number(e.longitude) : null,
+    reviewStatus: (e.reviewStatus as EvidenceReviewStatus) ?? EvidenceReviewStatus.PENDING,
+    reviewNote: e.reviewNote ?? null,
+    reviewedByCoordinatorId: e.reviewedByCoordinatorId ?? null,
+    reviewedAt: e.reviewedAt ? e.reviewedAt.toISOString() : null,
+    createdAt: e.createdAt.toISOString(),
+    updatedAt: e.updatedAt.toISOString(),
   };
 }
 
@@ -238,21 +263,7 @@ export function mapJobToModel(j: any): JobModel {
       })),
     })),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    evidences: (j.evidences || []).map((e: any) => ({
-      id: e.id,
-      jobId: e.jobId,
-      itemId: e.itemId,
-      capturedByStaffId: e.capturedByStaffId ?? null,
-      type: e.type,
-      storageKey: e.storageKey,
-      mimeType: e.mimeType,
-      fileSize: Number(e.fileSize),
-      capturedAt: e.capturedAt.toISOString(),
-      latitude: e.latitude !== null && e.latitude !== undefined ? Number(e.latitude) : null,
-      longitude: e.longitude !== null && e.longitude !== undefined ? Number(e.longitude) : null,
-      createdAt: e.createdAt.toISOString(),
-      updatedAt: e.updatedAt.toISOString(),
-    })),
+    evidences: (j.evidences || []).map(mapEvidenceToModel),
     completionReceipt: mapCompletionReceiptToModel(j.completionReceipt),
     priceAdjustments: Array.isArray(j.priceAdjustments)
       ? j.priceAdjustments.map(mapPriceAdjustmentToModel)
@@ -1276,21 +1287,65 @@ export async function attachJobEvidence(
       })
     : await prisma.evidence.create({ data: evidenceData });
 
-  return {
-    id: evidence.id,
-    jobId: evidence.jobId,
-    itemId: evidence.itemId,
-    capturedByStaffId: evidence.capturedByStaffId,
-    type: evidence.type as EvidenceType,
-    storageKey: evidence.storageKey,
-    mimeType: evidence.mimeType,
-    fileSize: Number(evidence.fileSize),
-    capturedAt: evidence.capturedAt.toISOString(),
-    latitude: evidence.latitude !== null ? Number(evidence.latitude) : null,
-    longitude: evidence.longitude !== null ? Number(evidence.longitude) : null,
-    createdAt: evidence.createdAt.toISOString(),
-    updatedAt: evidence.updatedAt.toISOString(),
-  };
+  return mapEvidenceToModel(evidence);
+}
+
+/** Review or reject a job evidence for internal reconciliation without blocking job progress. */
+export async function reviewJobEvidence(
+  jobId: string,
+  evidenceId: string,
+  actor: AuthPrincipal,
+  dto: ReviewEvidenceRequest
+): Promise<EvidenceModel> {
+  if (actor.role !== 'coordinator') {
+    throw new JobMutationError(403, 'FORBIDDEN', 'Only coordinators can review job evidence');
+  }
+
+  if (
+    dto.status !== EvidenceReviewStatus.VERIFIED &&
+    dto.status !== EvidenceReviewStatus.REJECTED
+  ) {
+    throw new JobMutationError(
+      400,
+      'VALIDATION_ERROR',
+      'status must be VERIFIED or REJECTED'
+    );
+  }
+
+  const trimmedNote = typeof dto.reviewNote === 'string' ? dto.reviewNote.trim() : '';
+  if (dto.status === EvidenceReviewStatus.REJECTED && !trimmedNote) {
+    throw new JobMutationError(
+      400,
+      'VALIDATION_ERROR',
+      'reviewNote is required when rejecting evidence'
+    );
+  }
+
+  const existing = await prisma.evidence.findUnique({
+    where: { id: evidenceId },
+  });
+  if (!existing || existing.jobId !== jobId) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Evidence ${evidenceId} not found on job ${jobId}`);
+  }
+
+  const updated = await prisma.evidence.update({
+    where: { id: evidenceId },
+    data: {
+      reviewStatus: dto.status,
+      reviewNote: trimmedNote || null,
+      reviewedByCoordinatorId: actor.id,
+      reviewedAt: new Date(),
+    },
+  });
+
+  jobLogger.info('Evidence reviewed', {
+    jobId,
+    evidenceId,
+    reviewStatus: dto.status,
+    coordinatorId: actor.id,
+  });
+
+  return mapEvidenceToModel(updated);
 }
 
 function decodeSignatureBase64(input: string): { buffer: Buffer; mimeType: string; ext: string } {

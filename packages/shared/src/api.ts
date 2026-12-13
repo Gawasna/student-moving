@@ -1,6 +1,7 @@
 import {
   BookingStatus,
   DelayStatus,
+  EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
@@ -27,6 +28,7 @@ import {
   BookingModel,
   CompletionReceiptModel,
   CustomerModel,
+  CustomerEvidenceModel,
   EvidenceModel,
   ItemInspectionModel,
   ItemModel,
@@ -354,6 +356,15 @@ export interface AttachEvidenceRequest {
   longitude?: number | null;
 }
 
+export interface ReviewEvidenceRequest {
+  status: Extract<EvidenceReviewStatus, 'VERIFIED' | 'REJECTED'>;
+  reviewNote?: string;
+}
+
+export interface ReviewEvidenceResponse {
+  evidence: EvidenceModel;
+}
+
 export interface FileUploadResponse {
   storageKey: string;
   mimeType: string;
@@ -427,7 +438,7 @@ export interface CustomerBookingChecklistStaffDto {
 
 export interface CustomerBookingChecklistDto {
   items: ItemModel[];
-  evidences: EvidenceModel[];
+  evidences: CustomerEvidenceModel[];
   assignedStaffList: CustomerBookingChecklistStaffDto[];
 }
 

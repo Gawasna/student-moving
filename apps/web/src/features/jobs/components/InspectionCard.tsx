@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Alert, Tag } from 'antd';
 import { AlertTriangle, Camera, Check, Pencil, Trash2, X } from 'lucide-react';
 import {
+  EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
@@ -328,33 +329,74 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
         </div>
 
         {evidences.length > 0 && (
-          <div className={styles.thumbnailStrip}>
-            {evidences.map((ev) => {
-              const src = evidenceUrls[ev.id];
-              return src ? (
-                <img
-                  key={ev.id}
-                  src={src}
-                  alt={`Bằng chứng ${ev.type}`}
-                  className={styles.thumbnailItem}
+          <>
+            <div className={styles.thumbnailStrip}>
+              {evidences.map((ev) => {
+                const src = evidenceUrls[ev.id];
+                const isRejected = ev.reviewStatus === EvidenceReviewStatus.REJECTED;
+                const isVerified = ev.reviewStatus === EvidenceReviewStatus.VERIFIED;
+                return (
+                  <div
+                    key={ev.id}
+                    style={{
+                      position: 'relative',
+                      display: 'inline-block',
+                      borderRadius: 'var(--ds-radius-sm)',
+                      outline: isRejected ? '2px solid var(--ds-color-danger, #dc2626)' : undefined,
+                    }}
+                  >
+                    {src ? (
+                      <img
+                        src={src}
+                        alt={`Bằng chứng ${ev.type}`}
+                        className={styles.thumbnailItem}
+                      />
+                    ) : (
+                      <div
+                        className={styles.thumbnailItem}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 'var(--font-size-caption)',
+                          color: 'var(--color-text-secondary)',
+                        }}
+                      >
+                        {ev.type}
+                      </div>
+                    )}
+                    {(isRejected || isVerified) && (
+                      <Tag
+                        color={isRejected ? 'error' : 'success'}
+                        style={{
+                          position: 'absolute',
+                          bottom: 2,
+                          left: 2,
+                          margin: 0,
+                          fontSize: 10,
+                          lineHeight: '14px',
+                          padding: '0 4px',
+                        }}
+                      >
+                        {isRejected ? 'Chụp lại' : 'Đã duyệt'}
+                      </Tag>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {evidences
+              .filter((ev) => ev.reviewStatus === EvidenceReviewStatus.REJECTED)
+              .map((ev) => (
+                <Alert
+                  key={`rejected-${ev.id}`}
+                  type="error"
+                  showIcon
+                  message="Ảnh đối soát bị từ chối — cần chụp bổ sung"
+                  description={ev.reviewNote || 'Điều phối viên yêu cầu chụp lại ảnh rõ hơn.'}
                 />
-              ) : (
-                <div
-                  key={ev.id}
-                  className={styles.thumbnailItem}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 'var(--font-size-caption)',
-                    color: 'var(--color-text-secondary)',
-                  }}
-                >
-                  {ev.type}
-                </div>
-              );
-            })}
-          </div>
+              ))}
+          </>
         )}
       </Stack>
     </Box>

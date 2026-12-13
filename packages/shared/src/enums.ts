@@ -82,6 +82,14 @@ export const EvidenceType = {
 } as const;
 export type EvidenceType = (typeof EvidenceType)[keyof typeof EvidenceType];
 
+export const EvidenceReviewStatus = {
+  PENDING: 'PENDING',
+  VERIFIED: 'VERIFIED',
+  REJECTED: 'REJECTED',
+} as const;
+export type EvidenceReviewStatus =
+  (typeof EvidenceReviewStatus)[keyof typeof EvidenceReviewStatus];
+
 export const SyncStatus = {
   LOCAL: 'LOCAL',
   PENDING_SYNC: 'PENDING_SYNC',

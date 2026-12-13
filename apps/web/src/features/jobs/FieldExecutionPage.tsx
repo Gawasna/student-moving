@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   DelayStatus,
+  EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
@@ -119,6 +120,12 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   } | null>(null);
 
   const [evidenceUrls, setEvidenceUrls] = useState<Record<string, string>>({});
+  const [softWarning, setSoftWarning] = useState<{
+    title: string;
+    description: string;
+    confirmText: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   const { data: bundle, isLoading, error: loadError } = useDexieLiveQuery(
     () => fieldExecutionService.getJobBundle(propJob.id),
@@ -422,24 +429,95 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     }
   };
 
-  const handleProceedToDelivery = async () => {
+  const rejectedEvidences = useMemo(
+    () => evidences.filter((ev) => ev.reviewStatus === EvidenceReviewStatus.REJECTED),
+    [evidences]
+  );
+
+  const executeStartTransit = async () => {
     try {
       setActionError(null);
       if (activeJob.status === JobStatus.IN_PROGRESS) {
         await fieldExecutionService.advanceJobStatusOffline(activeJob.id, JobStatus.PICKUP_COMPLETED);
         await fieldExecutionService.advanceJobStatusOffline(activeJob.id, JobStatus.IN_TRANSIT);
-        await fieldExecutionService.advanceJobStatusOffline(activeJob.id, JobStatus.DELIVERY_INSPECTION);
       } else if (activeJob.status === JobStatus.PICKUP_COMPLETED) {
         await fieldExecutionService.advanceJobStatusOffline(activeJob.id, JobStatus.IN_TRANSIT);
-        await fieldExecutionService.advanceJobStatusOffline(activeJob.id, JobStatus.DELIVERY_INSPECTION);
-      } else if (activeJob.status === JobStatus.IN_TRANSIT) {
-        await fieldExecutionService.advanceJobStatusOffline(activeJob.id, JobStatus.DELIVERY_INSPECTION);
       }
-      markLocalSaved('Đã chuyển sang giai đoạn đối chiếu bàn giao');
+      markLocalSaved('Đã hoàn tất lấy hàng & bắt đầu vận chuyển');
       setStep(3);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Không thể chuyển sang bước bàn giao');
+      setActionError(err instanceof Error ? err.message : 'Không thể bắt đầu vận chuyển');
     }
+  };
+
+  const handleStartTransit = async () => {
+    const warnings: string[] = [];
+    const hasPickupPhoto = evidences.some((ev) => ev.type === EvidenceType.PICKUP);
+    if (!hasPickupPhoto) {
+      warnings.push('Chưa có ảnh chụp lúc lấy hàng (PICKUP).');
+    }
+    const uninspectedPickupCount = items.filter(
+      (item) => !inspectionLookup.get(item.id)?.pickup
+    ).length;
+    if (uninspectedPickupCount > 0) {
+      warnings.push(`Còn ${uninspectedPickupCount} món chưa kiểm định lúc lấy hàng.`);
+    }
+
+    if (warnings.length > 0) {
+      setSoftWarning({
+        title: 'Thiếu dữ liệu đối chiếu điểm lấy',
+        description: `${warnings.join(' ')} Bạn vẫn có thể tiếp tục bắt đầu vận chuyển nếu tình huống hiện trường cần thiết.`,
+        confirmText: 'Vẫn bắt đầu vận chuyển',
+        onConfirm: executeStartTransit,
+      });
+      return;
+    }
+
+    await executeStartTransit();
+  };
+
+  const handleArriveAtDelivery = async () => {
+    try {
+      setActionError(null);
+      if (activeJob.status === JobStatus.IN_TRANSIT) {
+        await fieldExecutionService.advanceJobStatusOffline(
+          activeJob.id,
+          JobStatus.DELIVERY_INSPECTION
+        );
+      }
+      markLocalSaved('Đã ghi nhận tới điểm giao & mở kiểm tra bàn giao');
+      setStep(3);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể chuyển sang kiểm tra bàn giao');
+    }
+  };
+
+  const handleGoToHandover = () => {
+    const warnings: string[] = [];
+    const hasDeliveryPhoto = evidences.some((ev) => ev.type === EvidenceType.DELIVERY);
+    if (!hasDeliveryPhoto) {
+      warnings.push('Chưa có ảnh chụp lúc bàn giao (DELIVERY).');
+    }
+    const uninspectedDeliveryCount = items.filter(
+      (item) => !inspectionLookup.get(item.id)?.delivery
+    ).length;
+    if (uninspectedDeliveryCount > 0) {
+      warnings.push(`Còn ${uninspectedDeliveryCount} món chưa kiểm định lúc bàn giao.`);
+    }
+
+    if (warnings.length > 0) {
+      setSoftWarning({
+        title: 'Thiếu dữ liệu đối chiếu bàn giao',
+        description: `${warnings.join(' ')} Bạn vẫn có thể chuyển sang bước ký nhận nếu cần.`,
+        confirmText: 'Vẫn sang ký nhận',
+        onConfirm: async () => {
+          setStep(4);
+        },
+      });
+      return;
+    }
+
+    setStep(4);
   };
 
   const handleCompleteJob = async (payload: {
@@ -513,7 +591,9 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
       : step === 2
         ? 'Kiểm kê & Kiểm định (Pickup)'
         : step === 3
-          ? 'Đối chiếu bàn giao (Delivery)'
+          ? activeJob.status === JobStatus.IN_TRANSIT
+            ? 'Đang vận chuyển đến điểm giao'
+            : 'Đối chiếu bàn giao (Delivery)'
           : activeJob.status === JobStatus.COMPLETED
             ? 'Đã hoàn tất công việc'
             : 'Ký nhận & Hoàn tất dịch vụ';
@@ -524,7 +604,9 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
       : step === 2
         ? 'Ghi nhận danh sách đồ đạc, đánh giá tình trạng và chụp ảnh hiện trường.'
         : step === 3
-          ? 'Đối chiếu tình trạng lúc giao hàng so với lúc nhận đồ.'
+          ? activeJob.status === JobStatus.IN_TRANSIT
+            ? 'Xác nhận khi xe đã tới địa chỉ giao hàng để bắt đầu kiểm tra bàn giao.'
+            : 'Đối chiếu tình trạng lúc giao hàng so với lúc nhận đồ.'
           : 'Thu thập chữ ký điện tử của sinh viên và hoàn tất biên bản.';
 
   const secondaryActions = (
@@ -573,20 +655,31 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     <Button
       variant="primary"
       touchSize="field"
-      onClick={handleProceedToDelivery}
+      onClick={handleStartTransit}
       icon={<ArrowRight size={18} aria-hidden="true" />}
     >
-      Hoàn tất lấy đồ &amp; Bàn giao
+      Hoàn tất lấy &amp; Bắt đầu vận chuyển
     </Button>
   ) : step === 3 ? (
-    <Button
-      variant="primary"
-      touchSize="field"
-      onClick={() => setStep(4)}
-      icon={<ArrowRight size={18} aria-hidden="true" />}
-    >
-      Đến bước ký nhận
-    </Button>
+    activeJob.status === JobStatus.IN_TRANSIT ? (
+      <Button
+        variant="primary"
+        touchSize="field"
+        onClick={handleArriveAtDelivery}
+        icon={<MapPin size={18} aria-hidden="true" />}
+      >
+        Đã tới điểm giao &amp; Kiểm tra
+      </Button>
+    ) : (
+      <Button
+        variant="primary"
+        touchSize="field"
+        onClick={handleGoToHandover}
+        icon={<ArrowRight size={18} aria-hidden="true" />}
+      >
+        Đến bước ký nhận
+      </Button>
+    )
   ) : undefined;
 
   return (
@@ -606,6 +699,17 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
           {localSave ? (
             <LocalSaveBadge label={localSave.label} savedAt={localSave.savedAt} />
           ) : null}
+
+          {!isTerminal && rejectedEvidences.length > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              message={`Có ${rejectedEvidences.length} ảnh bằng chứng bị điều phối viên từ chối đối soát`}
+              description={rejectedEvidences
+                .map((ev) => `${ev.type}: ${ev.reviewNote || 'Cần chụp bổ sung'}`)
+                .join(' · ')}
+            />
+          )}
 
           {localSyncStatus === SyncStatus.CONFLICT && conflictOps.length === 0 && (
             <Alert
@@ -836,7 +940,22 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
 
               {step === 3 && (
                 <Stack gap="md">
-                  {items.length === 0 ? (
+                  {activeJob.status === JobStatus.IN_TRANSIT ? (
+                    <Box padding="md" radius="md" border="default" surface="raised">
+                      <Stack gap="sm">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Navigation size={18} aria-hidden="true" />
+                          <strong>Đang trên đường vận chuyển đến điểm giao</strong>
+                        </div>
+                        <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
+                          {activeJob.etaAt
+                            ? `Dự kiến đến nơi lúc ${new Date(activeJob.etaAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}. `
+                            : ''}
+                          Khi tới điểm trả đồ, hãy bấm &quot;Đã tới điểm giao &amp; Kiểm tra&quot; bên dưới để ghi nhận thời điểm đến thực tế và mở danh sách đối chiếu.
+                        </p>
+                      </Stack>
+                    </Box>
+                  ) : items.length === 0 ? (
                     <EmptyState
                       title="Chưa có đồ đạc để đối chiếu"
                       description="Bạn có thể quay lại bước kiểm kê hoặc tiếp tục sang bước ký nhận hoàn tất."
@@ -933,6 +1052,21 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
         }}
         onSave={handleSaveCapturedPhoto}
         onCancel={() => setCapturePreview(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(softWarning)}
+        severity="warning"
+        title={softWarning?.title || ''}
+        description={softWarning?.description || ''}
+        confirmText={softWarning?.confirmText || 'Tiếp tục'}
+        cancelText="Quay lại kiểm tra"
+        onConfirm={async () => {
+          const fn = softWarning?.onConfirm;
+          setSoftWarning(null);
+          if (fn) await fn();
+        }}
+        onCancel={() => setSoftWarning(null)}
       />
 
       <ConfirmDialog

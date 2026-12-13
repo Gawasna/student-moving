@@ -15,6 +15,8 @@ import {
   DispatchBookingResponse,
   JobAdjustmentsResponse,
   PriceAdjustmentModel,
+  ReviewEvidenceRequest,
+  ReviewEvidenceResponse,
   StaffCandidateDto,
   StaffConfirmAdjustmentOnDeviceRequest,
   StaffDelayExplanationRequest,
@@ -535,6 +537,24 @@ class BookingService {
       },
       'RESOLVE_ADJUSTMENT_FAILED',
       'Không thể chốt khoản điều chỉnh giá.',
+    );
+  }
+
+  async reviewJobEvidence(
+    jobId: string,
+    evidenceId: string,
+    payload: ReviewEvidenceRequest,
+  ): Promise<BookingServiceResult<ReviewEvidenceResponse>> {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/evidences/${encodeURIComponent(evidenceId)}/review`,
+      'staff',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'REVIEW_EVIDENCE_FAILED',
+      'Không thể cập nhật trạng thái đối soát ảnh.',
     );
   }
 

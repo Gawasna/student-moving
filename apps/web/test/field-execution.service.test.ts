@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {
+  EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
@@ -242,5 +243,77 @@ describe('FieldExecutionService & SyncService (Dexie + fake-indexeddb)', () => {
     const updated = await db.syncQueue.get(inspectOp.operationId);
     assert.equal(updated?.status, SyncStatus.PENDING_SYNC);
     assert.equal((updated?.payload as { forceOverwrite?: boolean }).forceOverwrite, true);
+  });
+
+  it('syncs coordinator evidence reviewStatus and reviewNote into Dexie and initializes new photos as PENDING', async () => {
+    const localEv = await service.attachEvidenceOffline({
+      jobId: 'job-test-1',
+      type: EvidenceType.PICKUP,
+      data: 'data:image/jpeg;base64,/9j/4AAQ',
+      mimeType: 'image/jpeg',
+      staffId: 'staff-1',
+    });
+    assert.equal(localEv.reviewStatus, EvidenceReviewStatus.PENDING);
+
+    const now = new Date().toISOString();
+    const serverJob: JobModel = {
+      ...makeDemoJob('job-test-1'),
+      evidences: [
+        {
+          id: 'ev-server-rejected',
+          jobId: 'job-test-1',
+          itemId: null,
+          capturedByStaffId: 'staff-1',
+          type: EvidenceType.PICKUP,
+          storageKey: 'evidences/job-test-1/ev-server-rejected.jpg',
+          mimeType: 'image/jpeg',
+          fileSize: 2048,
+          capturedAt: now,
+          latitude: 16.0544,
+          longitude: 108.2022,
+          reviewStatus: EvidenceReviewStatus.REJECTED,
+          reviewNote: 'Ảnh mờ, vui lòng chụp lại góc rộng',
+          reviewedByCoordinatorId: 'coord-1',
+          reviewedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    };
+
+    await service.seedOrMergeServerJobs([serverJob]);
+    const bundle = await service.getJobBundle('job-test-1');
+    const syncedRejected = bundle.evidences.find((e) => e.id === 'ev-server-rejected');
+    assert.ok(syncedRejected);
+    assert.equal(syncedRejected.reviewStatus, EvidenceReviewStatus.REJECTED);
+    assert.equal(syncedRejected.reviewNote, 'Ảnh mờ, vui lòng chụp lại góc rộng');
+  });
+
+  it('supports two-milestone transitions (IN_PROGRESS -> PICKUP_COMPLETED -> IN_TRANSIT, then DELIVERY_INSPECTION)', async () => {
+    await service.advanceJobStatusOffline('job-test-1', JobStatus.PICKUP_COMPLETED);
+    await service.advanceJobStatusOffline('job-test-1', JobStatus.IN_TRANSIT);
+
+    let bundle = await service.getJobBundle('job-test-1');
+    assert.equal(bundle.job?.status, JobStatus.IN_TRANSIT);
+
+    const milestone1Statuses = new Set(
+      (await db.syncQueue.toArray())
+        .filter((op) => op.type === 'UPDATE_JOB_STATUS')
+        .map((op) => (op.payload as { status: JobStatus }).status)
+    );
+    assert.ok(milestone1Statuses.has(JobStatus.PICKUP_COMPLETED));
+    assert.ok(milestone1Statuses.has(JobStatus.IN_TRANSIT));
+    assert.equal(milestone1Statuses.has(JobStatus.DELIVERY_INSPECTION), false);
+
+    await service.advanceJobStatusOffline('job-test-1', JobStatus.DELIVERY_INSPECTION);
+    bundle = await service.getJobBundle('job-test-1');
+    assert.equal(bundle.job?.status, JobStatus.DELIVERY_INSPECTION);
+
+    const milestone2Statuses = new Set(
+      (await db.syncQueue.toArray())
+        .filter((op) => op.type === 'UPDATE_JOB_STATUS')
+        .map((op) => (op.payload as { status: JobStatus }).status)
+    );
+    assert.ok(milestone2Statuses.has(JobStatus.DELIVERY_INSPECTION));
   });
 });

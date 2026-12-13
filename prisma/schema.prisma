@@ -154,6 +154,12 @@ enum EvidenceType {
   OTHER
 }
 
+enum EvidenceReviewStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 enum PricingSource {
   MAP_ESTIMATE
   COORDINATOR_RECALCULATED
@@ -231,7 +237,8 @@ model Staff {
   attendanceLogs         StaffAttendanceLog[]
   createdItems           Item[]
   itemInspections        ItemInspection[]
-  capturedEvidences      Evidence[]
+  capturedEvidences      Evidence[]             @relation("EvidenceCapturedBy")
+  reviewedEvidences      Evidence[]             @relation("EvidenceReviewedBy")
   createdAdjustments     PriceAdjustment[]      @relation("AdjustmentCreatedBy")
   resolvedAdjustments    PriceAdjustment[]      @relation("AdjustmentResolvedBy")
 
@@ -454,18 +461,25 @@ model Evidence {
   mimeType          String       @map("mime_type") @db.VarChar(100)
   fileSize          BigInt       @map("file_size")
   capturedAt        DateTime     @default(now()) @map("captured_at") @db.Timestamptz
-  latitude          Decimal?     @db.Decimal(10, 7)
-  longitude         Decimal?     @db.Decimal(10, 7)
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  latitude                Decimal?             @db.Decimal(10, 7)
+  longitude               Decimal?             @db.Decimal(10, 7)
+  reviewStatus            EvidenceReviewStatus @default(PENDING) @map("review_status")
+  reviewNote              String?              @map("review_note") @db.Text
+  reviewedByCoordinatorId String?              @map("reviewed_by_coordinator_id") @db.Uuid
+  reviewedAt              DateTime?            @map("reviewed_at") @db.Timestamptz
+  createdAt               DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime             @updatedAt @map("updated_at") @db.Timestamptz
 
-  job             Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  item            Item?  @relation(fields: [itemId], references: [id], onDelete: SetNull)
-  capturedByStaff Staff? @relation(fields: [capturedByStaffId], references: [id], onDelete: SetNull)
+  job                   Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  item                  Item?  @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  capturedByStaff       Staff? @relation("EvidenceCapturedBy", fields: [capturedByStaffId], references: [id], onDelete: SetNull)
+  reviewedByCoordinator Staff? @relation("EvidenceReviewedBy", fields: [reviewedByCoordinatorId], references: [id], onDelete: SetNull)
 
   @@index([jobId])
+  @@index([jobId, reviewStatus])
   @@index([itemId])
   @@index([capturedByStaffId])
+  @@index([reviewedByCoordinatorId])
   @@map("evidences")
 }
 

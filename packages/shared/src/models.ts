@@ -4,6 +4,7 @@ import {
   BookingStatus,
   CustomerConfirmationMethod,
   DelayStatus,
+  EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
@@ -156,9 +157,18 @@ export interface EvidenceModel {
   capturedAt: string;
   latitude: number | null;
   longitude: number | null;
+  reviewStatus?: EvidenceReviewStatus;
+  reviewNote?: string | null;
+  reviewedByCoordinatorId?: string | null;
+  reviewedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export type CustomerEvidenceModel = Omit<
+  EvidenceModel,
+  'reviewStatus' | 'reviewNote' | 'reviewedByCoordinatorId' | 'reviewedAt'
+>;
 
 export interface SignatureModel {
   id: string;
