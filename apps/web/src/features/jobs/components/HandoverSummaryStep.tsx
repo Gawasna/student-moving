@@ -2,6 +2,9 @@ import React, { useRef, useState } from 'react';
 import { Alert } from 'antd';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, RefreshCw, UserCheck, Users } from 'lucide-react';
 import {
+  EndpointContact,
+  EndpointPresence,
+  EvidenceType,
   InspectionCheckpoint,
   ItemInspectionModel,
   ItemModel,
@@ -24,6 +27,8 @@ export interface HandoverSummaryStepProps {
   evidences: LocalEvidenceRecord[];
   confirmedByName: string;
   defaultSignerName: string;
+  dropoffPresence?: EndpointPresence;
+  dropoffContact?: EndpointContact | null;
   isOffline?: boolean;
   conflictCount?: number;
   teamStats?: TeamContributionStat[];
@@ -31,9 +36,9 @@ export interface HandoverSummaryStepProps {
   onRefreshTeamData?: () => Promise<void> | void;
   onComplete: (payload: {
     confirmedByName: string;
-    signerName: string;
+    signerName?: string;
     note?: string;
-    signatureDataUrl: string;
+    signatureDataUrl?: string;
   }) => Promise<void> | void;
   disabled?: boolean;
 }
@@ -44,6 +49,8 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
   evidences,
   confirmedByName,
   defaultSignerName,
+  dropoffPresence = EndpointPresence.CUSTOMER,
+  dropoffContact = null,
   isOffline = false,
   conflictCount = 0,
   teamStats = [],
@@ -70,9 +77,15 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
     return isConditionDegraded(pickup?.condition, delivery?.condition);
   });
 
-  const signoffBlocked = disabled || isOffline || conflictCount > 0;
+  const isUnattendedDropoff = dropoffPresence === EndpointPresence.UNATTENDED;
+  const hasDeliveryPhoto = evidences.some(
+    (e) => e.type === EvidenceType.DELIVERY || e.type === EvidenceType.OTHER
+  );
+  const signoffBlocked =
+    disabled || isOffline || conflictCount > 0 || (isUnattendedDropoff && !hasDeliveryPhoto);
 
   const validateSigner = (val: string): string | null => {
+    if (isUnattendedDropoff) return null;
     if (val.trim().length < 2) {
       return 'Họ tên sinh viên / người nhận ký phải có ít nhất 2 ký tự.';
     }
@@ -81,6 +94,26 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUnattendedDropoff) {
+      if (!hasDeliveryPhoto) {
+        setSubmitError('Bàn giao không tiếp xúc yêu cầu chụp ít nhất 1 ảnh bằng chứng tại điểm giao.');
+        return;
+      }
+      try {
+        setSubmitting(true);
+        setSubmitError(null);
+        await onComplete({
+          confirmedByName: confirmedByName.trim() || 'Nhân viên hiện trường',
+          note: note.trim() || undefined,
+        });
+      } catch (error) {
+        setSubmitError(error instanceof Error ? error.message : 'Không thể hoàn tất biên bản bàn giao.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const sErr = validateSigner(signerName);
     const hasDrawn = sigRef.current?.hasStrokes() ?? false;
     const sigErr = hasDrawn ? null : 'Vui lòng ký xác nhận vào khung chữ ký điện tử.';
@@ -208,23 +241,52 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
               </div>
             </FormField>
 
-            <FormField
-              label="Họ tên sinh viên / người nhận ký (Signer)"
-              error={signerError ?? undefined}
-              required
-            >
-              <Input
-                value={signerName}
-                onChange={(e) => {
-                  setSignerName(e.target.value);
-                  if (signerError) setSignerError(validateSigner(e.target.value));
-                }}
-                onBlur={() => setSignerError(validateSigner(signerName))}
-                placeholder="Nhập họ tên sinh viên ký nhận"
-                disabled={signoffBlocked || submitting}
-                style={{ minHeight: 44 }}
-              />
-            </FormField>
+            {isUnattendedDropoff ? (
+              <>
+                <Alert
+                  type={hasDeliveryPhoto ? 'info' : 'error'}
+                  showIcon
+                  message="Bàn giao không tiếp xúc (Xác nhận bằng ảnh hiện trường)"
+                  description={
+                    hasDeliveryPhoto
+                      ? 'Đầu giao không có người nhận trực tiếp. Hệ thống sử dụng ảnh bàn giao đã chụp để hoàn tất và gửi khách xác nhận từ xa.'
+                      : 'Vui lòng quay lại bước Giao hàng để chụp ít nhất 1 ảnh bằng chứng (DELIVERY) trước khi hoàn tất.'
+                  }
+                />
+              </>
+            ) : (
+              <>
+                {dropoffPresence === EndpointPresence.REPRESENTATIVE && dropoffContact && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message={`Người đại diện nhận hộ: ${dropoffContact.name} (${dropoffContact.phone})`}
+                    description="Người đại diện được khách ủy quyền ký xác nhận thay trên thiết bị."
+                  />
+                )}
+                <FormField
+                  label={
+                    dropoffPresence === EndpointPresence.REPRESENTATIVE
+                      ? 'Họ tên người đại diện ký nhận (Signer)'
+                      : 'Họ tên sinh viên / người nhận ký (Signer)'
+                  }
+                  error={signerError ?? undefined}
+                  required
+                >
+                  <Input
+                    value={signerName}
+                    onChange={(e) => {
+                      setSignerName(e.target.value);
+                      if (signerError) setSignerError(validateSigner(e.target.value));
+                    }}
+                    onBlur={() => setSignerError(validateSigner(signerName))}
+                    placeholder="Nhập họ tên người ký nhận"
+                    disabled={signoffBlocked || submitting}
+                    style={{ minHeight: 44 }}
+                  />
+                </FormField>
+              </>
+            )}
 
             <FormField label="Ghi chú bàn giao (tùy chọn)">
               <Input
@@ -236,14 +298,16 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
               />
             </FormField>
 
-            <SignatureCanvas
-              ref={sigRef}
-              error={signatureError}
-              disabled={signoffBlocked || submitting}
-              onChange={(drawn) => {
-                if (drawn && signatureError) setSignatureError(null);
-              }}
-            />
+            {!isUnattendedDropoff && (
+              <SignatureCanvas
+                ref={sigRef}
+                error={signatureError}
+                disabled={signoffBlocked || submitting}
+                onChange={(drawn) => {
+                  if (drawn && signatureError) setSignatureError(null);
+                }}
+              />
+            )}
 
             <Button
               htmlType="submit"

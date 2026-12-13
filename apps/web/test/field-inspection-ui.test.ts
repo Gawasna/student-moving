@@ -275,4 +275,83 @@ describe('Field Inspection & Signature UI (jsdom + Unit)', () => {
       assert.equal(matches, null, `Fake bracket glyphs found in ${file}: ${matches?.join(', ')}`);
     }
   });
+
+  it('HandoverSummaryStep allows signature-free completion in UNATTENDED dropoff mode when delivery photo exists', async () => {
+    const { HandoverSummaryStep } = await import(
+      '../src/features/jobs/components/HandoverSummaryStep.js'
+    );
+    const { EndpointPresence, EvidenceType, SyncStatus } = await import('@student-moving/shared');
+
+    let submittedPayload: any = null;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    // 1. Blocked when no delivery photo exists
+    await act(async () => {
+      root!.render(
+        React.createElement(HandoverSummaryStep, {
+          items: [],
+          inspections: [],
+          evidences: [],
+          confirmedByName: 'Nhan Vien B',
+          defaultSignerName: '',
+          dropoffPresence: EndpointPresence.UNATTENDED,
+          onComplete: (payload) => {
+            submittedPayload = payload;
+          },
+        })
+      );
+    });
+
+    assert.equal(container.querySelector('canvas'), null);
+    const form = container.querySelector('form')!;
+    await act(async () => {
+      form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    });
+    assert.equal(submittedPayload, null);
+
+    // 2. Succeeds without signature when a DELIVERY evidence exists
+    await act(async () => {
+      root!.render(
+        React.createElement(HandoverSummaryStep, {
+          items: [],
+          inspections: [],
+          evidences: [
+            {
+              id: 'ev-delivery-1',
+              jobId: 'job-1',
+              itemId: null,
+              type: EvidenceType.DELIVERY,
+              storageKey: 'evidences/job-1/deliv.jpg',
+              mimeType: 'image/jpeg',
+              fileSize: 1024,
+              capturedAt: new Date().toISOString(),
+              latitude: null,
+              longitude: null,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+              isUploaded: true,
+              localSyncStatus: SyncStatus.SYNCED,
+            },
+          ],
+          confirmedByName: 'Nhan Vien B',
+          defaultSignerName: '',
+          dropoffPresence: EndpointPresence.UNATTENDED,
+          onComplete: (payload) => {
+            submittedPayload = payload;
+          },
+        })
+      );
+    });
+
+    await act(async () => {
+      container!.querySelector('form')!.dispatchEvent(
+        new dom.window.Event('submit', { bubbles: true, cancelable: true })
+      );
+    });
+    assert.ok(submittedPayload);
+    assert.equal(submittedPayload.confirmedByName, 'Nhan Vien B');
+    assert.equal(submittedPayload.signatureDataUrl, undefined);
+  });
 });

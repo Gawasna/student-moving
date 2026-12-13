@@ -16,6 +16,8 @@ import {
   DispatchBookingRequest,
   DisputeStatus,
   EconomyBulkyItemInput,
+  EndpointContact,
+  EndpointPresence,
   EvidenceModel,
   EvidenceReviewStatus,
   EvidenceType,
@@ -240,6 +242,12 @@ export function mapJobToModel(j: any): JobModel {
           estimatedVolume: Number(j.booking.estimatedVolume),
           estimatedPrice: j.booking.estimatedPrice ?? null,
           finalPrice: j.booking.finalPrice ?? null,
+          contactPhone: j.booking.contactPhone ?? null,
+          pickupPresence: (j.booking.pickupPresence as EndpointPresence) ?? EndpointPresence.CUSTOMER,
+          dropoffPresence: (j.booking.dropoffPresence as EndpointPresence) ?? EndpointPresence.CUSTOMER,
+          pickupContact: (j.booking.pickupContact as EndpointContact | null) ?? null,
+          dropoffContact: (j.booking.dropoffContact as EndpointContact | null) ?? null,
+          rideAlong: Boolean(j.booking.rideAlong),
           bulkyItems: j.booking.bulkyItems ?? null,
           preferredTime: j.booking.preferredTime.toISOString(),
           status: j.booking.status,
@@ -446,7 +454,9 @@ export async function updateJobStatus(
   const job = await prisma.job.findUnique({
     where: { id: jobId },
     include: {
-      booking: { select: { customerId: true, estimatedDurationMinutes: true } },
+      booking: {
+        select: { customerId: true, estimatedDurationMinutes: true, pickupPresence: true },
+      },
       assignments: { select: { staffId: true } },
     },
   });
@@ -482,6 +492,25 @@ export async function updateJobStatus(
 
   if (dto.status === JobStatus.COMPLETED) {
     await assertNoUnresolvedAdjustments(jobId);
+  }
+
+  if (
+    dto.status === JobStatus.IN_TRANSIT &&
+    job.booking.pickupPresence === EndpointPresence.UNATTENDED
+  ) {
+    const pickupEvidenceCount = await prisma.evidence.count({
+      where: {
+        jobId,
+        type: { in: [EvidenceType.PICKUP, EvidenceType.DAMAGE] },
+      },
+    });
+    if (pickupEvidenceCount < 1) {
+      throw new JobMutationError(
+        400,
+        'VALIDATION_ERROR',
+        'Pickup không tiếp xúc yêu cầu chụp ít nhất 1 ảnh bằng chứng hiện trạng trước khi rời điểm lấy.'
+      );
+    }
   }
 
   const now = new Date();
@@ -1488,13 +1517,33 @@ export async function completeJobAtomic(
 
   await assertNoUnresolvedAdjustments(jobId);
 
+  const dropoffPresence =
+    (job.booking?.dropoffPresence as EndpointPresence | undefined) ?? EndpointPresence.CUSTOMER;
+  const isUnattendedDropoff = dropoffPresence === EndpointPresence.UNATTENDED;
+
   const confirmedByName = (dto.confirmedByName || actor.displayName || '').trim();
   const signerName = (dto.signerName || '').trim();
   if (confirmedByName.length < 2) {
     throw new JobMutationError(400, 'VALIDATION_ERROR', 'confirmedByName must be at least 2 characters');
   }
-  if (signerName.length < 2) {
+  if (!isUnattendedDropoff && signerName.length < 2) {
     throw new JobMutationError(400, 'VALIDATION_ERROR', 'signerName must be at least 2 characters');
+  }
+
+  if (isUnattendedDropoff) {
+    const deliveryEvidenceCount = await prisma.evidence.count({
+      where: {
+        jobId,
+        type: { in: [EvidenceType.DELIVERY, EvidenceType.OTHER] },
+      },
+    });
+    if (deliveryEvidenceCount < 1) {
+      throw new JobMutationError(
+        400,
+        'VALIDATION_ERROR',
+        'Bàn giao không tiếp xúc yêu cầu ít nhất 1 ảnh bằng chứng tại điểm giao.'
+      );
+    }
   }
 
   const storage = getStorage();
@@ -1515,7 +1564,7 @@ export async function completeJobAtomic(
         `Signature file not found in storage: ${signatureStorageKey}`
       );
     }
-  } else {
+  } else if (!isUnattendedDropoff) {
     throw new JobMutationError(
       400,
       'VALIDATION_ERROR',
@@ -1535,15 +1584,17 @@ export async function completeJobAtomic(
       },
     });
 
-    await tx.signature.create({
-      data: {
-        receiptId: receipt.id,
-        signerName,
-        storageKey: signatureStorageKey!,
-        mimeType: signatureMimeType,
-        signedAt: confirmedAt,
-      },
-    });
+    if (signatureStorageKey) {
+      await tx.signature.create({
+        data: {
+          receiptId: receipt.id,
+          signerName: signerName || 'Đại diện/Khách hàng',
+          storageKey: signatureStorageKey,
+          mimeType: signatureMimeType,
+          signedAt: confirmedAt,
+        },
+      });
+    }
 
     return tx.job.update({
       where: { id: jobId },
@@ -1580,7 +1631,9 @@ export async function confirmJobByCustomer(
   const job = await prisma.job.findUnique({
     where: { id: jobId },
     include: {
-      booking: { select: { customerId: true, estimatedDurationMinutes: true } },
+      booking: {
+        select: { customerId: true, estimatedDurationMinutes: true, pickupPresence: true },
+      },
       assignments: { select: { staffId: true } },
     },
   });
@@ -1626,7 +1679,9 @@ export async function closeJobByCoordinator(
   const job = await prisma.job.findUnique({
     where: { id: jobId },
     include: {
-      booking: { select: { customerId: true, estimatedDurationMinutes: true } },
+      booking: {
+        select: { customerId: true, estimatedDurationMinutes: true, pickupPresence: true },
+      },
       assignments: { select: { staffId: true } },
     },
   });
@@ -1677,7 +1732,9 @@ export async function reopenJobByCoordinator(
   const job = await prisma.job.findUnique({
     where: { id: jobId },
     include: {
-      booking: { select: { customerId: true, estimatedDurationMinutes: true } },
+      booking: {
+        select: { customerId: true, estimatedDurationMinutes: true, pickupPresence: true },
+      },
       assignments: { select: { staffId: true } },
     },
   });

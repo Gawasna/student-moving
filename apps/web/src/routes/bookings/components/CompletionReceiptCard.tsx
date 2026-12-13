@@ -98,7 +98,7 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({ re
           </Inline>
         </div>
 
-        {receipt.signerName && (
+        {receipt.signerName ? (
           <div className={styles.infoRow}>
             <Text variant="secondary" className={styles.smallText}>
               Người xác nhận ký nhận
@@ -108,6 +108,18 @@ export const CompletionReceiptCard: React.FC<CompletionReceiptCardProps> = ({ re
               <Text weight="semibold" className={styles.smallText}>
                 {receipt.signerName}
                 {receipt.signedAt ? ` (${formatTime(receipt.signedAt)})` : ''}
+              </Text>
+            </Inline>
+          </div>
+        ) : (
+          <div className={styles.infoRow}>
+            <Text variant="secondary" className={styles.smallText}>
+              Phương thức nghiệm thu
+            </Text>
+            <Inline gap="xs" align="center">
+              <FileCheck2 size={14} className={styles.receiptIcon} aria-hidden="true" />
+              <Text weight="semibold" className={styles.smallText}>
+                Bàn giao không tiếp xúc (Xác nhận bằng ảnh hiện trường)
               </Text>
             </Inline>
           </div>

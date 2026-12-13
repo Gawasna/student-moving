@@ -76,7 +76,7 @@ export interface AttachEvidenceSyncPayload {
 
 export interface CompleteJobSyncPayload {
   confirmedByName: string;
-  signerName: string;
+  signerName?: string;
   confirmedAt: string;
   note?: string;
   signatureStorageKey?: string;

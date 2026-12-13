@@ -24,6 +24,8 @@ import {
   EconomyLocationAccess,
   EconomyQuoteBreakdown,
   EconomyVehicleTier,
+  EndpointContact,
+  EndpointPresence,
   isLikelyOutsideDaNangAddress,
   isWithinDaNangBounds,
   ItemReconciliationStatus,
@@ -293,6 +295,11 @@ function mapBookingBase(b: {
   estimatedVolume: unknown;
   preferredTime: Date;
   contactPhone?: string | null;
+  pickupPresence?: string | null;
+  dropoffPresence?: string | null;
+  pickupContact?: unknown;
+  dropoffContact?: unknown;
+  rideAlong?: boolean | null;
   customerNote?: string | null;
   packageId?: string | null;
   vehicleTier?: string | null;
@@ -346,6 +353,11 @@ function mapBookingBase(b: {
     estimatedVolume: Number(b.estimatedVolume),
     preferredTime: b.preferredTime.toISOString(),
     contactPhone: b.contactPhone ?? null,
+    pickupPresence: (b.pickupPresence as EndpointPresence) ?? EndpointPresence.CUSTOMER,
+    dropoffPresence: (b.dropoffPresence as EndpointPresence) ?? EndpointPresence.CUSTOMER,
+    pickupContact: (b.pickupContact as EndpointContact | null) ?? null,
+    dropoffContact: (b.dropoffContact as EndpointContact | null) ?? null,
+    rideAlong: Boolean(b.rideAlong),
     customerNote: b.customerNote ?? null,
     packageId: b.packageId ?? null,
     vehicleTier: (b.vehicleTier as EconomyVehicleTier) ?? null,
@@ -726,6 +738,70 @@ bookingRouter.post(
   }
 );
 
+const VALID_ENDPOINT_PRESENCES = new Set<string>(Object.values(EndpointPresence));
+
+function resolveEndpointPresenceInput(params: {
+  endpoint: 'pickup' | 'dropoff';
+  rawPresence: unknown;
+  rawContact: unknown;
+  fallbackPresence: EndpointPresence;
+  fallbackContact: EndpointContact | null;
+  details: Array<{ field: string; message: string }>;
+}): { presence: EndpointPresence; contact: EndpointContact | null } {
+  const fieldPrefix = params.endpoint;
+  let presence = params.fallbackPresence;
+
+  if (params.rawPresence !== undefined && params.rawPresence !== null) {
+    if (typeof params.rawPresence !== 'string' || !VALID_ENDPOINT_PRESENCES.has(params.rawPresence)) {
+      params.details.push({
+        field: `${fieldPrefix}Presence`,
+        message: `Giá trị hiện diện tại ${fieldPrefix} không hợp lệ.`,
+      });
+      return { presence: params.fallbackPresence, contact: params.fallbackContact };
+    }
+    presence = params.rawPresence as EndpointPresence;
+  }
+
+  if (presence !== EndpointPresence.REPRESENTATIVE) {
+    return { presence, contact: null };
+  }
+
+  const candidate =
+    params.rawContact !== undefined ? params.rawContact : params.fallbackContact;
+  if (!candidate || typeof candidate !== 'object') {
+    params.details.push({
+      field: `${fieldPrefix}Contact`,
+      message: `Cần nhập họ tên và số điện thoại người đại diện tại điểm ${
+        params.endpoint === 'pickup' ? 'lấy' : 'giao'
+      }.`,
+    });
+    return { presence, contact: null };
+  }
+
+  const rawName = (candidate as { name?: unknown }).name;
+  const rawPhone = (candidate as { phone?: unknown }).phone;
+  const name = typeof rawName === 'string' ? rawName.trim() : '';
+  const phone = typeof rawPhone === 'string' ? rawPhone.trim() : '';
+
+  if (name.length < 2) {
+    params.details.push({
+      field: `${fieldPrefix}Contact`,
+      message: 'Họ tên người đại diện phải có ít nhất 2 ký tự.',
+    });
+  }
+  if (!/^[0-9+]{9,15}$/.test(phone)) {
+    params.details.push({
+      field: `${fieldPrefix}Contact`,
+      message: 'Số điện thoại người đại diện không hợp lệ (9 đến 15 chữ số).',
+    });
+  }
+
+  return {
+    presence,
+    contact: name.length >= 2 && /^[0-9+]{9,15}$/.test(phone) ? { name, phone } : null,
+  };
+}
+
 // POST /api/bookings
 bookingRouter.post(
   '/',
@@ -757,6 +833,11 @@ bookingRouter.post(
       bulkyItems,
       pickupAccess,
       dropoffAccess,
+      pickupPresence,
+      dropoffPresence,
+      pickupContact,
+      dropoffContact,
+      rideAlong,
       serviceAreaConfirmed,
       roomId,
     } = req.body;
@@ -880,6 +961,24 @@ bookingRouter.post(
         message: 'Số điện thoại liên hệ không hợp lệ (9 đến 15 chữ số).',
       });
     }
+
+    const resolvedRideAlong = Boolean(rideAlong);
+    const resolvedPickupPresence = resolveEndpointPresenceInput({
+      endpoint: 'pickup',
+      rawPresence: pickupPresence,
+      rawContact: pickupContact,
+      fallbackPresence: EndpointPresence.CUSTOMER,
+      fallbackContact: null,
+      details,
+    });
+    const resolvedDropoffPresence = resolveEndpointPresenceInput({
+      endpoint: 'dropoff',
+      rawPresence: dropoffPresence,
+      rawContact: dropoffContact,
+      fallbackPresence: EndpointPresence.CUSTOMER,
+      fallbackContact: null,
+      details,
+    });
 
     if (details.length > 0) {
       res.status(400).json({
@@ -1044,6 +1143,15 @@ bookingRouter.post(
           estimatedVolume: volumeNum,
           preferredTime: new Date(preferredTime),
           contactPhone: trimmedContactPhone,
+          pickupPresence: resolvedPickupPresence.presence,
+          dropoffPresence: resolvedDropoffPresence.presence,
+          ...(resolvedPickupPresence.contact
+            ? { pickupContact: resolvedPickupPresence.contact as unknown as Prisma.InputJsonValue }
+            : {}),
+          ...(resolvedDropoffPresence.contact
+            ? { dropoffContact: resolvedDropoffPresence.contact as unknown as Prisma.InputJsonValue }
+            : {}),
+          rideAlong: resolvedRideAlong,
           customerNote: trimmedNote,
           packageId: typeof packageId === 'string' && packageId.trim() ? packageId.trim() : null,
           vehicleTier: resolvedVehicleTier,
@@ -1600,6 +1708,25 @@ bookingRouter.patch(
         });
       }
 
+      const nextPickupPresence = resolveEndpointPresenceInput({
+        endpoint: 'pickup',
+        rawPresence: body.pickupPresence,
+        rawContact: body.pickupContact,
+        fallbackPresence: (existing.pickupPresence as EndpointPresence) ?? EndpointPresence.CUSTOMER,
+        fallbackContact: (existing.pickupContact as unknown as EndpointContact | null) ?? null,
+        details,
+      });
+      const nextDropoffPresence = resolveEndpointPresenceInput({
+        endpoint: 'dropoff',
+        rawPresence: body.dropoffPresence,
+        rawContact: body.dropoffContact,
+        fallbackPresence: (existing.dropoffPresence as EndpointPresence) ?? EndpointPresence.CUSTOMER,
+        fallbackContact: (existing.dropoffContact as unknown as EndpointContact | null) ?? null,
+        details,
+      });
+      const nextRideAlong =
+        body.rideAlong !== undefined ? Boolean(body.rideAlong) : Boolean(existing.rideAlong);
+
       if (details.length > 0) {
         res.status(400).json({
           success: false,
@@ -1701,6 +1828,15 @@ bookingRouter.patch(
           estimatedVolume: nextVolume,
           preferredTime: nextPreferredTime,
           contactPhone: nextContactPhone,
+          pickupPresence: nextPickupPresence.presence,
+          dropoffPresence: nextDropoffPresence.presence,
+          pickupContact: nextPickupPresence.contact
+            ? (nextPickupPresence.contact as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+          dropoffContact: nextDropoffPresence.contact
+            ? (nextDropoffPresence.contact as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+          rideAlong: nextRideAlong,
           customerNote: nextNote,
           packageId: nextPackageId,
           vehicleTier: nextVehicleTier,
@@ -1754,6 +1890,65 @@ bookingRouter.patch(
       res.json({ success: true, data: mapBookingBase(updated) });
     } catch (error) {
       sendRouteError(req, res, error, 'UPDATE_BOOKING_DOCUMENT_FAILED');
+    }
+  }
+);
+
+// PATCH /api/bookings/:id/dropoff-presence (Coordinator update during active job)
+bookingRouter.patch(
+  '/:id/dropoff-presence',
+  authenticateToken,
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<BookingModel>>) => {
+    try {
+      const existing = await prisma.booking.findUnique({
+        where: { id: req.params.id },
+        include: { customer: true },
+      });
+      if (!existing) {
+        res.status(404).json({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'Booking not found' },
+        });
+        return;
+      }
+
+      const details: Array<{ field: string; message: string }> = [];
+      const body = (req.body || {}) as {
+        dropoffPresence?: unknown;
+        dropoffContact?: unknown;
+      };
+      const nextDropoff = resolveEndpointPresenceInput({
+        endpoint: 'dropoff',
+        rawPresence: body.dropoffPresence,
+        rawContact: body.dropoffContact,
+        fallbackPresence: (existing.dropoffPresence as EndpointPresence) ?? EndpointPresence.CUSTOMER,
+        fallbackContact: (existing.dropoffContact as unknown as EndpointContact | null) ?? null,
+        details,
+      });
+
+      if (details.length > 0) {
+        res.status(400).json({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'Invalid dropoff presence input', details },
+        });
+        return;
+      }
+
+      const updated = await prisma.booking.update({
+        where: { id: existing.id },
+        data: {
+          dropoffPresence: nextDropoff.presence,
+          dropoffContact: nextDropoff.contact
+            ? (nextDropoff.contact as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+        },
+        include: { customer: true, assignedCoordinator: { select: { id: true, displayName: true } } },
+      });
+
+      res.json({ success: true, data: mapBookingBase(updated) });
+    } catch (error) {
+      sendRouteError(req, res, error, 'UPDATE_DROPOFF_PRESENCE_FAILED');
     }
   }
 );

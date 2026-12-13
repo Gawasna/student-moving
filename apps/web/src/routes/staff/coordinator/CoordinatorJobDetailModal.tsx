@@ -15,6 +15,7 @@ import {
 import {
   DelayStatus,
   EconomySettlementSummary,
+  EndpointPresence,
   EvidenceModel,
   EvidenceReviewStatus,
   ItemReconciliationStatus,
@@ -58,6 +59,9 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   const [reviewingEvidenceId, setReviewingEvidenceId] = useState<string | null>(null);
   const [rejectingEvidenceId, setRejectingEvidenceId] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState<string>('');
+  const [dropoffPresenceOverride, setDropoffPresenceOverride] = useState<EndpointPresence | null>(
+    null
+  );
 
   useEffect(() => {
     if (!job || !open) return;
@@ -228,6 +232,54 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
             <div className={styles.modalFieldLabel}>Khối lượng ước tính</div>
             <div className={styles.modalFieldValue}>
               {job.booking?.estimatedVolume ? `${job.booking.estimatedVolume} m³` : 'Tiêu chuẩn'}
+            </div>
+          </div>
+
+          <div>
+            <div className={styles.modalFieldLabel}>Hiện diện &amp; đi cùng xe</div>
+            <div className={styles.modalFieldValue}>
+              <span>
+                Lấy:{' '}
+                {job.booking?.pickupPresence === EndpointPresence.REPRESENTATIVE &&
+                job.booking?.pickupContact
+                  ? `Đại diện (${job.booking.pickupContact.name} - ${job.booking.pickupContact.phone})`
+                  : job.booking?.pickupPresence === EndpointPresence.UNATTENDED
+                    ? 'Không tiếp xúc'
+                    : 'Chính chủ'}{' '}
+                · Giao:{' '}
+                {(dropoffPresenceOverride ?? job.booking?.dropoffPresence) ===
+                  EndpointPresence.REPRESENTATIVE && job.booking?.dropoffContact
+                  ? `Đại diện (${job.booking.dropoffContact.name} - ${job.booking.dropoffContact.phone})`
+                  : (dropoffPresenceOverride ?? job.booking?.dropoffPresence) ===
+                      EndpointPresence.UNATTENDED
+                    ? 'Không tiếp xúc'
+                    : 'Chính chủ'}
+              </span>
+              {job.booking?.rideAlong && <Tag color="blue">Khách đi cùng xe</Tag>}
+              {job.booking?.id &&
+                job.status !== JobStatus.COMPLETED &&
+                job.status !== JobStatus.ABANDONED &&
+                (dropoffPresenceOverride ?? job.booking.dropoffPresence) !==
+                  EndpointPresence.UNATTENDED && (
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    onClick={async () => {
+                      const res = await bookingService.updateDropoffPresence(job.booking!.id, {
+                        dropoffPresence: EndpointPresence.UNATTENDED,
+                        dropoffContact: null,
+                      });
+                      if (res.success) {
+                        setDropoffPresenceOverride(EndpointPresence.UNATTENDED);
+                        message.success('Đã chuyển đầu giao sang không tiếp xúc.');
+                      } else {
+                        message.error(res.error?.message || 'Không thể cập nhật đầu giao.');
+                      }
+                    }}
+                  >
+                    Chuyển đầu giao sang vắng mặt
+                  </Button>
+                )}
             </div>
           </div>
         </div>

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   DelayStatus,
+  EndpointPresence,
   EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
@@ -460,7 +461,18 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
 
   const handleStartTransit = async () => {
     const warnings: string[] = [];
-    const hasPickupPhoto = evidences.some((ev) => ev.type === EvidenceType.PICKUP);
+    const hasPickupPhoto = evidences.some(
+      (ev) => ev.type === EvidenceType.PICKUP || ev.type === EvidenceType.DAMAGE
+    );
+    if (
+      activeJob.booking?.pickupPresence === EndpointPresence.UNATTENDED &&
+      !hasPickupPhoto
+    ) {
+      setActionError(
+        'Pickup không tiếp xúc yêu cầu chụp ít nhất 1 ảnh bằng chứng hiện trạng trước khi rời điểm lấy.'
+      );
+      return;
+    }
     if (!hasPickupPhoto) {
       warnings.push('Chưa có ảnh chụp lúc lấy hàng (PICKUP).');
     }
@@ -530,13 +542,20 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
 
   const handleCompleteJob = async (payload: {
     confirmedByName: string;
-    signerName: string;
+    signerName?: string;
     note?: string;
-    signatureDataUrl: string;
+    signatureDataUrl?: string;
   }) => {
     setActionError(null);
-    await fieldExecutionService.completeJobOffline(activeJob.id, payload);
-    markLocalSaved('Đã lưu biên bản hoàn tất & chữ ký trên thiết bị');
+    await fieldExecutionService.completeJobOffline(activeJob.id, {
+      ...payload,
+      dropoffPresence: activeJob.booking?.dropoffPresence,
+    });
+    markLocalSaved(
+      activeJob.booking?.dropoffPresence === EndpointPresence.UNATTENDED
+        ? 'Đã lưu biên bản hoàn tất không tiếp xúc trên thiết bị'
+        : 'Đã lưu biên bản hoàn tất & chữ ký trên thiết bị'
+    );
     setStep(4);
     if (!isOffline) {
       onTriggerSync?.();
@@ -765,6 +784,40 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
               }
             />
           ))}
+
+          {(activeJob.booking?.rideAlong ||
+            (activeJob.booking?.pickupPresence &&
+              activeJob.booking.pickupPresence !== EndpointPresence.CUSTOMER) ||
+            (activeJob.booking?.dropoffPresence &&
+              activeJob.booking.dropoffPresence !== EndpointPresence.CUSTOMER)) && (
+            <Alert
+              type="info"
+              showIcon
+              message={
+                activeJob.booking?.rideAlong
+                  ? 'Khách đi cùng xe (Ride-along)'
+                  : 'Lưu ý hiện diện khách hàng'
+              }
+              description={
+                [
+                  activeJob.booking?.pickupPresence === EndpointPresence.REPRESENTATIVE &&
+                  activeJob.booking?.pickupContact
+                    ? `Đầu lấy: Đại diện ${activeJob.booking.pickupContact.name} (${activeJob.booking.pickupContact.phone})`
+                    : activeJob.booking?.pickupPresence === EndpointPresence.UNATTENDED
+                      ? 'Đầu lấy: Không tiếp xúc (bắt buộc chụp ảnh hiện trạng trước khi rời đi)'
+                      : null,
+                  activeJob.booking?.dropoffPresence === EndpointPresence.REPRESENTATIVE &&
+                  activeJob.booking?.dropoffContact
+                    ? `Đầu giao: Đại diện ${activeJob.booking.dropoffContact.name} (${activeJob.booking.dropoffContact.phone})`
+                    : activeJob.booking?.dropoffPresence === EndpointPresence.UNATTENDED
+                      ? 'Đầu giao: Không tiếp xúc (xác nhận bằng ảnh bàn giao, không cần chữ ký)'
+                      : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'Khách di chuyển cùng xe tới điểm giao.'
+              }
+            />
+          )}
 
           {(actionError || loadError) && (
             <Alert
@@ -1010,7 +1063,14 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                   confirmedByName={
                     staffDisplayName || activeJob.assignedStaff?.displayName || 'Nhân viên hiện trường'
                   }
-                  defaultSignerName={activeJob.booking?.customer?.displayName || ''}
+                  defaultSignerName={
+                    activeJob.booking?.dropoffPresence === EndpointPresence.REPRESENTATIVE &&
+                    activeJob.booking?.dropoffContact?.name
+                      ? activeJob.booking.dropoffContact.name
+                      : activeJob.booking?.customer?.displayName || ''
+                  }
+                  dropoffPresence={activeJob.booking?.dropoffPresence}
+                  dropoffContact={activeJob.booking?.dropoffContact ?? null}
                   isOffline={isOffline}
                   conflictCount={conflictOps.length}
                   teamStats={teamStats}

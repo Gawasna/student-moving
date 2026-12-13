@@ -4,6 +4,7 @@ import {
   CompleteJobSyncPayload,
   CreateItemSyncPayload,
   DeleteItemSyncPayload,
+  EndpointPresence,
   EvidenceReviewStatus,
   EvidenceType,
   InspectItemSyncPayload,
@@ -580,37 +581,45 @@ export class FieldExecutionService {
     jobId: string,
     input: {
       confirmedByName: string;
-      signerName: string;
+      signerName?: string;
       note?: string;
-      signatureDataUrl: string;
+      signatureDataUrl?: string;
+      dropoffPresence?: EndpointPresence;
     }
   ): Promise<{
     job: LocalJobRecord;
     receipt: LocalCompletionReceiptRecord;
-    signature: LocalSignatureRecord;
+    signature: LocalSignatureRecord | null;
   }> {
     const confirmedByName = input.confirmedByName.trim();
-    const signerName = input.signerName.trim();
+    const signerName = (input.signerName || '').trim();
+    const isUnattendedDropoff = input.dropoffPresence === EndpointPresence.UNATTENDED;
     if (confirmedByName.length < 2) {
       throw new Error('Tên nhân viên bàn giao phải có ít nhất 2 ký tự');
     }
-    if (signerName.length < 2) {
+    if (!isUnattendedDropoff && signerName.length < 2) {
       throw new Error('Họ tên sinh viên ký nhận phải có ít nhất 2 ký tự');
     }
-    if (!input.signatureDataUrl) {
+    if (!isUnattendedDropoff && !input.signatureDataUrl) {
       throw new Error('Vui lòng thu thập chữ ký điện tử trước khi hoàn tất');
     }
 
     const now = new Date().toISOString();
     const receiptId = generateId();
-    const signatureId = generateId();
-    const signatureLocalKey = `signatures/${jobId}/${signatureId}.png`;
+    let signatureId: string | null = null;
+    let signatureLocalKey: string | undefined;
+    let storedSigUri: string | undefined;
 
-    const storedSig = await this.media.saveLocalMedia(
-      signatureLocalKey,
-      input.signatureDataUrl,
-      'image/png'
-    );
+    if (input.signatureDataUrl) {
+      signatureId = generateId();
+      signatureLocalKey = `signatures/${jobId}/${signatureId}.png`;
+      const storedSig = await this.media.saveLocalMedia(
+        signatureLocalKey,
+        input.signatureDataUrl,
+        'image/png'
+      );
+      storedSigUri = storedSig.uri;
+    }
 
     return this.db.transaction(
       'rw',
@@ -637,20 +646,23 @@ export class FieldExecutionService {
           }
         }
 
-        const signature: LocalSignatureRecord = {
-          id: signatureId,
-          receiptId,
-          signerName,
-          storageKey: '',
-          mimeType: 'image/png',
-          signedAt: now,
-          createdAt: now,
-          updatedAt: now,
-          isUploaded: false,
-          localUri: storedSig.uri,
-          localFileKey: signatureLocalKey,
-          localSyncStatus: SyncStatus.PENDING_SYNC,
-        };
+        const signature: LocalSignatureRecord | null =
+          signatureId && signatureLocalKey && storedSigUri
+            ? {
+                id: signatureId,
+                receiptId,
+                signerName: signerName || 'Đại diện/Khách hàng',
+                storageKey: '',
+                mimeType: 'image/png',
+                signedAt: now,
+                createdAt: now,
+                updatedAt: now,
+                isUploaded: false,
+                localUri: storedSigUri,
+                localFileKey: signatureLocalKey,
+                localSyncStatus: SyncStatus.PENDING_SYNC,
+              }
+            : null;
 
         const receipt: LocalCompletionReceiptRecord = {
           id: receiptId,
@@ -675,15 +687,17 @@ export class FieldExecutionService {
         };
 
         await this.db.completionReceipts.put(receipt);
-        await this.db.signatures.put(signature);
+        if (signature) {
+          await this.db.signatures.put(signature);
+        }
         await this.db.jobs.put(updatedJob);
         await this.db.syncQueue.put(
           buildSyncItem<CompleteJobSyncPayload>(jobId, 'COMPLETE_JOB', {
             confirmedByName,
-            signerName,
+            ...(signerName ? { signerName } : {}),
             confirmedAt: now,
             note: receipt.note ?? undefined,
-            signatureLocalKey,
+            ...(signatureLocalKey ? { signatureLocalKey } : {}),
             expectedVersion:
               job.status === JobStatus.DELIVERY_INSPECTION ? job.version : undefined,
           })

@@ -7,6 +7,7 @@ import {
   BookingStatus,
   EconomyBulkyItemInput,
   EconomyVehicleTier,
+  EndpointPresence,
   GeoPoint,
   isLikelyOutsideDaNangAddress,
 } from '@student-moving/shared';
@@ -22,6 +23,7 @@ import {
 } from '@/design-system';
 import { CheckCircle2, FileText, MapPin, Minus, Plus, Save } from 'lucide-react';
 import { bookingService } from '../../services/booking.service';
+import { BookingPresenceFields, BookingPresenceState } from './BookingPresenceFields';
 import { isLeadTimeValid } from '../customer/utils/bookingFormHelpers';
 import {
   BULKY_ITEM_OPTIONS,
@@ -92,6 +94,13 @@ export const BookingDocumentSheet: React.FC<BookingDocumentSheetProps> = ({
   const [bulkyItems, setBulkyItems] = useState<EconomyBulkyItemInput[]>([]);
   const [contactPhone, setContactPhone] = useState('');
   const [customerNote, setCustomerNote] = useState('');
+  const [presenceState, setPresenceState] = useState<BookingPresenceState>({
+    pickupPresence: EndpointPresence.CUSTOMER,
+    dropoffPresence: EndpointPresence.CUSTOMER,
+    pickupContact: null,
+    dropoffContact: null,
+    rideAlong: false,
+  });
   const [initialSnapshot, setInitialSnapshot] = useState<string | null>(null);
 
   const buildSnapshot = (vals: {
@@ -160,6 +169,13 @@ export const BookingDocumentSheet: React.FC<BookingDocumentSheetProps> = ({
     setBulkyItems(Array.isArray(b.bulkyItems) ? b.bulkyItems : []);
     setContactPhone(b.contactPhone || b.customer?.phone || '');
     setCustomerNote(b.customerNote || '');
+    setPresenceState({
+      pickupPresence: b.pickupPresence ?? EndpointPresence.CUSTOMER,
+      dropoffPresence: b.dropoffPresence ?? EndpointPresence.CUSTOMER,
+      pickupContact: b.pickupContact ?? null,
+      dropoffContact: b.dropoffContact ?? null,
+      rideAlong: Boolean(b.rideAlong),
+    });
     setInitialSnapshot(
       buildSnapshot({
         vehicleTier: b.vehicleTier ?? 'VAN_500',
@@ -347,6 +363,17 @@ export const BookingDocumentSheet: React.FC<BookingDocumentSheetProps> = ({
             vehicleTier,
             preferredTime: new Date(preferredTime).toISOString(),
             contactPhone: contactPhone.trim() || undefined,
+            pickupPresence: presenceState.pickupPresence,
+            dropoffPresence: presenceState.dropoffPresence,
+            pickupContact:
+              presenceState.pickupPresence === EndpointPresence.REPRESENTATIVE
+                ? presenceState.pickupContact
+                : null,
+            dropoffContact:
+              presenceState.dropoffPresence === EndpointPresence.REPRESENTATIVE
+                ? presenceState.dropoffContact
+                : null,
+            rideAlong: presenceState.rideAlong,
             customerNote: customerNote.trim() || undefined,
             laborHelperCount,
             bulkyItems,
@@ -385,6 +412,17 @@ export const BookingDocumentSheet: React.FC<BookingDocumentSheetProps> = ({
           vehicleTier,
           preferredTime: new Date(preferredTime).toISOString(),
           contactPhone: contactPhone.trim() || null,
+          pickupPresence: presenceState.pickupPresence,
+          dropoffPresence: presenceState.dropoffPresence,
+          pickupContact:
+            presenceState.pickupPresence === EndpointPresence.REPRESENTATIVE
+              ? presenceState.pickupContact
+              : null,
+          dropoffContact:
+            presenceState.dropoffPresence === EndpointPresence.REPRESENTATIVE
+              ? presenceState.dropoffContact
+              : null,
+          rideAlong: presenceState.rideAlong,
           customerNote: customerNote.trim() || null,
           laborHelperCount,
           bulkyItems,
@@ -822,6 +860,12 @@ export const BookingDocumentSheet: React.FC<BookingDocumentSheetProps> = ({
                     className={styles.touchControl}
                   />
                 </FormField>
+
+                <BookingPresenceFields
+                  {...presenceState}
+                  disabled={isTerminal}
+                  onChange={setPresenceState}
+                />
               </div>
 
               {booking && (

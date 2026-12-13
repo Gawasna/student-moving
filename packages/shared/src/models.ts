@@ -6,6 +6,7 @@ import {
   DelayStatus,
   DisputeCategory,
   DisputeStatus,
+  EndpointPresence,
   EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
@@ -51,6 +52,11 @@ export interface StaffModel {
   updatedAt: string;
 }
 
+export interface EndpointContact {
+  name: string;
+  phone: string;
+}
+
 export interface BookingModel {
   id: string;
   customerId: string;
@@ -72,6 +78,11 @@ export interface BookingModel {
   estimatedVolume: number;
   preferredTime: string;
   contactPhone?: string | null;
+  pickupPresence?: EndpointPresence;
+  dropoffPresence?: EndpointPresence;
+  pickupContact?: EndpointContact | null;
+  dropoffContact?: EndpointContact | null;
+  rideAlong?: boolean;
   customerNote?: string | null;
   packageId?: string | null;
   vehicleTier?: EconomyVehicleTier | null;

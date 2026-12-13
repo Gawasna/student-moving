@@ -225,6 +225,12 @@ enum PriceAdjustmentStatus {
   REJECTED
 }
 
+enum EndpointPresence {
+  CUSTOMER
+  REPRESENTATIVE
+  UNATTENDED
+}
+
 model Customer {
   id                      String           @id @default(uuid()) @db.Uuid
   phone                   String           @unique @db.VarChar(50)
@@ -313,6 +319,11 @@ model Booking {
   estimatedVolume        Decimal             @map("estimated_volume") @db.Decimal(10, 2)
   preferredTime          DateTime            @map("preferred_time") @db.Timestamptz
   contactPhone           String?             @map("contact_phone") @db.VarChar(50)
+  pickupPresence         EndpointPresence    @default(CUSTOMER) @map("pickup_presence")
+  dropoffPresence        EndpointPresence    @default(CUSTOMER) @map("dropoff_presence")
+  pickupContact          Json?               @map("pickup_contact") @db.JsonB
+  dropoffContact         Json?               @map("dropoff_contact") @db.JsonB
+  rideAlong              Boolean             @default(false) @map("ride_along")
   customerNote           String?             @map("customer_note") @db.Text
   packageId              String?             @map("package_id") @db.VarChar(64)
   vehicleTier            VehicleTier?        @map("vehicle_tier")

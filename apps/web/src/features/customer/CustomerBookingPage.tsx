@@ -22,12 +22,17 @@ import {
   CreateBookingRequest,
   EconomyBulkyItemInput,
   EconomyVehicleTier,
+  EndpointPresence,
   GeoPoint,
   isLikelyOutsideDaNangAddress,
   RoutePreviewResponse,
 } from '@student-moving/shared';
 import { authService } from '../../services/auth.service';
 import { bookingService } from '../../services/booking.service';
+import {
+  BookingPresenceFields,
+  BookingPresenceState,
+} from '../booking-document/BookingPresenceFields';
 import { BookingSuccessCard } from './components/BookingSuccessCard';
 import {
   isLeadTimeValid,
@@ -118,6 +123,13 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
   const [bulkyItems, setBulkyItems] = useState<EconomyBulkyItemInput[]>([]);
   const [contactPhone, setContactPhone] = useState(customerSession?.customer.phone || '');
   const [customerNote, setCustomerNote] = useState('');
+  const [presenceState, setPresenceState] = useState<BookingPresenceState>({
+    pickupPresence: EndpointPresence.CUSTOMER,
+    dropoffPresence: EndpointPresence.CUSTOMER,
+    pickupContact: null,
+    dropoffContact: null,
+    rideAlong: false,
+  });
 
   // Submission & Errors
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -258,6 +270,17 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
       preferredTime: new Date(preferredTime).toISOString(),
       phone: activeSession.customer.phone,
       contactPhone: contactPhone.trim() || undefined,
+      pickupPresence: presenceState.pickupPresence,
+      dropoffPresence: presenceState.dropoffPresence,
+      pickupContact:
+        presenceState.pickupPresence === EndpointPresence.REPRESENTATIVE
+          ? presenceState.pickupContact
+          : null,
+      dropoffContact:
+        presenceState.dropoffPresence === EndpointPresence.REPRESENTATIVE
+          ? presenceState.dropoffContact
+          : null,
+      rideAlong: presenceState.rideAlong,
       customerNote: mode === 'full' ? customerNote.trim() || undefined : undefined,
       laborHelperCount: mode === 'full' ? laborHelperCount : 0,
       bulkyItems: mode === 'full' ? bulkyItems : [],
@@ -740,6 +763,15 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
                     className={styles.touchControl}
                   />
                 </FormField>
+
+                <BookingPresenceFields
+                  {...presenceState}
+                  onChange={setPresenceState}
+                  errors={{
+                    pickupContact: errors.pickupContact,
+                    dropoffContact: errors.dropoffContact,
+                  }}
+                />
               </Stack>
             </Box>
           )}

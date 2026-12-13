@@ -252,3 +252,10 @@ export const CustomerConfirmationMethod = {
 } as const;
 export type CustomerConfirmationMethod =
   (typeof CustomerConfirmationMethod)[keyof typeof CustomerConfirmationMethod];
+
+export const EndpointPresence = {
+  CUSTOMER: 'CUSTOMER',
+  REPRESENTATIVE: 'REPRESENTATIVE',
+  UNATTENDED: 'UNATTENDED',
+} as const;
+export type EndpointPresence = (typeof EndpointPresence)[keyof typeof EndpointPresence];

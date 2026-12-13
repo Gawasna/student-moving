@@ -275,6 +275,26 @@ class BookingService {
     );
   }
 
+  async updateDropoffPresence(
+    id: string,
+    payload: {
+      dropoffPresence: BookingModel['dropoffPresence'];
+      dropoffContact?: BookingModel['dropoffContact'];
+    },
+  ): Promise<BookingServiceResult<BookingModel>> {
+    return this.requestBookingMutation<BookingModel>(
+      `/api/bookings/${encodeURIComponent(id)}/dropoff-presence`,
+      'staff',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'UPDATE_DROPOFF_PRESENCE_FAILED',
+      'Không thể cập nhật trạng thái hiện diện điểm giao.',
+    );
+  }
+
   async confirmBookingDocument(
     id: string,
     roomId?: string,

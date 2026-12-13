@@ -3,6 +3,7 @@ import {
   DelayStatus,
   DisputeCategory,
   DisputeStatus,
+  EndpointPresence,
   EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
@@ -28,6 +29,7 @@ import type {
 } from './economy/economy.types.js';
 import {
   BookingModel,
+  EndpointContact,
   CompletionReceiptModel,
   CustomerModel,
   CustomerEvidenceModel,
@@ -151,6 +153,11 @@ export interface CreateBookingRequest {
   preferredTime: string; // ISO 8601 string
   phone?: string;
   contactPhone?: string;
+  pickupPresence?: EndpointPresence;
+  dropoffPresence?: EndpointPresence;
+  pickupContact?: EndpointContact | null;
+  dropoffContact?: EndpointContact | null;
+  rideAlong?: boolean;
   customerId?: string;
   customerNote?: string;
   packageId?: string;
@@ -173,6 +180,11 @@ export interface UpdateBookingDocumentRequest {
   estimatedVolume?: number;
   preferredTime?: string;
   contactPhone?: string | null;
+  pickupPresence?: EndpointPresence;
+  dropoffPresence?: EndpointPresence;
+  pickupContact?: EndpointContact | null;
+  dropoffContact?: EndpointContact | null;
+  rideAlong?: boolean;
   customerNote?: string | null;
   packageId?: string | null;
   vehicleTier?: EconomyVehicleTier | null;
@@ -382,7 +394,7 @@ export interface StaffAvatarUpdateResponse {
 
 export interface CompleteJobRequest {
   confirmedByName: string;
-  signerName: string;
+  signerName?: string;
   confirmedAt: string;
   note?: string;
   signatureStorageKey?: string;
