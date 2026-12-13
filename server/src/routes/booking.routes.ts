@@ -188,6 +188,7 @@ function resolveTracking(booking: {
       signature?: {
         signerName: string;
         signedAt: Date;
+        storageKey?: string;
       } | null;
     } | null;
   } | null;
@@ -218,6 +219,9 @@ function resolveTracking(booking: {
     } else if (job?.status === 'COMPLETED') {
       phase = 'COMPLETED';
       phaseLabel = 'Chờ khách xác nhận nghiệm thu';
+    } else if (job?.status === 'ABANDONED') {
+      phase = 'CANCELLED';
+      phaseLabel = 'Chuyến bị hủy / Sự cố';
     } else if (job?.status === 'IN_TRANSIT' || job?.status === 'DELIVERY_INSPECTION') {
       phase = 'IN_TRANSIT';
       phaseLabel = 'Đang vận chuyển';
@@ -262,6 +266,7 @@ function resolveTracking(booking: {
           signedAt: job.completionReceipt.signature?.signedAt
             ? job.completionReceipt.signature.signedAt.toISOString()
             : null,
+          signatureImageKey: job.completionReceipt.signature?.storageKey ?? null,
         }
       : null,
   };

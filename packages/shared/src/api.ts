@@ -410,6 +410,7 @@ export interface CustomerBookingTrackingReceiptDto {
   note: string | null;
   signerName: string | null;
   signedAt: string | null;
+  signatureImageKey?: string | null;
 }
 
 export interface CustomerBookingTrackingDto {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Tag } from 'antd';
-import { AlertTriangle, Camera, Check, Pencil, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Pencil, Trash2, WifiOff, X } from 'lucide-react';
 import {
   EvidenceReviewStatus,
   EvidenceType,
@@ -354,15 +354,33 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
                     ) : (
                       <div
                         className={styles.thumbnailItem}
+                        title={
+                          ev.storageKey && !ev.localFileKey
+                            ? 'Ảnh từ thiết bị khác — cần mạng để tải'
+                            : ev.type
+                        }
                         style={{
                           display: 'flex',
+                          flexDirection: 'column',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontSize: 'var(--font-size-caption)',
+                          gap: 2,
+                          padding: 4,
+                          textAlign: 'center',
+                          fontSize: '10px',
+                          lineHeight: 1.2,
                           color: 'var(--color-text-secondary)',
+                          background: 'var(--ds-color-surface-subtle, #f3f4f6)',
                         }}
                       >
-                        {ev.type}
+                        {ev.storageKey && !ev.localFileKey ? (
+                          <>
+                            <WifiOff size={14} aria-hidden="true" />
+                            <span>Cần mạng</span>
+                          </>
+                        ) : (
+                          ev.type
+                        )}
                       </div>
                     )}
                     {(isRejected || isVerified) && (
