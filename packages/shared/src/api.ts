@@ -1,6 +1,8 @@
 import {
   BookingStatus,
   DelayStatus,
+  DisputeCategory,
+  DisputeStatus,
   EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
@@ -32,6 +34,7 @@ import {
   EvidenceModel,
   ItemInspectionModel,
   ItemModel,
+  JobDisputeModel,
   JobModel,
   PriceAdjustmentModel,
   StaffModel
@@ -412,6 +415,7 @@ export interface CustomerBookingTrackingReceiptDto {
 export interface CustomerBookingTrackingDto {
   phase: CustomerBookingTrackingPhase;
   phaseLabel: string;
+  jobId?: string | null;
   jobStatus: JobStatus | null;
   scheduledAt: string | null;
   pickupCheckinAt: string | null;
@@ -447,6 +451,7 @@ export interface CustomerBookingDetailDto extends BookingModel {
   checklist?: CustomerBookingChecklistDto | null;
   adjustments?: PriceAdjustmentModel[];
   settlement?: EconomySettlementSummary | null;
+  disputes?: JobDisputeModel[];
 }
 
 export interface CancelBookingRequest {
@@ -525,5 +530,28 @@ export interface CoordinatorNotifyDelayRequest {
 }
 
 export interface CustomerReportDelayRequest {
+  note?: string;
+}
+
+export interface CreateJobDisputeRequest {
+  category: DisputeCategory;
+  title: string;
+  description: string;
+  itemId?: string | null;
+  evidenceIds?: string[];
+  claimedAmount?: number;
+}
+
+export interface ResolveJobDisputeRequest {
+  status: Extract<
+    DisputeStatus,
+    'UNDER_REVIEW' | 'RESOLVED_COMPENSATED' | 'RESOLVED_NO_COMPENSATION' | 'REJECTED'
+  >;
+  approvedCompensationAmount?: number | null;
+  resolutionNote?: string;
+}
+
+export interface FinalizeDisputedJobRequest {
+  targetStatus: Extract<JobStatus, 'CLIENT_CONFIRMED' | 'CLOSED' | 'IN_PROGRESS'>;
   note?: string;
 }

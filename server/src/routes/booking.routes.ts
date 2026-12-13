@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { mapDisputeToModel } from '../services/dispute.service';
 import {
   ApiResponse,
   BookingActorRole,
@@ -163,6 +164,7 @@ async function computeBookingRouteAndEconomy(params: {
 function resolveTracking(booking: {
   status: string;
   job?: {
+    id?: string;
     status: string;
     scheduledAt: Date;
     pickupCheckinAt: Date | null;
@@ -204,9 +206,18 @@ function resolveTracking(booking: {
     phase = 'CONFIRMED';
     phaseLabel = 'Đã xác nhận lịch';
   } else if (booking.status === 'CONVERTED') {
-    if (job?.status === 'COMPLETED') {
+    if (job?.status === 'DISPUTED') {
       phase = 'COMPLETED';
-      phaseLabel = 'Đã hoàn tất bàn giao';
+      phaseLabel = 'Đang xử lý khiếu nại';
+    } else if (job?.status === 'CLIENT_CONFIRMED') {
+      phase = 'COMPLETED';
+      phaseLabel = 'Khách đã xác nhận nghiệm thu';
+    } else if (job?.status === 'CLOSED') {
+      phase = 'COMPLETED';
+      phaseLabel = 'Đã hoàn tất & chốt đơn';
+    } else if (job?.status === 'COMPLETED') {
+      phase = 'COMPLETED';
+      phaseLabel = 'Chờ khách xác nhận nghiệm thu';
     } else if (job?.status === 'IN_TRANSIT' || job?.status === 'DELIVERY_INSPECTION') {
       phase = 'IN_TRANSIT';
       phaseLabel = 'Đang vận chuyển';
@@ -219,6 +230,7 @@ function resolveTracking(booking: {
   return {
     phase,
     phaseLabel,
+    jobId: job?.id ?? null,
     jobStatus: (job?.status as JobStatus) ?? null,
     scheduledAt: job?.scheduledAt ? job.scheduledAt.toISOString() : null,
     pickupCheckinAt: job?.pickupCheckinAt ? job.pickupCheckinAt.toISOString() : null,
@@ -454,6 +466,9 @@ function mapBookingDetail(b: Parameters<typeof mapBookingBase>[0] & {
     ...(job && (job.items || job.evidences) ? { checklist } : {}),
     ...(adjustments !== undefined ? { adjustments } : {}),
     ...(settlement !== undefined ? { settlement } : {}),
+    ...(Array.isArray((job as any)?.disputes)
+      ? { disputes: (job as any).disputes.map(mapDisputeToModel) }
+      : {}),
   };
 }
 
@@ -468,6 +483,14 @@ const bookingInclude = {
         include: {
           signature: true,
         },
+      },
+      disputes: {
+        include: {
+          reportedByCustomer: { select: { displayName: true } },
+          item: { select: { name: true } },
+          resolvedByCoordinator: { select: { displayName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
       },
       priceAdjustments: {
         orderBy: { createdAt: 'asc' },
@@ -494,6 +517,14 @@ const bookingDetailInclude = {
         include: {
           signature: true,
         },
+      },
+      disputes: {
+        include: {
+          reportedByCustomer: { select: { displayName: true } },
+          item: { select: { name: true } },
+          resolvedByCoordinator: { select: { displayName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
       },
       priceAdjustments: {
         orderBy: { createdAt: 'asc' },

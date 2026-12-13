@@ -1086,6 +1086,7 @@ const JOB_STATUS_WORK_INFO: Record<
   [JobStatus.PICKUP_COMPLETED]: { tier: 2, label: 'Đã lấy hàng' },
   [JobStatus.IN_TRANSIT]: { tier: 2, label: 'Đang vận chuyển' },
   [JobStatus.ASSIGNED]: { tier: 3, label: 'Đã phân công' },
+  [JobStatus.DISPUTED]: { tier: 1, label: 'Đang khiếu nại' },
   [JobStatus.COMPLETED]: { tier: 5, label: 'Hoàn tất công việc' },
   [JobStatus.CLIENT_CONFIRMED]: { tier: 5, label: 'Khách đã xác nhận' },
   [JobStatus.CLOSED]: { tier: 5, label: 'Đã đóng' },

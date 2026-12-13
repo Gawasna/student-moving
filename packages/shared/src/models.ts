@@ -4,6 +4,8 @@ import {
   BookingStatus,
   CustomerConfirmationMethod,
   DelayStatus,
+  DisputeCategory,
+  DisputeStatus,
   EvidenceReviewStatus,
   EvidenceType,
   InspectionCheckpoint,
@@ -208,6 +210,29 @@ export interface JobIncidentModel {
   updatedAt: string;
 }
 
+export interface JobDisputeModel {
+  id: string;
+  jobId: string;
+  reportedByCustomerId: string;
+  reportedByCustomerName?: string;
+  stageAtReport: JobStatus;
+  category: DisputeCategory;
+  itemId?: string | null;
+  itemName?: string | null;
+  evidenceIds: string[];
+  title: string;
+  description: string;
+  claimedAmount: number;
+  approvedCompensationAmount?: number | null;
+  status: DisputeStatus;
+  resolutionNote?: string | null;
+  resolvedByCoordinatorId?: string | null;
+  resolvedByCoordinatorName?: string | null;
+  resolvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface JobModel {
   id: string;
   bookingId: string;
@@ -240,6 +265,7 @@ export interface JobModel {
   priceAdjustments?: PriceAdjustmentModel[];
   settlement?: EconomySettlementSummary | null;
   activeIncident?: JobIncidentModel | null;
+  disputes?: JobDisputeModel[];
 }
 
 export interface OfflineJobRecord extends JobModel {

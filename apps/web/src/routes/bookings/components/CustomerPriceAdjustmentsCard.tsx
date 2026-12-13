@@ -8,7 +8,7 @@ import {
 } from '@student-moving/shared';
 import { Button, Heading, Input, Stack, Text } from '@/design-system';
 import { bookingService } from '@/services/booking.service';
-import styles from '../BookingDetailPage.module.css';
+import styles from '../BookingsPage.module.css';
 
 const STATUS_META: Record<PriceAdjustmentStatus, { color: string; label: string }> = {
   DRAFT: { color: 'default', label: 'Đang soạn' },

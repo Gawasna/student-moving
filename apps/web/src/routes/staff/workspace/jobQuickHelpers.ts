@@ -63,6 +63,8 @@ export function getNextStepHint(status: JobStatus | string): string {
     case JobStatus.CLIENT_CONFIRMED:
     case JobStatus.CLOSED:
       return 'Đã hoàn tất bàn giao';
+    case JobStatus.DISPUTED:
+      return 'Đang xử lý khiếu nại hậu kiểm';
     case JobStatus.ABANDONED:
       return 'Công việc đã hủy';
     default:

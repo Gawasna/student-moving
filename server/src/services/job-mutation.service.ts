@@ -14,6 +14,7 @@ import {
   CompletionReceiptModel,
   CreateItemRequest,
   DispatchBookingRequest,
+  DisputeStatus,
   EconomyBulkyItemInput,
   EvidenceModel,
   EvidenceReviewStatus,
@@ -54,6 +55,7 @@ import {
   syncStaffChatOnJobStatusChange,
 } from './chat.service';
 import { createAndDispatchNotification } from './notification.service';
+import { mapDisputeToModel } from './dispute.service';
 import {
   buildSettlementFromBooking,
   mapPriceAdjustmentToModel,
@@ -91,6 +93,14 @@ export const JOB_FULL_INCLUDE = {
     include: { reportedByStaff: { select: { displayName: true } } },
     orderBy: { createdAt: 'desc' as const },
     take: 1,
+  },
+  disputes: {
+    include: {
+      reportedByCustomer: { select: { displayName: true } },
+      item: { select: { name: true } },
+      resolvedByCoordinator: { select: { displayName: true } },
+    },
+    orderBy: { createdAt: 'desc' as const },
   },
 };
 
@@ -304,6 +314,7 @@ export function mapJobToModel(j: any): JobModel {
       Array.isArray(j.incidents) && j.incidents.length > 0
         ? mapIncidentToModel(j.incidents[0])
         : null,
+    disputes: Array.isArray(j.disputes) ? j.disputes.map(mapDisputeToModel) : undefined,
   };
 }
 
@@ -1719,6 +1730,11 @@ export async function autoConfirmExpiredCompletedJobs(
   const expiredJobs = await prisma.job.findMany({
     where: {
       status: JobStatus.COMPLETED,
+      disputes: {
+        none: {
+          status: { in: [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW] },
+        },
+      },
       OR: [
         { completedAt: { lte: cutoff } },
         { completedAt: null, updatedAt: { lte: cutoff } },

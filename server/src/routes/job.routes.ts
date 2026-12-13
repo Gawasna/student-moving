@@ -9,6 +9,7 @@ import {
   ItemInspectionModel,
   ItemModel,
   JobAdjustmentsResponse,
+  JobDisputeModel,
   JobIncidentModel,
   JobModel,
   JobStatus,
@@ -30,6 +31,12 @@ import {
   suggestJobPriceAdjustments,
   updateJobPriceAdjustment,
 } from '../services/price-adjustment.service';
+import {
+  createJobDispute,
+  finalizeDisputedJob,
+  listJobDisputes,
+  resolveJobDispute,
+} from '../services/dispute.service';
 import { prisma } from '../db/prisma';
 import {
   notifyCustomerAboutDelay,
@@ -496,6 +503,70 @@ jobRouter.post(
       res.status(201).json({ success: true, data });
     } catch (error) {
       handleJobError(res, error, 'REPORT_INCIDENT_FAILED');
+    }
+  }
+);
+
+// GET /api/jobs/:id/disputes
+jobRouter.get(
+  '/:id/disputes',
+  requireRoles('customer', 'staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobDisputeModel[]>>) => {
+    try {
+      const data = await listJobDisputes(req.params.id, req.user!);
+      res.json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'FETCH_DISPUTES_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/disputes
+jobRouter.post(
+  '/:id/disputes',
+  requireRoles('customer'),
+  async (
+    req: AuthenticatedRequest,
+    res: Response<ApiResponse<{ dispute: JobDisputeModel; jobStatus: JobStatus; version: number }>>
+  ) => {
+    try {
+      const data = await createJobDispute(req.params.id, req.user!, req.body || {});
+      res.status(201).json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'CREATE_DISPUTE_FAILED');
+    }
+  }
+);
+
+// PATCH /api/jobs/:id/disputes/:disputeId/resolve
+jobRouter.patch(
+  '/:id/disputes/:disputeId/resolve',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobDisputeModel>>) => {
+    try {
+      const data = await resolveJobDispute(
+        req.params.id,
+        req.params.disputeId,
+        req.user!,
+        req.body || {}
+      );
+      res.json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'RESOLVE_DISPUTE_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/disputes/finalize
+jobRouter.post(
+  '/:id/disputes/finalize',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<{ status: JobStatus; version: number }>>) => {
+    try {
+      const data = await finalizeDisputedJob(req.params.id, req.user!, req.body || {});
+      res.json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'FINALIZE_DISPUTE_FAILED');
     }
   }
 );

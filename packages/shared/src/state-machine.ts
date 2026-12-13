@@ -20,6 +20,7 @@ const CANONICAL_SUCCESSOR_MAP: Record<JobStatus, JobStatus | null> = {
   [JobStatus.IN_TRANSIT]: JobStatus.DELIVERY_INSPECTION,
   [JobStatus.DELIVERY_INSPECTION]: JobStatus.COMPLETED,
   [JobStatus.COMPLETED]: null,
+  [JobStatus.DISPUTED]: null,
   [JobStatus.CLIENT_CONFIRMED]: null,
   [JobStatus.CLOSED]: null,
   [JobStatus.ABANDONED]: null,
@@ -38,6 +39,12 @@ const REOPENABLE_TARGET_STATES = new Set<JobStatus>([
   JobStatus.COMPLETED,
 ]);
 
+const DISPUTED_TARGET_STATES = new Set<JobStatus>([
+  JobStatus.CLIENT_CONFIRMED,
+  JobStatus.CLOSED,
+  JobStatus.IN_PROGRESS,
+]);
+
 const STAFF_CHAT_ALLOWED_STATES = new Set<JobStatus>([
   JobStatus.ASSIGNED,
   JobStatus.IN_PROGRESS,
@@ -45,6 +52,7 @@ const STAFF_CHAT_ALLOWED_STATES = new Set<JobStatus>([
   JobStatus.IN_TRANSIT,
   JobStatus.DELIVERY_INSPECTION,
   JobStatus.COMPLETED,
+  JobStatus.DISPUTED,
   JobStatus.CLIENT_CONFIRMED,
 ]);
 
@@ -98,6 +106,7 @@ export function canTransitionJob(
   }
 
   // Closure step 1: COMPLETED -> CLIENT_CONFIRMED (Customer or System auto-confirm)
+  // Or COMPLETED -> DISPUTED (Customer or Coordinator opens dispute)
   if (currentStatus === JobStatus.COMPLETED) {
     if (
       targetStatus === JobStatus.CLIENT_CONFIRMED &&
@@ -105,10 +114,33 @@ export function canTransitionJob(
     ) {
       return { allowed: true };
     }
+    if (
+      targetStatus === JobStatus.DISPUTED &&
+      (options?.actorRole === 'CUSTOMER' || options?.actorRole === StaffRole.COORDINATOR)
+    ) {
+      return { allowed: true };
+    }
     return {
       allowed: false,
       reason: `Transition from ${JobStatus.COMPLETED} to ${targetStatus} is not allowed for actor ${options?.actorRole ?? 'UNKNOWN'}`,
     };
+  }
+
+  // Dispute resolution: DISPUTED -> CLIENT_CONFIRMED | CLOSED | IN_PROGRESS (Coordinator only)
+  if (currentStatus === JobStatus.DISPUTED) {
+    if (options?.actorRole !== StaffRole.COORDINATOR) {
+      return {
+        allowed: false,
+        reason: `Resolving a ${JobStatus.DISPUTED} job requires COORDINATOR role`,
+      };
+    }
+    if (!DISPUTED_TARGET_STATES.has(targetStatus)) {
+      return {
+        allowed: false,
+        reason: `Disputed job can only transition to CLIENT_CONFIRMED, CLOSED, or IN_PROGRESS, not ${targetStatus}`,
+      };
+    }
+    return { allowed: true };
   }
 
   // Closure step 2: CLIENT_CONFIRMED -> CLOSED (Coordinator only)

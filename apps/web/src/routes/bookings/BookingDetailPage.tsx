@@ -31,6 +31,7 @@ import { BookingTimeline } from './components/BookingTimeline';
 import { CancelBookingModal } from './components/CancelBookingModal';
 import { CompletionReceiptCard } from './components/CompletionReceiptCard';
 import { CustomerChecklistCard } from './components/CustomerChecklistCard';
+import { CustomerDisputeCard } from './components/CustomerDisputeCard';
 import { CustomerPriceAdjustmentsCard } from './components/CustomerPriceAdjustmentsCard';
 import styles from './BookingsPage.module.css';
 
@@ -231,6 +232,18 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
               booking.tracking.completionReceipt && (
                 <CompletionReceiptCard receipt={booking.tracking.completionReceipt} />
               )}
+
+            {booking.tracking.jobId && (
+              <CustomerDisputeCard
+                jobId={booking.tracking.jobId}
+                jobStatus={booking.tracking.jobStatus}
+                items={booking.checklist?.items}
+                disputes={booking.disputes}
+                isOffline={isOffline}
+                onUpdated={() => void loadDetail()}
+                onUnauthorized={onUnauthorized}
+              />
+            )}
 
             {booking.checklist && <CustomerChecklistCard checklist={booking.checklist} />}
 

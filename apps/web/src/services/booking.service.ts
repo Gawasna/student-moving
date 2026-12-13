@@ -7,15 +7,20 @@ import {
   CoordinatorNotifyDelayRequest,
   CoordinatorResolveAdjustmentRequest,
   CreateBookingRequest,
+  CreateJobDisputeRequest,
   CreatePriceAdjustmentRequest,
   CustomerBookingDetailDto,
   CustomerReportDelayRequest,
   CustomerRespondAdjustmentRequest,
   DispatchBookingRequest,
   DispatchBookingResponse,
+  FinalizeDisputedJobRequest,
   JobAdjustmentsResponse,
+  JobDisputeModel,
   JobIncidentModel,
+  JobStatus,
   PriceAdjustmentModel,
+  ResolveJobDisputeRequest,
   ReviewEvidenceRequest,
   ReviewEvidenceResponse,
   StaffCandidateDto,
@@ -658,6 +663,83 @@ class BookingService {
       },
       'STAFF_CREATE_FAILED',
       'Không thể tạo tài khoản nhân viên mới.',
+    );
+  }
+
+  async confirmJobCompletion(
+    jobId: string,
+  ): Promise<BookingServiceResult<{ status: JobStatus; version: number }>> {
+    return this.requestBookingMutation<{ status: JobStatus; version: number }>(
+      `/api/jobs/${encodeURIComponent(jobId)}/confirm-completion`,
+      'customer',
+      { method: 'POST' },
+      'CONFIRM_COMPLETION_FAILED',
+      'Không thể xác nhận nghiệm thu lúc này.',
+    );
+  }
+
+  async listJobDisputes(
+    jobId: string,
+    actorRole: 'customer' | 'staff' = 'staff',
+  ): Promise<BookingServiceResult<JobDisputeModel[]>> {
+    return this.requestBookingMutation<JobDisputeModel[]>(
+      `/api/jobs/${encodeURIComponent(jobId)}/disputes`,
+      actorRole,
+      { method: 'GET' },
+      'FETCH_DISPUTES_FAILED',
+      'Không thể tải danh sách khiếu nại.',
+    );
+  }
+
+  async createJobDispute(
+    jobId: string,
+    payload: CreateJobDisputeRequest,
+  ): Promise<BookingServiceResult<{ dispute: JobDisputeModel; jobStatus: JobStatus; version: number }>> {
+    return this.requestBookingMutation<{ dispute: JobDisputeModel; jobStatus: JobStatus; version: number }>(
+      `/api/jobs/${encodeURIComponent(jobId)}/disputes`,
+      'customer',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'CREATE_DISPUTE_FAILED',
+      'Không thể gửi khiếu nại lúc này.',
+    );
+  }
+
+  async resolveJobDispute(
+    jobId: string,
+    disputeId: string,
+    payload: ResolveJobDisputeRequest,
+  ): Promise<BookingServiceResult<JobDisputeModel>> {
+    return this.requestBookingMutation<JobDisputeModel>(
+      `/api/jobs/${encodeURIComponent(jobId)}/disputes/${encodeURIComponent(disputeId)}/resolve`,
+      'staff',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'RESOLVE_DISPUTE_FAILED',
+      'Không thể cập nhật xử lý khiếu nại.',
+    );
+  }
+
+  async finalizeDisputedJob(
+    jobId: string,
+    payload: FinalizeDisputedJobRequest,
+  ): Promise<BookingServiceResult<{ status: JobStatus; version: number }>> {
+    return this.requestBookingMutation<{ status: JobStatus; version: number }>(
+      `/api/jobs/${encodeURIComponent(jobId)}/disputes/finalize`,
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'FINALIZE_DISPUTE_FAILED',
+      'Không thể chốt đơn khiếu nại.',
     );
   }
 }

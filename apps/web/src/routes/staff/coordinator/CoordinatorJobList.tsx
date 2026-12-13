@@ -174,6 +174,7 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
               { label: 'Đã phân công', value: JobStatus.ASSIGNED },
               { label: 'Đang thực hiện', value: JobStatus.IN_PROGRESS },
               { label: 'Hoàn tất nghiệm thu', value: JobStatus.COMPLETED },
+              { label: 'Đang khiếu nại', value: JobStatus.DISPUTED },
               { label: 'Đã hủy', value: JobStatus.ABANDONED },
             ]}
           />

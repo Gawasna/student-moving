@@ -30,6 +30,7 @@ import { authService } from '@/services/auth.service';
 import { bookingService } from '@/services/booking.service';
 import { mediaStorageService } from '@/services/media-storage.service';
 import { CoordinatorJobModel, CoordinatorJobStatus } from './types';
+import { CoordinatorDisputePanel } from './components/CoordinatorDisputePanel';
 import styles from './CoordinatorWorkspace.module.css';
 
 export interface CoordinatorJobDetailModalProps {
@@ -306,6 +307,13 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
             </p>
           </div>
         )}
+
+        <CoordinatorDisputePanel
+          jobId={job.id}
+          jobStatus={job.status}
+          initialDisputes={job.disputes}
+          onFinalized={onClose}
+        />
 
         {hasConflict && (
           <div className={styles.conflictPanel} role="alert">

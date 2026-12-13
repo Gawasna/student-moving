@@ -208,10 +208,47 @@ describe('Shared Domain: State Machine & OCC Invariants', () => {
       );
     });
 
+    it('should allow CUSTOMER/COORDINATOR to open DISPUTED from COMPLETED and COORDINATOR to finalize DISPUTED', () => {
+      assert.strictEqual(
+        canTransitionJob(JobStatus.COMPLETED, JobStatus.DISPUTED, { actorRole: 'CUSTOMER' }).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.COMPLETED, JobStatus.DISPUTED, { actorRole: StaffRole.COORDINATOR }).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.COMPLETED, JobStatus.DISPUTED, { actorRole: StaffRole.STAFF }).allowed,
+        false
+      );
+
+      assert.strictEqual(
+        canTransitionJob(JobStatus.DISPUTED, JobStatus.CLIENT_CONFIRMED, { actorRole: StaffRole.COORDINATOR }).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.DISPUTED, JobStatus.CLOSED, { actorRole: StaffRole.COORDINATOR }).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.DISPUTED, JobStatus.IN_PROGRESS, { actorRole: StaffRole.COORDINATOR }).allowed,
+        true
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.DISPUTED, JobStatus.CLOSED, { actorRole: 'CUSTOMER' }).allowed,
+        false
+      );
+      assert.strictEqual(
+        canTransitionJob(JobStatus.DISPUTED, JobStatus.ABANDONED, { actorRole: StaffRole.COORDINATOR }).allowed,
+        false
+      );
+    });
+
     it('should evaluate isStaffChatAllowedForJobStatus accurately across all statuses', () => {
       assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.ASSIGNED), true);
       assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.IN_PROGRESS), true);
       assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.COMPLETED), true);
+      assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.DISPUTED), true);
       assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.CLIENT_CONFIRMED), true);
       assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.CLOSED), false);
       assert.strictEqual(isStaffChatAllowedForJobStatus(JobStatus.ABANDONED), false);

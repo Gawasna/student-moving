@@ -56,9 +56,26 @@ enum JobStatus {
   IN_TRANSIT
   DELIVERY_INSPECTION
   COMPLETED
+  DISPUTED
   CLIENT_CONFIRMED
   CLOSED
   ABANDONED
+}
+
+enum DisputeCategory {
+  DAMAGED_ITEM
+  MISSING_ITEM
+  PRICING_DISPUTE
+  SERVICE_QUALITY
+  OTHER
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED_COMPENSATED
+  RESOLVED_NO_COMPENSATION
+  REJECTED
 }
 
 enum DelayStatus {
@@ -135,6 +152,8 @@ enum NotificationType {
   JOB_DELAYED
   JOB_DELAY_REPORTED
   JOB_INCIDENT_REPORTED
+  JOB_DISPUTE_OPENED
+  JOB_DISPUTE_RESOLVED
 }
 
 enum PushPlatform {
@@ -219,6 +238,7 @@ model Customer {
   bookings                Booking[]
   chatRoom                ChatRoom?
   chatMediaAssets         ChatMediaAsset[]
+  disputes                JobDispute[]
 
   @@map("customers")
 }
@@ -251,6 +271,7 @@ model Staff {
   resolvedAdjustments    PriceAdjustment[]      @relation("AdjustmentResolvedBy")
   reportedIncidents      JobIncident[]          @relation("IncidentReportedBy")
   resolvedIncidents      JobIncident[]          @relation("IncidentResolvedBy")
+  resolvedDisputes       JobDispute[]           @relation("DisputeResolvedBy")
 
   @@map("staff")
 }
@@ -365,6 +386,7 @@ model Job {
   roomMemberships   RoomMembership[]
   priceAdjustments  PriceAdjustment[]
   incidents         JobIncident[]
+  disputes          JobDispute[]
 
   @@index([assignedStaffId])
   @@index([status])
@@ -390,6 +412,35 @@ model JobIncident {
   @@index([jobId, status])
   @@index([reportedByStaffId])
   @@map("job_incidents")
+}
+
+model JobDispute {
+  id                         String          @id @default(uuid()) @db.Uuid
+  jobId                      String          @map("job_id") @db.Uuid
+  reportedByCustomerId       String          @map("reported_by_customer_id") @db.Uuid
+  stageAtReport              JobStatus       @default(COMPLETED) @map("stage_at_report")
+  category                   DisputeCategory
+  itemId                     String?         @map("item_id") @db.Uuid
+  evidenceIds                String[]        @default([]) @map("evidence_ids") @db.Uuid
+  title                      String          @db.VarChar(160)
+  description                String          @db.Text
+  claimedAmount              Int             @default(0) @map("claimed_amount")
+  approvedCompensationAmount Int?            @map("approved_compensation_amount")
+  status                     DisputeStatus   @default(OPEN)
+  resolutionNote             String?         @map("resolution_note") @db.Text
+  resolvedByCoordinatorId    String?         @map("resolved_by_coordinator_id") @db.Uuid
+  resolvedAt                 DateTime?       @map("resolved_at") @db.Timestamptz
+  createdAt                  DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  job                   Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  reportedByCustomer    Customer @relation(fields: [reportedByCustomerId], references: [id], onDelete: Restrict)
+  item                  Item?    @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  resolvedByCoordinator Staff?   @relation("DisputeResolvedBy", fields: [resolvedByCoordinatorId], references: [id], onDelete: SetNull)
+
+  @@index([jobId, status])
+  @@index([reportedByCustomerId])
+  @@map("job_disputes")
 }
 
 model JobAssignment {
@@ -425,6 +476,7 @@ model Item {
   inspections      ItemInspection[]
   evidences        Evidence[]
   priceAdjustments PriceAdjustment[]
+  disputes         JobDispute[]
 
   @@index([jobId])
   @@index([createdByStaffId])

@@ -47,11 +47,30 @@ export const JobStatus = {
   IN_TRANSIT: 'IN_TRANSIT',
   DELIVERY_INSPECTION: 'DELIVERY_INSPECTION',
   COMPLETED: 'COMPLETED',
+  DISPUTED: 'DISPUTED',
   CLIENT_CONFIRMED: 'CLIENT_CONFIRMED',
   CLOSED: 'CLOSED',
   ABANDONED: 'ABANDONED',
 } as const;
 export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
+
+export const DisputeCategory = {
+  DAMAGED_ITEM: 'DAMAGED_ITEM',
+  MISSING_ITEM: 'MISSING_ITEM',
+  PRICING_DISPUTE: 'PRICING_DISPUTE',
+  SERVICE_QUALITY: 'SERVICE_QUALITY',
+  OTHER: 'OTHER',
+} as const;
+export type DisputeCategory = (typeof DisputeCategory)[keyof typeof DisputeCategory];
+
+export const DisputeStatus = {
+  OPEN: 'OPEN',
+  UNDER_REVIEW: 'UNDER_REVIEW',
+  RESOLVED_COMPENSATED: 'RESOLVED_COMPENSATED',
+  RESOLVED_NO_COMPENSATION: 'RESOLVED_NO_COMPENSATION',
+  REJECTED: 'REJECTED',
+} as const;
+export type DisputeStatus = (typeof DisputeStatus)[keyof typeof DisputeStatus];
 
 export const DelayStatus = {
   ON_TIME: 'ON_TIME',
@@ -184,6 +203,8 @@ export const NotificationType = {
   JOB_DELAYED: 'JOB_DELAYED',
   JOB_DELAY_REPORTED: 'JOB_DELAY_REPORTED',
   JOB_INCIDENT_REPORTED: 'JOB_INCIDENT_REPORTED',
+  JOB_DISPUTE_OPENED: 'JOB_DISPUTE_OPENED',
+  JOB_DISPUTE_RESOLVED: 'JOB_DISPUTE_RESOLVED',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 

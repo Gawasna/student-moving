@@ -67,6 +67,8 @@ function resolveBadgeSpec(status: DomainStatus, customLabel?: string): BadgeSpec
       return { tone: 'warning', text: customLabel || 'Đang bàn giao', code: 'Delivery', Icon: ClipboardCheck };
     case JobStatus.COMPLETED:
       return { tone: 'success', text: customLabel || 'Hoàn tất', code: 'Completed', Icon: CheckCircle2 };
+    case JobStatus.DISPUTED:
+      return { tone: 'danger', text: customLabel || 'Đang khiếu nại', code: 'Disputed', Icon: AlertTriangle };
     case JobStatus.CLIENT_CONFIRMED:
       return { tone: 'success', text: customLabel || 'Khách đã xác nhận', code: 'Client Confirmed', Icon: CheckCircle2 };
     case JobStatus.CLOSED:
