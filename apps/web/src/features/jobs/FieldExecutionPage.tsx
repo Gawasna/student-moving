@@ -343,6 +343,16 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     }
   };
 
+  const handleDeleteLocalEvidence = async (evidenceId: string) => {
+    try {
+      setActionError(null);
+      await fieldExecutionService.deleteLocalEvidence(activeJob.id, evidenceId);
+      markLocalSaved('Đã xóa ảnh chưa đồng bộ');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể xóa ảnh.');
+    }
+  };
+
   const handleCapturePhoto = async (itemId: string | null, suggestedType: EvidenceType) => {
     if (isTerminal) return;
     try {
@@ -982,6 +992,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                           evidenceUrls={evidenceUrls}
                           onSelectCondition={handleSelectCondition}
                           onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
+                          onDeleteLocalEvidence={handleDeleteLocalEvidence}
                           onRequestDelete={(it) => setDeletingItem(it)}
                           onUpdateItem={handleUpdateItem}
                           staffNameMap={staffNameMap}
@@ -1046,6 +1057,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                           evidenceUrls={evidenceUrls}
                           onSelectCondition={handleSelectCondition}
                           onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
+                          onDeleteLocalEvidence={handleDeleteLocalEvidence}
                           staffNameMap={staffNameMap}
                           disabled={isTerminal}
                         />

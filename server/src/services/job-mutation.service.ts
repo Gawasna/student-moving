@@ -1340,6 +1340,29 @@ export async function upsertItemInspection(
   };
 }
 
+async function markFieldMediaAttached(storageKey: string): Promise<void> {
+  const asset = await prisma.fieldMediaAsset.findUnique({
+    where: { storageKey },
+  });
+  if (!asset) return;
+  if (asset.status === 'PURGED') {
+    throw new JobMutationError(
+      410,
+      'ATTACHMENT_EXPIRED',
+      'Tệp ảnh đã hết hạn hoặc bị dọn khỏi bộ nhớ tạm. Vui lòng tải lại.'
+    );
+  }
+  if (asset.status === 'PENDING') {
+    await prisma.fieldMediaAsset.update({
+      where: { id: asset.id },
+      data: {
+        status: 'ATTACHED',
+        expiresAt: null,
+      },
+    });
+  }
+}
+
 export async function attachJobEvidence(
   jobId: string,
   actor: AuthPrincipal,
@@ -1372,6 +1395,8 @@ export async function attachJobEvidence(
       throw new JobMutationError(400, 'VALIDATION_ERROR', `Item ${dto.itemId} does not belong to job ${jobId}`);
     }
   }
+
+  await markFieldMediaAttached(dto.storageKey);
 
   const capturedAt = dto.capturedAt ? new Date(dto.capturedAt) : new Date();
   const evidenceData = {
@@ -1556,6 +1581,7 @@ export async function completeJobAtomic(
     signatureStorageKey = `signatures/${jobId}/${crypto.randomUUID()}.${decoded.ext}`;
     await storage.put(signatureStorageKey, decoded.buffer, signatureMimeType);
   } else if (signatureStorageKey) {
+    await markFieldMediaAttached(signatureStorageKey);
     const exists = await storage.exists(signatureStorageKey);
     if (!exists) {
       throw new JobMutationError(

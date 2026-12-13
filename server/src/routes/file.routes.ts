@@ -92,6 +92,22 @@ fileRouter.post(
       const storageKey = `${category}/${jobId}/${crypto.randomUUID()}.${extFromMime(file.mimetype)}`;
       await getStorage().put(storageKey, file.buffer, file.mimetype);
 
+      const ttlHoursRaw = Number(process.env.FIELD_MEDIA_ORPHAN_TTL_HOURS ?? 72);
+      const ttlHours = Number.isFinite(ttlHoursRaw) && ttlHoursRaw > 0 ? ttlHoursRaw : 72;
+      const expiresAt = new Date(Date.now() + ttlHours * 3600_000);
+      await prisma.fieldMediaAsset.create({
+        data: {
+          jobId,
+          uploadedByStaffId: req.user!.id,
+          storageKey,
+          category,
+          mimeType: file.mimetype,
+          fileSize: BigInt(file.size),
+          status: 'PENDING',
+          expiresAt,
+        },
+      });
+
       res.status(201).json({
         success: true,
         data: {

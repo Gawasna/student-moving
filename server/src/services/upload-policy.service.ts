@@ -382,15 +382,60 @@ export async function purgeExpiredOrphans(now: Date = new Date()): Promise<numbe
   return expired.length;
 }
 
+export async function purgeExpiredFieldMediaOrphans(now: Date = new Date()): Promise<number> {
+  const expired = await prisma.fieldMediaAsset.findMany({
+    where: {
+      status: 'PENDING',
+      expiresAt: { lt: now },
+    },
+    take: 100,
+  });
+
+  if (expired.length === 0) {
+    return 0;
+  }
+
+  const storage = getStorage();
+  for (const asset of expired) {
+    try {
+      const exists = await storage.exists(asset.storageKey);
+      if (exists) {
+        await storage.delete(asset.storageKey);
+      }
+    } catch (err) {
+      uploadPolicyLogger.warn('Failed to delete expired field media from storage', {
+        storageKey: asset.storageKey,
+        error: (err as Error).message,
+      });
+    }
+  }
+
+  await prisma.fieldMediaAsset.updateMany({
+    where: { id: { in: expired.map((a) => a.id) } },
+    data: {
+      status: 'PURGED',
+      purgedAt: now,
+      expiresAt: null,
+    },
+  });
+
+  return expired.length;
+}
+
 let orphanTimer: NodeJS.Timeout | null = null;
 
 export function startOrphanCleanupScheduler(intervalMs: number = 5 * 60 * 1000): void {
   if (orphanTimer) return;
   orphanTimer = setInterval(() => {
-    purgeExpiredOrphans()
-      .then((purgedCount) => {
-        if (purgedCount > 0) {
-          uploadPolicyLogger.info('Purged expired orphan assets', { count: purgedCount });
+    Promise.all([purgeExpiredOrphans(), purgeExpiredFieldMediaOrphans()])
+      .then(([chatPurged, fieldPurged]) => {
+        const total = chatPurged + fieldPurged;
+        if (total > 0) {
+          uploadPolicyLogger.info('Purged expired orphan assets', {
+            chatPurged,
+            fieldPurged,
+            count: total,
+          });
         }
       })
       .catch((err) => {

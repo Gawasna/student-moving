@@ -11,6 +11,7 @@ import {
   ItemReconciliationStatus,
   ItemSource,
   LocalEvidenceRecord,
+  SyncStatus,
   isConditionDegraded,
 } from '@student-moving/shared';
 import { Box, Button, Input, Stack, Text } from '@/design-system';
@@ -31,6 +32,7 @@ export interface InspectionCardProps {
     note?: string
   ) => void;
   onCapturePhoto: (itemId: string, suggestedType: EvidenceType) => void;
+  onDeleteLocalEvidence?: (evidenceId: string) => void;
   onRequestDelete?: (item: ItemModel) => void;
   onUpdateItem?: (
     itemId: string,
@@ -56,6 +58,7 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
   evidenceUrls,
   onSelectCondition,
   onCapturePhoto,
+  onDeleteLocalEvidence,
   onRequestDelete,
   onUpdateItem,
   staffNameMap,
@@ -335,6 +338,11 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
                 const src = evidenceUrls[ev.id];
                 const isRejected = ev.reviewStatus === EvidenceReviewStatus.REJECTED;
                 const isVerified = ev.reviewStatus === EvidenceReviewStatus.VERIFIED;
+                const canDeleteLocal =
+                  !disabled &&
+                  Boolean(onDeleteLocalEvidence) &&
+                  !ev.isUploaded &&
+                  ev.localSyncStatus !== SyncStatus.SYNCED;
                 return (
                   <div
                     key={ev.id}
@@ -345,6 +353,33 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
                       outline: isRejected ? '2px solid var(--ds-color-danger, #dc2626)' : undefined,
                     }}
                   >
+                    {canDeleteLocal && (
+                      <button
+                        type="button"
+                        aria-label="Xóa ảnh chụp nhầm"
+                        title="Xóa ảnh chưa đồng bộ"
+                        onClick={() => onDeleteLocalEvidence?.(ev.id)}
+                        style={{
+                          position: 'absolute',
+                          top: 2,
+                          right: 2,
+                          zIndex: 2,
+                          width: 20,
+                          height: 20,
+                          borderRadius: '50%',
+                          border: 'none',
+                          background: 'rgba(15, 23, 42, 0.78)',
+                          color: '#ffffff',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    )}
                     {src ? (
                       <img
                         src={src}

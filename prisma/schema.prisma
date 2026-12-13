@@ -765,3 +765,21 @@ model AuthSession {
   @@index([expiresAt])
   @@map("auth_sessions")
 }
+
+model FieldMediaAsset {
+  id                String          @id @default(uuid()) @db.Uuid
+  jobId             String          @map("job_id") @db.Uuid
+  uploadedByStaffId String?         @map("uploaded_by_staff_id") @db.Uuid
+  storageKey        String          @unique @map("storage_key") @db.VarChar(512)
+  category          String          @db.VarChar(32)
+  mimeType          String          @map("mime_type") @db.VarChar(100)
+  fileSize          BigInt          @map("file_size")
+  status            ChatMediaStatus @default(PENDING)
+  expiresAt         DateTime?       @map("expires_at") @db.Timestamptz
+  purgedAt          DateTime?       @map("purged_at") @db.Timestamptz
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([jobId])
+  @@index([status, expiresAt])
+  @@map("field_media_assets")
+}

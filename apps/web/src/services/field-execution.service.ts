@@ -577,6 +577,36 @@ export class FieldExecutionService {
     return record;
   }
 
+  async deleteLocalEvidence(jobId: string, evidenceId: string): Promise<void> {
+    const record = await this.db.evidences.get(evidenceId);
+    if (!record || record.jobId !== jobId) {
+      return;
+    }
+    if (record.isUploaded || record.localSyncStatus === SyncStatus.SYNCED) {
+      throw new Error('Ảnh đã đồng bộ lên máy chủ không thể xóa.');
+    }
+
+    await this.db.transaction('rw', [this.db.evidences, this.db.syncQueue], async () => {
+      await this.db.evidences.delete(evidenceId);
+      const pendingAttachOps = await this.db.syncQueue
+        .where('jobId')
+        .equals(jobId)
+        .filter(
+          (op) =>
+            op.type === 'ATTACH_EVIDENCE' &&
+            (op.payload as AttachEvidenceSyncPayload | undefined)?.id === evidenceId
+        )
+        .toArray();
+      for (const op of pendingAttachOps) {
+        await this.db.syncQueue.delete(op.operationId);
+      }
+    });
+
+    if (record.localFileKey) {
+      await this.media.deleteLocalMedia(record.localFileKey).catch(() => undefined);
+    }
+  }
+
   async completeJobOffline(
     jobId: string,
     input: {

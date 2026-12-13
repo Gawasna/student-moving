@@ -354,4 +354,85 @@ describe('Field Inspection & Signature UI (jsdom + Unit)', () => {
     assert.equal(submittedPayload.confirmedByName, 'Nhan Vien B');
     assert.equal(submittedPayload.signatureDataUrl, undefined);
   });
+
+  it('InspectionCard shows local delete button only for unsynced evidences', async () => {
+    const { InspectionCard } = await import(
+      '../src/features/jobs/components/InspectionCard.js'
+    );
+    const { EvidenceType, InspectionCheckpoint, ItemSource, SyncStatus } = await import(
+      '@student-moving/shared'
+    );
+
+    let deletedId: string | null = null;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    const now = new Date().toISOString();
+    await act(async () => {
+      root!.render(
+        React.createElement(InspectionCard, {
+          item: {
+            id: 'item-del-1',
+            jobId: 'job-1',
+            createdByStaffId: null,
+            name: 'Tu quan ao',
+            quantity: 1,
+            source: ItemSource.BOOKING,
+            createdAt: now,
+            updatedAt: now,
+          },
+          mode: InspectionCheckpoint.PICKUP,
+          evidences: [
+            {
+              id: 'ev-local-1',
+              jobId: 'job-1',
+              itemId: 'item-del-1',
+              type: EvidenceType.PICKUP,
+              storageKey: '',
+              mimeType: 'image/jpeg',
+              fileSize: 512,
+              capturedAt: now,
+              latitude: null,
+              longitude: null,
+              createdAt: now,
+              updatedAt: now,
+              isUploaded: false,
+              localFileKey: 'evidences/job-1/local.jpg',
+              localSyncStatus: SyncStatus.PENDING_SYNC,
+            },
+            {
+              id: 'ev-synced-1',
+              jobId: 'job-1',
+              itemId: 'item-del-1',
+              type: EvidenceType.PICKUP,
+              storageKey: 'evidences/job-1/synced.jpg',
+              mimeType: 'image/jpeg',
+              fileSize: 512,
+              capturedAt: now,
+              latitude: null,
+              longitude: null,
+              createdAt: now,
+              updatedAt: now,
+              isUploaded: true,
+              localSyncStatus: SyncStatus.SYNCED,
+            },
+          ],
+          evidenceUrls: {},
+          onSelectCondition: () => {},
+          onCapturePhoto: () => {},
+          onDeleteLocalEvidence: (id) => {
+            deletedId = id;
+          },
+        })
+      );
+    });
+
+    const deleteButtons = container.querySelectorAll('button[aria-label="Xóa ảnh chụp nhầm"]');
+    assert.equal(deleteButtons.length, 1);
+    await act(async () => {
+      (deleteButtons[0] as HTMLButtonElement).click();
+    });
+    assert.equal(deletedId, 'ev-local-1');
+  });
 });
