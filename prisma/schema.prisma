@@ -172,6 +172,27 @@ enum AuthActorType {
   STAFF
 }
 
+enum ItemSource {
+  BOOKING
+  STAFF_ADDED
+}
+
+enum ItemReconciliationStatus {
+  MATCHED
+  MISSING
+  EXTRA
+  ADJUSTED
+}
+
+enum PriceAdjustmentStatus {
+  DRAFT
+  PENDING_CUSTOMER
+  PENDING_COORDINATOR
+  APPROVED
+  DISPUTED
+  REJECTED
+}
+
 model Customer {
   id                      String           @id @default(uuid()) @db.Uuid
   phone                   String           @unique @db.VarChar(50)
@@ -211,6 +232,8 @@ model Staff {
   createdItems           Item[]
   itemInspections        ItemInspection[]
   capturedEvidences      Evidence[]
+  createdAdjustments     PriceAdjustment[]      @relation("AdjustmentCreatedBy")
+  resolvedAdjustments    PriceAdjustment[]      @relation("AdjustmentResolvedBy")
 
   @@map("staff")
 }
@@ -280,6 +303,7 @@ model Booking {
   createdByCoordinator  Staff?   @relation("CoordinatorCreatedBookings", fields: [createdByCoordinatorId], references: [id], onDelete: SetNull)
   assignedCoordinator   Staff?   @relation("CoordinatorAssignedBookings", fields: [assignedCoordinatorId], references: [id], onDelete: SetNull)
   job                   Job?
+  priceAdjustments      PriceAdjustment[]
 
   @@index([customerId])
   @@index([createdByCoordinatorId])
@@ -322,6 +346,7 @@ model Job {
   evidences         Evidence[]
   completionReceipt CompletionReceipt?
   roomMemberships   RoomMembership[]
+  priceAdjustments  PriceAdjustment[]
 
   @@index([assignedStaffId])
   @@index([status])
@@ -343,22 +368,60 @@ model JobAssignment {
 }
 
 model Item {
-  id               String   @id @default(uuid()) @db.Uuid
-  jobId            String   @map("job_id") @db.Uuid
-  createdByStaffId String?  @map("created_by_staff_id") @db.Uuid
-  name             String   @db.VarChar(255)
-  quantity         Int      @default(1)
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  id                   String                   @id @default(uuid()) @db.Uuid
+  jobId                String                   @map("job_id") @db.Uuid
+  createdByStaffId     String?                  @map("created_by_staff_id") @db.Uuid
+  name                 String                   @db.VarChar(255)
+  quantity             Int                      @default(1)
+  source               ItemSource               @default(STAFF_ADDED)
+  reconciliationStatus ItemReconciliationStatus @default(EXTRA) @map("reconciliation_status")
+  declaredQuantity     Int?                     @map("declared_quantity")
+  bulkyItemType        String?                  @map("bulky_item_type") @db.VarChar(64)
+  weightKg             Float?                   @map("weight_kg")
+  createdAt            DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
 
-  job            Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  createdByStaff Staff?           @relation(fields: [createdByStaffId], references: [id], onDelete: SetNull)
-  inspections    ItemInspection[]
-  evidences      Evidence[]
+  job              Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdByStaff   Staff?            @relation(fields: [createdByStaffId], references: [id], onDelete: SetNull)
+  inspections      ItemInspection[]
+  evidences        Evidence[]
+  priceAdjustments PriceAdjustment[]
 
   @@index([jobId])
   @@index([createdByStaffId])
   @@map("items")
+}
+
+model PriceAdjustment {
+  id                         String                @id @default(uuid()) @db.Uuid
+  jobId                      String                @map("job_id") @db.Uuid
+  bookingId                  String                @map("booking_id") @db.Uuid
+  sourceItemId               String?               @map("source_item_id") @db.Uuid
+  category                   String                @db.VarChar(32)
+  amountVnd                  Int                   @map("amount_vnd")
+  reason                     String                @db.Text
+  isAutoSuggested            Boolean               @default(false) @map("is_auto_suggested")
+  reportedBy                 String                @map("reported_by") @db.VarChar(32)
+  createdByStaffId           String?               @map("created_by_staff_id") @db.Uuid
+  status                     PriceAdjustmentStatus @default(DRAFT)
+  customerConfirmedAt        DateTime?             @map("customer_confirmed_at") @db.Timestamptz
+  customerConfirmationMethod String?               @map("customer_confirmation_method") @db.VarChar(32)
+  customerNote               String?               @map("customer_note") @db.Text
+  resolvedByCoordinatorId    String?               @map("resolved_by_coordinator_id") @db.Uuid
+  resolvedAt                 DateTime?             @map("resolved_at") @db.Timestamptz
+  createdAt                  DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+
+  job                   Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  booking               Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  sourceItem            Item?    @relation(fields: [sourceItemId], references: [id], onDelete: SetNull)
+  createdByStaff        Staff?   @relation("AdjustmentCreatedBy", fields: [createdByStaffId], references: [id], onDelete: SetNull)
+  resolvedByCoordinator Staff?   @relation("AdjustmentResolvedBy", fields: [resolvedByCoordinatorId], references: [id], onDelete: SetNull)
+
+  @@index([jobId])
+  @@index([bookingId])
+  @@index([status])
+  @@map("price_adjustments")
 }
 
 model ItemInspection {

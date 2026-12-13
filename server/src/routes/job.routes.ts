@@ -3,16 +3,30 @@ import {
   ApiResponse,
   CompleteJobResponse,
   CoordinatorNotifyDelayRequest,
+  CoordinatorResolveAdjustmentRequest,
+  CreatePriceAdjustmentRequest,
   EvidenceModel,
   ItemInspectionModel,
   ItemModel,
+  JobAdjustmentsResponse,
   JobModel,
   JobStatus,
   StaffCandidateDto,
+  StaffConfirmAdjustmentOnDeviceRequest,
   StaffDelayExplanationRequest,
+  SuggestedBulkyAdjustment,
   UpdateJobEtaRequest,
   UpdateJobEtaResponse,
+  UpdatePriceAdjustmentRequest,
 } from '@student-moving/shared';
+import {
+  coordinatorResolveAdjustment,
+  createJobPriceAdjustment,
+  getJobAdjustments,
+  staffConfirmAdjustmentOnDevice,
+  suggestJobPriceAdjustments,
+  updateJobPriceAdjustment,
+} from '../services/price-adjustment.service';
 import { prisma } from '../db/prisma';
 import {
   notifyCustomerAboutDelay,
@@ -327,6 +341,108 @@ jobRouter.post(
       });
     } catch (error) {
       handleJobError(res, error, 'NOTIFY_CUSTOMER_DELAY_FAILED');
+    }
+  }
+);
+
+// GET /api/jobs/:id/adjustments
+jobRouter.get(
+  '/:id/adjustments',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobAdjustmentsResponse>>) => {
+    try {
+      const data = await getJobAdjustments(req.params.id, req.user!);
+      res.json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'FETCH_ADJUSTMENTS_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/adjustments/suggest
+jobRouter.post(
+  '/:id/adjustments/suggest',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<SuggestedBulkyAdjustment[]>>) => {
+    try {
+      const data = await suggestJobPriceAdjustments(req.params.id, req.user!);
+      res.json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'SUGGEST_ADJUSTMENTS_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/adjustments
+jobRouter.post(
+  '/:id/adjustments',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobAdjustmentsResponse>>) => {
+    try {
+      const data = await createJobPriceAdjustment(
+        req.params.id,
+        req.user!,
+        (req.body || {}) as CreatePriceAdjustmentRequest
+      );
+      res.status(201).json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'CREATE_ADJUSTMENT_FAILED');
+    }
+  }
+);
+
+// PATCH /api/jobs/:id/adjustments/:adjId
+jobRouter.patch(
+  '/:id/adjustments/:adjId',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobAdjustmentsResponse>>) => {
+    try {
+      const data = await updateJobPriceAdjustment(
+        req.params.id,
+        req.params.adjId,
+        req.user!,
+        (req.body || {}) as UpdatePriceAdjustmentRequest
+      );
+      res.json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'UPDATE_ADJUSTMENT_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/adjustments/:adjId/staff-confirm
+jobRouter.post(
+  '/:id/adjustments/:adjId/staff-confirm',
+  requireRoles('staff', 'coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobAdjustmentsResponse>>) => {
+    try {
+      const data = await staffConfirmAdjustmentOnDevice(
+        req.params.id,
+        req.params.adjId,
+        req.user!,
+        (req.body || {}) as StaffConfirmAdjustmentOnDeviceRequest
+      );
+      res.json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'STAFF_CONFIRM_ADJUSTMENT_FAILED');
+    }
+  }
+);
+
+// POST /api/jobs/:id/adjustments/:adjId/resolve
+jobRouter.post(
+  '/:id/adjustments/:adjId/resolve',
+  requireRoles('coordinator'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<JobAdjustmentsResponse>>) => {
+    try {
+      const data = await coordinatorResolveAdjustment(
+        req.params.adjId,
+        req.user!,
+        (req.body || {}) as CoordinatorResolveAdjustmentRequest
+      );
+      res.json({ success: true, data });
+    } catch (error) {
+      handleJobError(res, error, 'RESOLVE_ADJUSTMENT_FAILED');
     }
   }
 );

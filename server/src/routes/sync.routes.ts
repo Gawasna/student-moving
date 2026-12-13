@@ -80,6 +80,8 @@ syncRouter.post('/', async (req: AuthenticatedRequest, res: Response<ApiResponse
             id: payload.id,
             name: payload.name,
             quantity: payload.quantity,
+            weightKg: payload.weightKg,
+            bulkyItemType: payload.bulkyItemType,
           });
           break;
         }
@@ -88,6 +90,9 @@ syncRouter.post('/', async (req: AuthenticatedRequest, res: Response<ApiResponse
           await updateJobItem(payload.itemId, actor, {
             name: payload.name,
             quantity: payload.quantity,
+            weightKg: payload.weightKg,
+            reconciliationStatus: payload.reconciliationStatus,
+            bulkyItemType: payload.bulkyItemType,
           });
           break;
         }

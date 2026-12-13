@@ -1,4 +1,11 @@
-import { EvidenceType, InspectionCheckpoint, ItemCondition, JobStatus, SyncStatus } from './enums.js';
+import {
+  EvidenceType,
+  InspectionCheckpoint,
+  ItemCondition,
+  ItemReconciliationStatus,
+  JobStatus,
+  SyncStatus,
+} from './enums.js';
 
 export type SyncOperationType =
   | 'CHECK_IN'
@@ -26,12 +33,17 @@ export interface CreateItemSyncPayload {
   id: string;
   name: string;
   quantity: number;
+  weightKg?: number | null;
+  bulkyItemType?: string | null;
 }
 
 export interface UpdateItemSyncPayload {
   itemId: string;
   name?: string;
   quantity?: number;
+  weightKg?: number | null;
+  reconciliationStatus?: ItemReconciliationStatus;
+  bulkyItemType?: string | null;
 }
 
 export interface DeleteItemSyncPayload {

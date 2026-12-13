@@ -7,12 +7,14 @@ import {
   AssignJobStaffResponse,
   AttachEvidenceRequest,
   AuthPrincipal,
+  BULKY_ITEM_LABELS,
   BookingStatus,
   CompleteJobRequest,
   CompleteJobResponse,
   CompletionReceiptModel,
   CreateItemRequest,
   DispatchBookingRequest,
+  EconomyBulkyItemInput,
   EvidenceModel,
   EvidenceType,
   InspectItemRequest,
@@ -20,10 +22,13 @@ import {
   ItemCondition,
   ItemInspectionModel,
   ItemModel,
+  ItemReconciliationStatus,
+  ItemSource,
   JobModel,
   JobStatus,
   NotificationRecipientType,
   NotificationType,
+  PriceAdjustmentStatus,
   STAFF_JOB_CONFLICT_WINDOW_HOURS,
   StaffCandidateDto,
   StaffDutyStatus,
@@ -45,6 +50,10 @@ import {
   syncStaffChatOnJobStatusChange,
 } from './chat.service';
 import { createAndDispatchNotification } from './notification.service';
+import {
+  buildSettlementFromBooking,
+  mapPriceAdjustmentToModel,
+} from './price-adjustment.service';
 
 export class JobMutationError extends Error {
   readonly statusCode: number;
@@ -72,6 +81,7 @@ export const JOB_FULL_INCLUDE = {
   items: { include: { inspections: true }, orderBy: { createdAt: 'asc' as const } },
   evidences: { orderBy: { capturedAt: 'asc' as const } },
   completionReceipt: { include: { signature: true } },
+  priceAdjustments: { orderBy: { createdAt: 'asc' as const } },
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -168,6 +178,9 @@ export function mapJobToModel(j: any): JobModel {
           dropoffAddress: j.booking.dropoffAddress,
           estimatedDurationMinutes: j.booking.estimatedDurationMinutes ?? null,
           estimatedVolume: Number(j.booking.estimatedVolume),
+          estimatedPrice: j.booking.estimatedPrice ?? null,
+          finalPrice: j.booking.finalPrice ?? null,
+          bulkyItems: j.booking.bulkyItems ?? null,
           preferredTime: j.booking.preferredTime.toISOString(),
           status: j.booking.status,
           cancellationReason: j.booking.cancellationReason ?? null,
@@ -203,6 +216,11 @@ export function mapJobToModel(j: any): JobModel {
       createdByStaffId: i.createdByStaffId ?? null,
       name: i.name,
       quantity: i.quantity,
+      source: i.source ?? ItemSource.STAFF_ADDED,
+      reconciliationStatus: i.reconciliationStatus ?? ItemReconciliationStatus.EXTRA,
+      declaredQuantity: i.declaredQuantity ?? null,
+      bulkyItemType: i.bulkyItemType ?? null,
+      weightKg: i.weightKg ?? null,
       createdAt: i.createdAt.toISOString(),
       updatedAt: i.updatedAt.toISOString(),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -236,6 +254,16 @@ export function mapJobToModel(j: any): JobModel {
       updatedAt: e.updatedAt.toISOString(),
     })),
     completionReceipt: mapCompletionReceiptToModel(j.completionReceipt),
+    priceAdjustments: Array.isArray(j.priceAdjustments)
+      ? j.priceAdjustments.map(mapPriceAdjustmentToModel)
+      : undefined,
+    settlement:
+      j.booking && Array.isArray(j.priceAdjustments)
+        ? buildSettlementFromBooking(
+            j.booking,
+            j.priceAdjustments.map(mapPriceAdjustmentToModel)
+          )
+        : undefined,
   };
 }
 
@@ -317,6 +345,29 @@ export async function checkInJob(
   return { checkedInAt: checkinTime.toISOString(), version: updated.version };
 }
 
+async function assertNoUnresolvedAdjustments(jobId: string): Promise<void> {
+  const unresolvedCount = await prisma.priceAdjustment.count({
+    where: {
+      jobId,
+      status: {
+        in: [
+          PriceAdjustmentStatus.DRAFT,
+          PriceAdjustmentStatus.PENDING_CUSTOMER,
+          PriceAdjustmentStatus.PENDING_COORDINATOR,
+          PriceAdjustmentStatus.DISPUTED,
+        ],
+      },
+    },
+  });
+  if (unresolvedCount > 0) {
+    throw new JobMutationError(
+      409,
+      'UNRESOLVED_PRICE_ADJUSTMENTS',
+      `Còn ${unresolvedCount} khoản điều chỉnh giá chưa được điều phối viên chốt (hoặc đang tranh chấp). Vui lòng chốt trước khi hoàn tất đơn.`
+    );
+  }
+}
+
 export async function updateJobStatus(
   jobId: string,
   actor: AuthPrincipal,
@@ -358,6 +409,10 @@ export async function updateJobStatus(
       `OCC Conflict: Expected version ${dto.expectedVersion} does not match current version ${job.version}`,
       true
     );
+  }
+
+  if (dto.status === JobStatus.COMPLETED) {
+    await assertNoUnresolvedAdjustments(jobId);
   }
 
   const now = new Date();
@@ -654,6 +709,24 @@ export async function dispatchBookingToJob(
       })),
     });
 
+    const bulkyItems = Array.isArray(latestBooking.bulkyItems)
+      ? (latestBooking.bulkyItems as unknown as EconomyBulkyItemInput[])
+      : [];
+    const baselineItems = bulkyItems
+      .filter((b) => b && typeof b.type === 'string' && Number(b.quantity) > 0)
+      .map((b) => ({
+        jobId: job.id,
+        name: BULKY_ITEM_LABELS[b.type] ?? b.type,
+        quantity: Math.floor(Number(b.quantity)),
+        declaredQuantity: Math.floor(Number(b.quantity)),
+        source: ItemSource.BOOKING,
+        reconciliationStatus: ItemReconciliationStatus.MATCHED,
+        bulkyItemType: b.type,
+      }));
+    if (baselineItems.length > 0) {
+      await tx.item.createMany({ data: baselineItems });
+    }
+
     await tx.booking.update({
       where: { id: booking.id },
       data: {
@@ -842,15 +915,44 @@ export async function createJobItem(
   assertJobOwnership(job, actor);
   assertMutableJob(job.status);
 
+  const weightKg =
+    dto.weightKg !== undefined && dto.weightKg !== null ? Number(dto.weightKg) : null;
+  if (weightKg !== null && (!Number.isFinite(weightKg) || weightKg < 0)) {
+    throw new JobMutationError(400, 'VALIDATION_ERROR', 'weightKg must be a non-negative number');
+  }
+  const bulkyItemType =
+    typeof dto.bulkyItemType === 'string' && dto.bulkyItemType.trim()
+      ? dto.bulkyItemType.trim()
+      : null;
+
   const item = dto.id
     ? await prisma.item.upsert({
         where: { id: dto.id },
-        update: { name, quantity },
-        create: { id: dto.id, jobId, createdByStaffId: actor.id, name, quantity },
+        update: { name, quantity, weightKg, bulkyItemType },
+        create: {
+          id: dto.id,
+          jobId,
+          createdByStaffId: actor.id,
+          name,
+          quantity,
+          source: ItemSource.STAFF_ADDED,
+          reconciliationStatus: ItemReconciliationStatus.EXTRA,
+          weightKg,
+          bulkyItemType,
+        },
         include: { inspections: true },
       })
     : await prisma.item.create({
-        data: { jobId, createdByStaffId: actor.id, name, quantity },
+        data: {
+          jobId,
+          createdByStaffId: actor.id,
+          name,
+          quantity,
+          source: ItemSource.STAFF_ADDED,
+          reconciliationStatus: ItemReconciliationStatus.EXTRA,
+          weightKg,
+          bulkyItemType,
+        },
         include: { inspections: true },
       });
 
@@ -860,6 +962,11 @@ export async function createJobItem(
     createdByStaffId: item.createdByStaffId,
     name: item.name,
     quantity: item.quantity,
+    source: item.source as ItemSource,
+    reconciliationStatus: item.reconciliationStatus as ItemReconciliationStatus,
+    declaredQuantity: item.declaredQuantity ?? null,
+    bulkyItemType: item.bulkyItemType ?? null,
+    weightKg: item.weightKg ?? null,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
     inspections: item.inspections.map((insp) => ({
@@ -892,7 +999,13 @@ export async function updateJobItem(
   assertJobOwnership(existing.job, actor);
   assertMutableJob(existing.job.status);
 
-  const data: { name?: string; quantity?: number } = {};
+  const data: {
+    name?: string;
+    quantity?: number;
+    weightKg?: number | null;
+    reconciliationStatus?: ItemReconciliationStatus;
+    bulkyItemType?: string | null;
+  } = {};
   if (dto.name !== undefined) {
     const trimmed = dto.name.trim();
     if (!trimmed || trimmed.length > 255) {
@@ -902,10 +1015,39 @@ export async function updateJobItem(
   }
   if (dto.quantity !== undefined) {
     const qty = Number(dto.quantity);
-    if (!Number.isInteger(qty) || qty <= 0) {
-      throw new JobMutationError(400, 'VALIDATION_ERROR', 'Item quantity must be a positive integer');
+    if (!Number.isInteger(qty) || qty < 0) {
+      throw new JobMutationError(400, 'VALIDATION_ERROR', 'Item quantity must be a non-negative integer');
+    }
+    if (qty === 0 && existing.source !== ItemSource.BOOKING) {
+      throw new JobMutationError(400, 'VALIDATION_ERROR', 'Only baseline booking items can be set to 0 (MISSING)');
     }
     data.quantity = qty;
+  }
+  if (dto.weightKg !== undefined) {
+    if (dto.weightKg === null) {
+      data.weightKg = null;
+    } else {
+      const weight = Number(dto.weightKg);
+      if (!Number.isFinite(weight) || weight < 0) {
+        throw new JobMutationError(400, 'VALIDATION_ERROR', 'weightKg must be a non-negative number');
+      }
+      data.weightKg = weight;
+    }
+  }
+  if (dto.bulkyItemType !== undefined) {
+    data.bulkyItemType = dto.bulkyItemType ? dto.bulkyItemType.trim() : null;
+  }
+  if (dto.reconciliationStatus !== undefined) {
+    data.reconciliationStatus = dto.reconciliationStatus;
+  } else if (data.quantity !== undefined && existing.source === ItemSource.BOOKING) {
+    const declared = existing.declaredQuantity ?? existing.quantity;
+    if (data.quantity === 0) {
+      data.reconciliationStatus = ItemReconciliationStatus.MISSING;
+    } else if (data.quantity !== declared) {
+      data.reconciliationStatus = ItemReconciliationStatus.ADJUSTED;
+    } else {
+      data.reconciliationStatus = ItemReconciliationStatus.MATCHED;
+    }
   }
 
   const updated = await prisma.item.update({
@@ -917,8 +1059,14 @@ export async function updateJobItem(
   return {
     id: updated.id,
     jobId: updated.jobId,
+    createdByStaffId: updated.createdByStaffId,
     name: updated.name,
     quantity: updated.quantity,
+    source: updated.source as ItemSource,
+    reconciliationStatus: updated.reconciliationStatus as ItemReconciliationStatus,
+    declaredQuantity: updated.declaredQuantity ?? null,
+    bulkyItemType: updated.bulkyItemType ?? null,
+    weightKg: updated.weightKg ?? null,
     createdAt: updated.createdAt.toISOString(),
     updatedAt: updated.updatedAt.toISOString(),
     inspections: updated.inspections.map((insp) => ({
@@ -952,6 +1100,14 @@ export async function deleteJobItem(
   }
   assertJobOwnership(existing.job, actor);
   assertMutableJob(existing.job.status);
+
+  if (existing.source === ItemSource.BOOKING) {
+    throw new JobMutationError(
+      409,
+      'BASELINE_ITEM_PROTECTED',
+      'Đồ khách khai từ đơn đặt không được xóa cứng. Hãy đánh dấu thiếu (MISSING).'
+    );
+  }
 
   await prisma.item.delete({ where: { id: itemId } });
 }
@@ -1194,6 +1350,8 @@ export async function completeJobAtomic(
       true
     );
   }
+
+  await assertNoUnresolvedAdjustments(jobId);
 
   const confirmedByName = (dto.confirmedByName || actor.displayName || '').trim();
   const signerName = (dto.signerName || '').trim();

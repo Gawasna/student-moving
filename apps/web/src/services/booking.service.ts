@@ -5,16 +5,24 @@ import {
   BookingModel,
   CancelBookingResponse,
   CoordinatorNotifyDelayRequest,
+  CoordinatorResolveAdjustmentRequest,
   CreateBookingRequest,
+  CreatePriceAdjustmentRequest,
   CustomerBookingDetailDto,
   CustomerReportDelayRequest,
+  CustomerRespondAdjustmentRequest,
   DispatchBookingRequest,
   DispatchBookingResponse,
+  JobAdjustmentsResponse,
+  PriceAdjustmentModel,
   StaffCandidateDto,
+  StaffConfirmAdjustmentOnDeviceRequest,
   StaffDelayExplanationRequest,
+  SuggestedBulkyAdjustment,
   UpdateBookingDocumentRequest,
   UpdateJobEtaRequest,
   UpdateJobEtaResponse,
+  UpdatePriceAdjustmentRequest,
 } from '@student-moving/shared';
 import { authService } from './auth.service';
 import { authFetch } from './http';
@@ -416,6 +424,117 @@ class BookingService {
       },
       'NOTIFY_CUSTOMER_DELAY_FAILED',
       'Không thể gửi thông báo trễ cho khách hàng lúc này.',
+    );
+  }
+
+  async getJobAdjustments(jobId: string): Promise<BookingServiceResult<JobAdjustmentsResponse>> {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/adjustments`,
+      'staff',
+      { method: 'GET' },
+      'FETCH_ADJUSTMENTS_FAILED',
+      'Không thể tải danh sách điều chỉnh giá.',
+    );
+  }
+
+  async suggestJobAdjustments(
+    jobId: string,
+  ): Promise<BookingServiceResult<SuggestedBulkyAdjustment[]>> {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/adjustments/suggest`,
+      'staff',
+      { method: 'POST' },
+      'SUGGEST_ADJUSTMENTS_FAILED',
+      'Không thể tính gợi ý chênh lệch đồ.',
+    );
+  }
+
+  async createJobAdjustment(
+    jobId: string,
+    payload: CreatePriceAdjustmentRequest,
+  ): Promise<BookingServiceResult<JobAdjustmentsResponse>> {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/adjustments`,
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'CREATE_ADJUSTMENT_FAILED',
+      'Không thể tạo khoản điều chỉnh giá.',
+    );
+  }
+
+  async updateJobAdjustment(
+    jobId: string,
+    adjId: string,
+    payload: UpdatePriceAdjustmentRequest,
+  ): Promise<BookingServiceResult<JobAdjustmentsResponse>> {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/adjustments/${encodeURIComponent(adjId)}`,
+      'staff',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'UPDATE_ADJUSTMENT_FAILED',
+      'Không thể cập nhật khoản điều chỉnh giá.',
+    );
+  }
+
+  async staffConfirmAdjustmentOnDevice(
+    jobId: string,
+    adjId: string,
+    payload: StaffConfirmAdjustmentOnDeviceRequest,
+  ): Promise<BookingServiceResult<JobAdjustmentsResponse>> {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/adjustments/${encodeURIComponent(adjId)}/staff-confirm`,
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'STAFF_CONFIRM_ADJUSTMENT_FAILED',
+      'Không thể ghi nhận xác nhận của khách tại chỗ.',
+    );
+  }
+
+  async customerRespondAdjustment(
+    bookingId: string,
+    adjId: string,
+    payload: CustomerRespondAdjustmentRequest,
+  ): Promise<BookingServiceResult<PriceAdjustmentModel>> {
+    return this.requestBookingMutation(
+      `/api/bookings/${encodeURIComponent(bookingId)}/adjustments/${encodeURIComponent(adjId)}/respond`,
+      'customer',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'RESPOND_ADJUSTMENT_FAILED',
+      'Không thể gửi phản hồi điều chỉnh giá.',
+    );
+  }
+
+  async coordinatorResolveAdjustment(
+    jobId: string,
+    adjId: string,
+    payload: CoordinatorResolveAdjustmentRequest,
+  ): Promise<BookingServiceResult<JobAdjustmentsResponse>> {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/adjustments/${encodeURIComponent(adjId)}/resolve`,
+      'staff',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'RESOLVE_ADJUSTMENT_FAILED',
+      'Không thể chốt khoản điều chỉnh giá.',
     );
   }
 

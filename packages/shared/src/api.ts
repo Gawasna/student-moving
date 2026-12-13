@@ -4,7 +4,9 @@ import {
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
+  ItemReconciliationStatus,
   JobStatus,
+  PriceAdjustmentStatus,
   PricingSource,
   StaffDutyStatus,
   StaffStatus
@@ -16,7 +18,9 @@ import {
 } from './pricing.js';
 import type {
   EconomyBulkyItemInput,
+  EconomyCostCategory,
   EconomyLocationAccess,
+  EconomySettlementSummary,
   EconomyVehicleTier,
 } from './economy/economy.types.js';
 import {
@@ -27,6 +31,7 @@ import {
   ItemInspectionModel,
   ItemModel,
   JobModel,
+  PriceAdjustmentModel,
   StaffModel
 } from './models.js';
 import {
@@ -277,11 +282,54 @@ export interface CreateItemRequest {
   id?: string;
   name: string;
   quantity: number;
+  weightKg?: number | null;
+  bulkyItemType?: string | null;
 }
 
 export interface UpdateItemRequest {
   name?: string;
   quantity?: number;
+  weightKg?: number | null;
+  reconciliationStatus?: ItemReconciliationStatus;
+  bulkyItemType?: string | null;
+}
+
+export interface CreatePriceAdjustmentRequest {
+  category: EconomyCostCategory;
+  amountVnd: number;
+  reason: string;
+  sourceItemId?: string | null;
+  isAutoSuggested?: boolean;
+  /** 'PENDING_CUSTOMER' (Nhánh 1 hoặc gửi khách) | 'PENDING_COORDINATOR' (khi cần Coor duyệt) | 'DRAFT' */
+  targetStatus?: PriceAdjustmentStatus;
+}
+
+export interface UpdatePriceAdjustmentRequest {
+  category?: EconomyCostCategory;
+  amountVnd?: number;
+  reason?: string;
+  status?: PriceAdjustmentStatus;
+}
+
+export interface CustomerRespondAdjustmentRequest {
+  action: 'CONFIRM' | 'DISPUTE';
+  note?: string;
+}
+
+export interface StaffConfirmAdjustmentOnDeviceRequest {
+  signerName?: string;
+  note?: string;
+}
+
+export interface CoordinatorResolveAdjustmentRequest {
+  action: 'APPROVE' | 'REJECT';
+  amountVnd?: number;
+  reason?: string;
+}
+
+export interface JobAdjustmentsResponse {
+  adjustments: PriceAdjustmentModel[];
+  settlement: EconomySettlementSummary | null;
 }
 
 export interface InspectItemRequest {
@@ -386,6 +434,8 @@ export interface CustomerBookingChecklistDto {
 export interface CustomerBookingDetailDto extends BookingModel {
   tracking: CustomerBookingTrackingDto;
   checklist?: CustomerBookingChecklistDto | null;
+  adjustments?: PriceAdjustmentModel[];
+  settlement?: EconomySettlementSummary | null;
 }
 
 export interface CancelBookingRequest {

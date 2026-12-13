@@ -182,3 +182,36 @@ export const ChatRoomType = {
   INTERNAL_DIRECT: 'INTERNAL_DIRECT',
 } as const;
 export type ChatRoomType = (typeof ChatRoomType)[keyof typeof ChatRoomType];
+
+export const ItemSource = {
+  BOOKING: 'BOOKING',
+  STAFF_ADDED: 'STAFF_ADDED',
+} as const;
+export type ItemSource = (typeof ItemSource)[keyof typeof ItemSource];
+
+export const ItemReconciliationStatus = {
+  MATCHED: 'MATCHED',
+  MISSING: 'MISSING',
+  EXTRA: 'EXTRA',
+  ADJUSTED: 'ADJUSTED',
+} as const;
+export type ItemReconciliationStatus =
+  (typeof ItemReconciliationStatus)[keyof typeof ItemReconciliationStatus];
+
+export const PriceAdjustmentStatus = {
+  DRAFT: 'DRAFT',
+  PENDING_CUSTOMER: 'PENDING_CUSTOMER',
+  PENDING_COORDINATOR: 'PENDING_COORDINATOR',
+  APPROVED: 'APPROVED',
+  DISPUTED: 'DISPUTED',
+  REJECTED: 'REJECTED',
+} as const;
+export type PriceAdjustmentStatus =
+  (typeof PriceAdjustmentStatus)[keyof typeof PriceAdjustmentStatus];
+
+export const CustomerConfirmationMethod = {
+  CUSTOMER_APP: 'CUSTOMER_APP',
+  STAFF_DEVICE_SIGN: 'STAFF_DEVICE_SIGN',
+} as const;
+export type CustomerConfirmationMethod =
+  (typeof CustomerConfirmationMethod)[keyof typeof CustomerConfirmationMethod];

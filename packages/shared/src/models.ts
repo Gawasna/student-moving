@@ -2,20 +2,28 @@ import {
   BookingActorRole,
   BookingCompleteness,
   BookingStatus,
+  CustomerConfirmationMethod,
   DelayStatus,
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
+  ItemReconciliationStatus,
+  ItemSource,
   JobStatus,
+  PriceAdjustmentStatus,
   PricingSource,
   StaffRole,
   StaffStatus,
   SyncStatus
 } from './enums.js';
 import type {
+  AdjustmentReporter,
   EconomyBulkyItemInput,
+  EconomyBulkyItemType,
+  EconomyCostCategory,
   EconomyLocationAccess,
   EconomyQuoteBreakdown,
+  EconomySettlementSummary,
   EconomyVehicleTier,
 } from './economy/economy.types.js';
 
@@ -105,9 +113,35 @@ export interface ItemModel {
   createdByStaffId?: string | null;
   name: string;
   quantity: number;
+  source?: ItemSource;
+  reconciliationStatus?: ItemReconciliationStatus;
+  declaredQuantity?: number | null;
+  bulkyItemType?: EconomyBulkyItemType | string | null;
+  weightKg?: number | null;
   createdAt: string;
   updatedAt: string;
   inspections?: ItemInspectionModel[];
+}
+
+export interface PriceAdjustmentModel {
+  id: string;
+  jobId: string;
+  bookingId: string;
+  sourceItemId?: string | null;
+  category: EconomyCostCategory;
+  amountVnd: number;
+  reason: string;
+  isAutoSuggested: boolean;
+  reportedBy: AdjustmentReporter;
+  createdByStaffId: string | null;
+  status: PriceAdjustmentStatus;
+  customerConfirmedAt: string | null;
+  customerConfirmationMethod: CustomerConfirmationMethod | string | null;
+  customerNote: string | null;
+  resolvedByCoordinatorId: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface EvidenceModel {
@@ -177,6 +211,8 @@ export interface JobModel {
   items?: ItemModel[];
   evidences?: EvidenceModel[];
   completionReceipt?: CompletionReceiptModel | null;
+  priceAdjustments?: PriceAdjustmentModel[];
+  settlement?: EconomySettlementSummary | null;
 }
 
 export interface OfflineJobRecord extends JobModel {

@@ -15,6 +15,7 @@ import {
   CustomerBookingTrackingDto,
   CustomerBookingTrackingPhase,
   CustomerReportDelayRequest,
+  CustomerRespondAdjustmentRequest,
   DelayStatus,
   DispatchBookingRequest,
   DispatchBookingResponse,
@@ -24,7 +25,10 @@ import {
   EconomyVehicleTier,
   isLikelyOutsideDaNangAddress,
   isWithinDaNangBounds,
+  ItemReconciliationStatus,
+  ItemSource,
   JobStatus,
+  PriceAdjustmentModel,
   PricingSource,
   UpdateBookingDocumentRequest,
   UpdateBookingPricingRequest,
@@ -42,6 +46,11 @@ import {
   JobMutationError,
 } from '../services/job-mutation.service';
 import { reportCustomerDelay } from '../services/eta-sla.service';
+import {
+  buildSettlementFromBooking,
+  customerRespondAdjustment,
+  mapPriceAdjustmentToModel,
+} from '../services/price-adjustment.service';
 import { phoneBloomService } from '../services/phone-bloom.service';
 import {
   OutOfServiceAreaError,
@@ -360,6 +369,8 @@ function mapBookingDetail(b: Parameters<typeof mapBookingBase>[0] & {
     items?: any[];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     evidences?: any[];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    priceAdjustments?: any[];
     assignments?: Array<{ staff: { id: string; displayName: string } }>;
     assignedStaff?: { id: string; displayName: string } | null;
   }) | null;
@@ -390,6 +401,11 @@ function mapBookingDetail(b: Parameters<typeof mapBookingBase>[0] & {
           createdByStaffId: i.createdByStaffId ?? null,
           name: i.name,
           quantity: i.quantity,
+          source: i.source ?? ItemSource.STAFF_ADDED,
+          reconciliationStatus: i.reconciliationStatus ?? ItemReconciliationStatus.EXTRA,
+          declaredQuantity: i.declaredQuantity ?? null,
+          bulkyItemType: i.bulkyItemType ?? null,
+          weightKg: i.weightKg ?? null,
           createdAt: i.createdAt.toISOString(),
           updatedAt: i.updatedAt.toISOString(),
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -426,10 +442,18 @@ function mapBookingDetail(b: Parameters<typeof mapBookingBase>[0] & {
       }
     : null;
 
+  const adjustments = Array.isArray(job?.priceAdjustments)
+    ? job.priceAdjustments.map(mapPriceAdjustmentToModel)
+    : undefined;
+  const settlement =
+    adjustments !== undefined ? buildSettlementFromBooking(b, adjustments) : undefined;
+
   return {
     ...mapBookingBase(b),
     tracking: resolveTracking(b),
     ...(job && (job.items || job.evidences) ? { checklist } : {}),
+    ...(adjustments !== undefined ? { adjustments } : {}),
+    ...(settlement !== undefined ? { settlement } : {}),
   };
 }
 
@@ -444,6 +468,9 @@ const bookingInclude = {
         include: {
           signature: true,
         },
+      },
+      priceAdjustments: {
+        orderBy: { createdAt: 'asc' },
       },
     },
   },
@@ -467,6 +494,9 @@ const bookingDetailInclude = {
         include: {
           signature: true,
         },
+      },
+      priceAdjustments: {
+        orderBy: { createdAt: 'asc' },
       },
     },
   },
@@ -1844,6 +1874,47 @@ bookingRouter.post(
         return;
       }
       sendRouteError(req, res, error, 'REPORT_DELAY_FAILED');
+    }
+  }
+);
+
+// POST /api/bookings/:id/adjustments/:adjId/respond — Customer confirms or disputes a price adjustment
+bookingRouter.post(
+  '/:id/adjustments/:adjId/respond',
+  authenticateToken,
+  requireRoles('customer'),
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<PriceAdjustmentModel>>) => {
+    const id = req.params.id as string;
+    const adjId = req.params.adjId as string;
+    if (!UUID_REGEX.test(id) || !UUID_REGEX.test(adjId)) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Mã không đúng định dạng UUID.' },
+      });
+      return;
+    }
+
+    try {
+      const body = (req.body || {}) as CustomerRespondAdjustmentRequest;
+      if (body.action !== 'CONFIRM' && body.action !== 'DISPUTE') {
+        res.status(400).json({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: 'action phải là CONFIRM hoặc DISPUTE' },
+        });
+        return;
+      }
+
+      const data = await customerRespondAdjustment(id, adjId, req.user!.id, body);
+      res.json({ success: true, data });
+    } catch (error) {
+      if (error instanceof JobMutationError) {
+        res.status(error.statusCode).json({
+          success: false,
+          error: { code: error.code, message: error.message },
+        });
+        return;
+      }
+      sendRouteError(req, res, error, 'RESPOND_ADJUSTMENT_FAILED');
     }
   }
 );

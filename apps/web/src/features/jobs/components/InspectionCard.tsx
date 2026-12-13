@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Alert } from 'antd';
-import { AlertTriangle, Camera, Trash2 } from 'lucide-react';
+import { Alert, Tag } from 'antd';
+import { AlertTriangle, Camera, Check, Pencil, Trash2, X } from 'lucide-react';
 import {
   EvidenceType,
   InspectionCheckpoint,
   ItemCondition,
   ItemInspectionModel,
   ItemModel,
+  ItemReconciliationStatus,
+  ItemSource,
   LocalEvidenceRecord,
   isConditionDegraded,
 } from '@student-moving/shared';
@@ -29,6 +31,10 @@ export interface InspectionCardProps {
   ) => void;
   onCapturePhoto: (itemId: string, suggestedType: EvidenceType) => void;
   onRequestDelete?: (item: ItemModel) => void;
+  onUpdateItem?: (
+    itemId: string,
+    updates: { quantity?: number; weightKg?: number | null }
+  ) => void;
   staffNameMap?: Record<string, string>;
   disabled?: boolean;
 }
@@ -50,15 +56,43 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
   onSelectCondition,
   onCapturePhoto,
   onRequestDelete,
+  onUpdateItem,
   staffNameMap,
   disabled = false,
 }) => {
   const activeInspection = mode === InspectionCheckpoint.PICKUP ? pickupInspection : deliveryInspection;
   const [note, setNote] = useState(activeInspection?.note ?? '');
+  const [isEditing, setIsEditing] = useState(false);
+  const [editQty, setEditQty] = useState(String(item.quantity));
+  const [editWeight, setEditWeight] = useState(
+    item.weightKg !== null && item.weightKg !== undefined ? String(item.weightKg) : ''
+  );
 
   React.useEffect(() => {
     setNote(activeInspection?.note ?? '');
   }, [activeInspection?.note, mode]);
+
+  React.useEffect(() => {
+    setEditQty(String(item.quantity));
+    setEditWeight(item.weightKg !== null && item.weightKg !== undefined ? String(item.weightKg) : '');
+  }, [item.quantity, item.weightKg]);
+
+  const isBookingItem = item.source === ItemSource.BOOKING;
+  const isMissing = item.reconciliationStatus === ItemReconciliationStatus.MISSING;
+
+  const handleSaveEdit = () => {
+    if (!onUpdateItem) return;
+    const parsedQty = Math.floor(Number(editQty));
+    const minQty = isBookingItem ? 0 : 1;
+    if (!Number.isFinite(parsedQty) || parsedQty < minQty) return;
+
+    const trimmedWeight = editWeight.trim();
+    const parsedWeight = trimmedWeight === '' ? null : Number(trimmedWeight);
+    if (parsedWeight !== null && (!Number.isFinite(parsedWeight) || parsedWeight < 0)) return;
+
+    onUpdateItem(item.id, { quantity: parsedQty, weightKg: parsedWeight });
+    setIsEditing(false);
+  };
 
   const degraded =
     mode === InspectionCheckpoint.DELIVERY &&
@@ -74,7 +108,19 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
           <div>
             <Text variant="body" weight="semibold">
               {item.quantity}x {item.name}
+              {item.weightKg != null ? ` (~${item.weightKg} kg)` : ''}
             </Text>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+              {isBookingItem ? (
+                <Tag color="blue">Khách khai: {item.declaredQuantity ?? item.quantity}</Tag>
+              ) : (
+                <Tag color="purple">Phát sinh</Tag>
+              )}
+              {isMissing && <Tag color="red">Thiếu / Không có</Tag>}
+              {item.reconciliationStatus === ItemReconciliationStatus.ADJUSTED && (
+                <Tag color="orange">Đã chỉnh SL</Tag>
+              )}
+            </div>
             {staffNameMap && (item.createdByStaffId || activeInspection?.inspectedByStaffId) && (
               <Text variant="caption" style={{ display: 'block', marginTop: 2 }}>
                 {item.createdByStaffId && staffNameMap[item.createdByStaffId]
@@ -100,21 +146,90 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
             </div>
           </div>
 
-          {onRequestDelete && mode === InspectionCheckpoint.PICKUP && (
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            {onUpdateItem && mode === InspectionCheckpoint.PICKUP && (
+              <Button
+                htmlType="button"
+                variant="default"
+                size="small"
+                aria-label={`Sửa ${item.name}`}
+                onClick={() => setIsEditing((prev) => !prev)}
+                disabled={disabled}
+                icon={<Pencil size={15} aria-hidden="true" />}
+                style={{ minWidth: 44, minHeight: 44 }}
+              >
+                Sửa
+              </Button>
+            )}
+            {onRequestDelete && mode === InspectionCheckpoint.PICKUP && (!isBookingItem || !isMissing) && (
+              <Button
+                htmlType="button"
+                variant="default"
+                size="small"
+                aria-label={isBookingItem ? `Báo thiếu ${item.name}` : `Xóa ${item.name}`}
+                onClick={() => onRequestDelete(item)}
+                disabled={disabled}
+                icon={<Trash2 size={16} aria-hidden="true" />}
+                style={{ minWidth: 44, minHeight: 44 }}
+              >
+                {isBookingItem ? 'Báo thiếu' : 'Xóa'}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {isEditing && mode === InspectionCheckpoint.PICKUP && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
+              alignItems: 'center',
+              padding: '8px 10px',
+              borderRadius: 8,
+              background: 'var(--bg-subtle, #f8fafc)',
+              border: '1px solid var(--border-default, #e2e8f0)',
+            }}
+          >
+            <Input
+              type="number"
+              min={isBookingItem ? 0 : 1}
+              value={editQty}
+              onChange={(e) => setEditQty(e.target.value)}
+              placeholder="Số lượng"
+              style={{ width: 92 }}
+              aria-label="Số lượng thực tế"
+            />
+            <Input
+              type="number"
+              min={0}
+              step="0.5"
+              value={editWeight}
+              onChange={(e) => setEditWeight(e.target.value)}
+              placeholder="Cân nặng (kg)"
+              style={{ width: 120 }}
+              aria-label="Cân nặng ước tính (kg)"
+            />
+            <Button
+              htmlType="button"
+              variant="primary"
+              size="small"
+              onClick={handleSaveEdit}
+              icon={<Check size={14} aria-hidden="true" />}
+            >
+              Lưu
+            </Button>
             <Button
               htmlType="button"
               variant="default"
               size="small"
-              aria-label={`Xóa ${item.name}`}
-              onClick={() => onRequestDelete(item)}
-              disabled={disabled}
-              icon={<Trash2 size={16} aria-hidden="true" />}
-              style={{ minWidth: 44, minHeight: 44 }}
+              onClick={() => setIsEditing(false)}
+              icon={<X size={14} aria-hidden="true" />}
             >
-              Xóa
+              Hủy
             </Button>
-          )}
-        </div>
+          </div>
+        )}
 
         {mode === InspectionCheckpoint.DELIVERY && (
           <div className={styles.parallelComparison}>

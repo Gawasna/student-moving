@@ -10,6 +10,8 @@ import {
   ItemCondition,
   ItemInspectionModel,
   ItemModel,
+  ItemReconciliationStatus,
+  ItemSource,
   JobModel,
   JobStatus,
   LocalCompletionReceiptRecord,
@@ -305,7 +307,8 @@ export class FieldExecutionService {
     jobId: string,
     name: string,
     quantity: number,
-    staffId?: string
+    staffId?: string,
+    options?: { weightKg?: number | null; bulkyItemType?: string | null }
   ): Promise<ItemModel> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error('Tên đồ đạc không được để trống');
@@ -320,6 +323,11 @@ export class FieldExecutionService {
       createdByStaffId: staffId ?? null,
       name: trimmed,
       quantity,
+      source: ItemSource.STAFF_ADDED,
+      reconciliationStatus: ItemReconciliationStatus.EXTRA,
+      declaredQuantity: null,
+      bulkyItemType: options?.bulkyItemType ?? null,
+      weightKg: options?.weightKg ?? null,
       createdAt: now,
       updatedAt: now,
       inspections: [],
@@ -336,6 +344,8 @@ export class FieldExecutionService {
           id: item.id,
           name: item.name,
           quantity: item.quantity,
+          weightKg: item.weightKg ?? null,
+          bulkyItemType: item.bulkyItemType ?? null,
         })
       );
     });
@@ -346,7 +356,13 @@ export class FieldExecutionService {
   async updateItemOffline(
     jobId: string,
     itemId: string,
-    updates: { name?: string; quantity?: number }
+    updates: {
+      name?: string;
+      quantity?: number;
+      weightKg?: number | null;
+      reconciliationStatus?: ItemReconciliationStatus;
+      bulkyItemType?: string | null;
+    }
   ): Promise<ItemModel> {
     const now = new Date().toISOString();
     return this.db.transaction('rw', [this.db.items, this.db.jobs, this.db.syncQueue], async () => {
@@ -356,14 +372,39 @@ export class FieldExecutionService {
       const nextName = updates.name !== undefined ? updates.name.trim() : existing.name;
       const nextQuantity = updates.quantity !== undefined ? Number(updates.quantity) : existing.quantity;
       if (!nextName) throw new Error('Tên đồ đạc không được để trống');
-      if (!Number.isInteger(nextQuantity) || nextQuantity <= 0) {
+      if (!Number.isInteger(nextQuantity) || nextQuantity < 0) {
+        throw new Error('Số lượng phải là số nguyên không âm');
+      }
+      if (nextQuantity === 0 && existing.source !== ItemSource.BOOKING) {
         throw new Error('Số lượng phải là số nguyên lớn hơn 0');
+      }
+
+      const nextWeightKg =
+        updates.weightKg !== undefined ? updates.weightKg : (existing.weightKg ?? null);
+      const nextBulkyType =
+        updates.bulkyItemType !== undefined
+          ? updates.bulkyItemType
+          : (existing.bulkyItemType ?? null);
+
+      let nextStatus = updates.reconciliationStatus ?? existing.reconciliationStatus;
+      if (updates.reconciliationStatus === undefined && existing.source === ItemSource.BOOKING) {
+        const declared = existing.declaredQuantity ?? existing.quantity;
+        if (nextQuantity === 0) {
+          nextStatus = ItemReconciliationStatus.MISSING;
+        } else if (nextQuantity !== declared) {
+          nextStatus = ItemReconciliationStatus.ADJUSTED;
+        } else {
+          nextStatus = ItemReconciliationStatus.MATCHED;
+        }
       }
 
       const updated: ItemModel = {
         ...existing,
         name: nextName,
         quantity: nextQuantity,
+        weightKg: nextWeightKg,
+        bulkyItemType: nextBulkyType,
+        reconciliationStatus: nextStatus,
         updatedAt: now,
       };
       await this.db.items.put(updated);
@@ -376,6 +417,9 @@ export class FieldExecutionService {
           itemId,
           name: nextName,
           quantity: nextQuantity,
+          weightKg: nextWeightKg,
+          reconciliationStatus: nextStatus,
+          bulkyItemType: nextBulkyType,
         })
       );
       return updated;
@@ -383,6 +427,15 @@ export class FieldExecutionService {
   }
 
   async deleteItemOffline(jobId: string, itemId: string): Promise<void> {
+    const existing = await this.db.items.get(itemId);
+    if (existing?.source === ItemSource.BOOKING) {
+      await this.updateItemOffline(jobId, itemId, {
+        quantity: 0,
+        reconciliationStatus: ItemReconciliationStatus.MISSING,
+      });
+      return;
+    }
+
     const now = new Date().toISOString();
     await this.db.transaction(
       'rw',

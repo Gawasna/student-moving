@@ -44,6 +44,7 @@ import { DeleteItemModal } from './components/DeleteItemModal';
 import { HandoverSummaryStep } from './components/HandoverSummaryStep';
 import { InspectionCard } from './components/InspectionCard';
 import { InventoryQuickAddForm } from './components/InventoryQuickAddForm';
+import { ReconciliationAdjustmentPanel } from './components/ReconciliationAdjustmentPanel';
 import styles from './FieldExecutionPage.module.css';
 
 export interface FieldExecutionPageProps {
@@ -273,6 +274,19 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     setActionError(null);
     await fieldExecutionService.createItemOffline(activeJob.id, name, quantity, staffId);
     markLocalSaved('Đã lưu món đồ mới trên thiết bị');
+  };
+
+  const handleUpdateItem = async (
+    itemId: string,
+    updates: { quantity?: number; weightKg?: number | null }
+  ) => {
+    try {
+      setActionError(null);
+      await fieldExecutionService.updateItemOffline(activeJob.id, itemId, updates);
+      markLocalSaved('Đã cập nhật đồ đạc trên thiết bị');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể cập nhật đồ đạc');
+    }
   };
 
   const handleConfirmDeleteItem = async () => {
@@ -794,6 +808,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                           onSelectCondition={handleSelectCondition}
                           onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
                           onRequestDelete={(it) => setDeletingItem(it)}
+                          onUpdateItem={handleUpdateItem}
                           staffNameMap={staffNameMap}
                           disabled={isTerminal}
                         />
@@ -811,6 +826,10 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                     >
                       Chụp ảnh tổng quan hiện trường
                     </Button>
+                  )}
+
+                  {!isTerminal && (
+                    <ReconciliationAdjustmentPanel jobId={activeJob.id} isOnline={!isOffline} />
                   )}
                 </Stack>
               )}

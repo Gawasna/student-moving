@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Input, InputNumber, Modal, message } from 'antd';
+import { Input, InputNumber, Modal, Tag, message } from 'antd';
 import {
   AlertTriangle,
   Camera,
@@ -12,8 +12,13 @@ import {
 } from 'lucide-react';
 import {
   DelayStatus,
+  EconomySettlementSummary,
+  ItemReconciliationStatus,
+  ItemSource,
   JobModel,
   JobStatus,
+  PriceAdjustmentModel,
+  PriceAdjustmentStatus,
   SyncStatus,
 } from '@student-moving/shared';
 import { Button, StatusBadge } from '@/design-system';
@@ -40,6 +45,23 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   const [notifyMessage, setNotifyMessage] = useState<string>('');
   const [notifyDelayMinutes, setNotifyDelayMinutes] = useState<number>(15);
   const [isNotifyingDelay, setIsNotifyingDelay] = useState<boolean>(false);
+  const [adjustments, setAdjustments] = useState<PriceAdjustmentModel[]>([]);
+  const [settlement, setSettlement] = useState<EconomySettlementSummary | null>(null);
+  const [editAmountById, setEditAmountById] = useState<Record<string, number>>({});
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!job || !open) return;
+    let active = true;
+    void bookingService.getJobAdjustments(job.id).then((res) => {
+      if (!active || !res.success || !res.data) return;
+      setAdjustments(res.data.adjustments);
+      setSettlement(res.data.settlement);
+    });
+    return () => {
+      active = false;
+    };
+  }, [job, open]);
 
   useEffect(() => {
     if (!job) return;
@@ -416,6 +438,18 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
               <div key={it.id} className={styles.modalItemRow}>
                 <span>
                   <strong>{it.quantity}x</strong> {it.name}
+                  {it.weightKg != null ? ` (~${it.weightKg} kg)` : ''}{' '}
+                  {it.source === ItemSource.BOOKING ? (
+                    <Tag color="blue">Khách khai ({it.declaredQuantity ?? it.quantity})</Tag>
+                  ) : (
+                    <Tag color="purple">Phát sinh</Tag>
+                  )}
+                  {it.reconciliationStatus === ItemReconciliationStatus.MISSING && (
+                    <Tag color="red">Thiếu</Tag>
+                  )}
+                  {it.reconciliationStatus === ItemReconciliationStatus.ADJUSTED && (
+                    <Tag color="orange">Đã chỉnh SL</Tag>
+                  )}
                 </span>
                 {it.inspections && it.inspections.length > 0 ? (
                   <StatusBadge status={JobStatus.COMPLETED} label="Đã kiểm tra" />
@@ -424,6 +458,122 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
                 )}
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* 5b. Điều chỉnh giá & Tranh chấp */}
+      <div className={styles.modalSection}>
+        <div className={styles.modalSectionTitle}>
+          Điều chỉnh giá &amp; Tranh chấp ({adjustments.length})
+        </div>
+        {settlement && (
+          <div className={styles.modalMutedText} style={{ marginBottom: 8 }}>
+            Giá khóa gốc: <strong>{settlement.lockedBaseTotalVnd.toLocaleString('vi-VN')} đ</strong> · Đã chốt:{' '}
+            <strong>
+              {settlement.adjustmentTotalVnd > 0 ? '+' : ''}
+              {settlement.adjustmentTotalVnd.toLocaleString('vi-VN')} đ
+            </strong>{' '}
+            · Tổng cuối: <strong>{settlement.finalTotalVnd.toLocaleString('vi-VN')} đ</strong>
+          </div>
+        )}
+        {adjustments.length === 0 ? (
+          <p className={styles.modalMutedText}>Chưa có khoản điều chỉnh giá phát sinh nào.</p>
+        ) : (
+          <div className={styles.modalListStack}>
+            {adjustments.map((adj) => {
+              const isFinalized =
+                adj.status === PriceAdjustmentStatus.APPROVED ||
+                adj.status === PriceAdjustmentStatus.REJECTED;
+              const currentAmount = editAmountById[adj.id] ?? adj.amountVnd;
+              const tagColor =
+                adj.status === PriceAdjustmentStatus.APPROVED
+                  ? 'success'
+                  : adj.status === PriceAdjustmentStatus.DISPUTED
+                    ? 'error'
+                    : adj.status === PriceAdjustmentStatus.PENDING_COORDINATOR
+                      ? 'processing'
+                      : 'default';
+
+              return (
+                <div key={adj.id} className={styles.modalItemRow} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span>
+                      <strong>
+                        {adj.amountVnd > 0 ? '+' : ''}
+                        {adj.amountVnd.toLocaleString('vi-VN')} đ
+                      </strong>{' '}
+                      · {adj.reason}
+                    </span>
+                    <Tag color={tagColor}>{adj.status}</Tag>
+                  </div>
+                  {adj.customerNote && (
+                    <div className={styles.modalMutedText}>Ghi chú khách: {adj.customerNote}</div>
+                  )}
+                  {!isFinalized && (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <InputNumber
+                        value={currentAmount}
+                        onChange={(val) =>
+                          setEditAmountById((prev) => ({
+                            ...prev,
+                            [adj.id]: typeof val === 'number' ? val : adj.amountVnd,
+                          }))
+                        }
+                        addonAfter="đ"
+                        size="small"
+                      />
+                      <Button
+                        variant="primary"
+                        size="small"
+                        loading={resolvingId === adj.id}
+                        onClick={async () => {
+                          setResolvingId(adj.id);
+                          const res = await bookingService.coordinatorResolveAdjustment(
+                            job.id,
+                            adj.id,
+                            { action: 'APPROVE', amountVnd: currentAmount }
+                          );
+                          setResolvingId(null);
+                          if (res.success && res.data) {
+                            setAdjustments(res.data.adjustments);
+                            setSettlement(res.data.settlement);
+                            message.success('Đã duyệt và cập nhật tổng giá đơn.');
+                          } else {
+                            message.error(res.error?.message || 'Không thể chốt khoản điều chỉnh.');
+                          }
+                        }}
+                      >
+                        Duyệt &amp; Chốt
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="small"
+                        loading={resolvingId === adj.id}
+                        onClick={async () => {
+                          setResolvingId(adj.id);
+                          const res = await bookingService.coordinatorResolveAdjustment(
+                            job.id,
+                            adj.id,
+                            { action: 'REJECT' }
+                          );
+                          setResolvingId(null);
+                          if (res.success && res.data) {
+                            setAdjustments(res.data.adjustments);
+                            setSettlement(res.data.settlement);
+                            message.success('Đã hủy khoản điều chỉnh.');
+                          } else {
+                            message.error(res.error?.message || 'Không thể hủy khoản điều chỉnh.');
+                          }
+                        }}
+                      >
+                        Từ chối
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

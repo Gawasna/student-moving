@@ -146,7 +146,7 @@ function calculateEndpointFriction(
   return items;
 }
 
-const BULKY_ITEM_LABELS: Record<EconomyBulkyItemInput['type'], string> = {
+export const BULKY_ITEM_LABELS: Record<EconomyBulkyItemInput['type'], string> = {
   REFRIGERATOR: 'Tủ lạnh',
   WASHING_MACHINE: 'Máy giặt',
   MATTRESS: 'Nệm lớn',
@@ -370,6 +370,95 @@ export function calculateEconomySettlement(
     adjustments: [...adjustments],
     categoryTotals,
   };
+}
+
+export interface SuggestedBulkyAdjustment {
+  bulkyItemType: EconomyBulkyItemInput['type'];
+  label: string;
+  declaredQuantity: number;
+  actualQuantity: number;
+  deltaQuantity: number;
+  unitRateVnd: number;
+  amountVnd: number;
+  reason: string;
+  sourceItemId?: string | null;
+}
+
+/**
+ * Compares declared bulky items from Booking against actual items inspected on Job
+ * and returns suggested positive (surcharge) or negative (deduction) adjustments.
+ */
+export function suggestBulkyItemAdjustments(
+  declaredBulkyItems: EconomyBulkyItemInput[] | null | undefined,
+  actualItems: Array<{
+    id?: string;
+    bulkyItemType?: string | null;
+    quantity: number;
+    reconciliationStatus?: string;
+  }>,
+  config: EconomyConfig = DEFAULT_ECONOMY_CONFIG
+): SuggestedBulkyAdjustment[] {
+  const declaredMap = new Map<EconomyBulkyItemInput['type'], number>();
+  for (const item of declaredBulkyItems ?? []) {
+    const qty = Math.max(0, Math.floor(item.quantity));
+    if (qty > 0) {
+      declaredMap.set(item.type, (declaredMap.get(item.type) ?? 0) + qty);
+    }
+  }
+
+  const actualMap = new Map<
+    EconomyBulkyItemInput['type'],
+    { quantity: number; sourceItemId: string | null }
+  >();
+  for (const item of actualItems) {
+    const type = item.bulkyItemType as EconomyBulkyItemInput['type'] | undefined | null;
+    if (!type || !(type in config.bulkyItemRatesVnd)) continue;
+    const qty =
+      item.reconciliationStatus === 'MISSING' ? 0 : Math.max(0, Math.floor(item.quantity));
+    const prev = actualMap.get(type);
+    actualMap.set(type, {
+      quantity: (prev?.quantity ?? 0) + qty,
+      sourceItemId: prev?.sourceItemId ?? item.id ?? null,
+    });
+  }
+
+  const allTypes = new Set<EconomyBulkyItemInput['type']>([
+    ...declaredMap.keys(),
+    ...actualMap.keys(),
+  ]);
+
+  const suggestions: SuggestedBulkyAdjustment[] = [];
+  for (const type of allTypes) {
+    const declaredQty = declaredMap.get(type) ?? 0;
+    const actualEntry = actualMap.get(type);
+    const actualQty = actualEntry?.quantity ?? 0;
+    const delta = actualQty - declaredQty;
+    if (delta === 0) continue;
+
+    const unitRate = config.bulkyItemRatesVnd[type] ?? 0;
+    if (unitRate <= 0) continue;
+
+    const label = BULKY_ITEM_LABELS[type] ?? type;
+    const amountVnd = delta * unitRate;
+    const reason =
+      delta > 0
+        ? `Phát sinh thêm ${delta} ${label} so với khai báo ban đầu (${declaredQty} -> ${actualQty})`
+        : `Giảm trừ ${Math.abs(delta)} ${label} do thực tế ít hơn khai báo (${declaredQty} -> ${actualQty})`;
+
+    suggestions.push({
+      bulkyItemType: type,
+      label,
+      declaredQuantity: declaredQty,
+      actualQuantity: actualQty,
+      deltaQuantity: delta,
+      unitRateVnd: unitRate,
+      amountVnd,
+      reason,
+      sourceItemId: actualEntry?.sourceItemId ?? null,
+    });
+  }
+
+  return suggestions;
 }
 
 /**

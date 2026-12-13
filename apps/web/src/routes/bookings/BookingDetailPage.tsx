@@ -31,6 +31,7 @@ import { BookingTimeline } from './components/BookingTimeline';
 import { CancelBookingModal } from './components/CancelBookingModal';
 import { CompletionReceiptCard } from './components/CompletionReceiptCard';
 import { CustomerChecklistCard } from './components/CustomerChecklistCard';
+import { CustomerPriceAdjustmentsCard } from './components/CustomerPriceAdjustmentsCard';
 import styles from './BookingsPage.module.css';
 
 export interface BookingDetailPageProps {
@@ -232,6 +233,15 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
               )}
 
             {booking.checklist && <CustomerChecklistCard checklist={booking.checklist} />}
+
+            {booking.adjustments && booking.adjustments.length > 0 && (
+              <CustomerPriceAdjustmentsCard
+                bookingId={booking.id}
+                adjustments={booking.adjustments}
+                settlement={booking.settlement}
+                onUpdated={() => void loadDetail()}
+              />
+            )}
 
             <div className={styles.sectionCard}>
               <Stack gap="sm">

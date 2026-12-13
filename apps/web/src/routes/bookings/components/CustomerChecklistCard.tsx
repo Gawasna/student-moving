@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Tag } from 'antd';
 import { Camera, ClipboardList, PackageCheck } from 'lucide-react';
 import {
   CustomerBookingChecklistDto,
   InspectionCheckpoint,
   ItemCondition,
+  ItemReconciliationStatus,
+  ItemSource,
 } from '@student-moving/shared';
 import { Heading, Inline, Stack, StatusBadge, Text } from '@/design-system';
 import { authFetch } from '@/services/http';
@@ -132,7 +135,19 @@ export const CustomerChecklistCard: React.FC<CustomerChecklistCardProps> = ({ ch
                         <PackageCheck size={15} className={styles.metaIcon} aria-hidden="true" />
                         <Text weight="semibold">
                           {item.quantity}x {item.name}
+                          {item.weightKg != null ? ` (~${item.weightKg} kg)` : ''}
                         </Text>
+                        {item.source === ItemSource.BOOKING ? (
+                          <Tag color="blue">Khách khai ({item.declaredQuantity ?? item.quantity})</Tag>
+                        ) : (
+                          <Tag color="purple">Phát sinh</Tag>
+                        )}
+                        {item.reconciliationStatus === ItemReconciliationStatus.MISSING && (
+                          <Tag color="red">Thiếu / Không có</Tag>
+                        )}
+                        {item.reconciliationStatus === ItemReconciliationStatus.ADJUSTED && (
+                          <Tag color="orange">Đã chỉnh SL</Tag>
+                        )}
                       </Inline>
                       {creatorName && (
                         <Text variant="secondary" className={styles.smallText}>
