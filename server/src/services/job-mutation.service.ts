@@ -1033,6 +1033,7 @@ export async function createJobItem(
   }
   assertJobOwnership(job, actor);
   assertMutableJob(job.status);
+  await assertNoOpenIncident(jobId);
 
   const weightKg =
     dto.weightKg !== undefined && dto.weightKg !== null ? Number(dto.weightKg) : null;
@@ -1117,6 +1118,7 @@ export async function updateJobItem(
   }
   assertJobOwnership(existing.job, actor);
   assertMutableJob(existing.job.status);
+  await assertNoOpenIncident(existing.jobId);
 
   const data: {
     name?: string;
@@ -1219,6 +1221,7 @@ export async function deleteJobItem(
   }
   assertJobOwnership(existing.job, actor);
   assertMutableJob(existing.job.status);
+  await assertNoOpenIncident(existing.jobId);
 
   if (existing.source === ItemSource.BOOKING) {
     throw new JobMutationError(
@@ -1253,6 +1256,7 @@ export async function upsertItemInspection(
   }
   assertJobOwnership(item.job, actor);
   assertMutableJob(item.job.status);
+  await assertNoOpenIncident(item.jobId);
 
   if (!VALID_CHECKPOINTS.has(dto.checkpoint)) {
     throw new JobMutationError(400, 'VALIDATION_ERROR', `Invalid checkpoint: ${dto.checkpoint}`);
@@ -1377,6 +1381,7 @@ export async function attachJobEvidence(
   }
   assertJobOwnership(job, actor);
   assertMutableJob(job.status);
+  await assertNoOpenIncident(jobId);
 
   if (!VALID_EVIDENCE_TYPES.has(dto.type)) {
     throw new JobMutationError(400, 'VALIDATION_ERROR', `Invalid evidence type: ${dto.type}`);

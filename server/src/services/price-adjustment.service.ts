@@ -284,6 +284,18 @@ export async function updateJobPriceAdjustment(
     data.reason = trimmed;
   }
   if (dto.status !== undefined) {
+    if (
+      actor.role !== 'coordinator' &&
+      (dto.status === PriceAdjustmentStatus.APPROVED ||
+        dto.status === PriceAdjustmentStatus.REJECTED ||
+        dto.status === PriceAdjustmentStatus.DISPUTED)
+    ) {
+      throw new JobMutationError(
+        403,
+        'FORBIDDEN',
+        'Nhân viên hiện trường không thể tự duyệt, từ chối hoặc mở tranh chấp điều chỉnh giá.'
+      );
+    }
     data.status = dto.status;
   }
 

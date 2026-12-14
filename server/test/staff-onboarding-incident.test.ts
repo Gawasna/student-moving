@@ -232,6 +232,27 @@ describe('Staff Onboarding, Incident Locking & Reassign Flow', () => {
     assert.equal(lockedCheckinRes.status, 409);
     assert.equal(lockedCheckinRes.body.error.code, 'JOB_INCIDENT_LOCKED');
 
+    const lockedCreateItemRes = await jsonRequest(baseUrl, `/api/jobs/${createdJobId}/items`, {
+      method: 'POST',
+      token: staffAToken,
+      body: { name: 'Tủ lạnh mini', quantity: 1 },
+    });
+    assert.equal(lockedCreateItemRes.status, 409);
+    assert.equal(lockedCreateItemRes.body.error.code, 'JOB_INCIDENT_LOCKED');
+
+    const lockedEvidenceRes = await jsonRequest(baseUrl, `/api/jobs/${createdJobId}/evidences`, {
+      method: 'POST',
+      token: staffAToken,
+      body: {
+        type: 'OTHER',
+        storageKey: `evidences/${createdJobId}/test-locked.jpg`,
+        mimeType: 'image/jpeg',
+        fileSize: 1024,
+      },
+    });
+    assert.equal(lockedEvidenceRes.status, 409);
+    assert.equal(lockedEvidenceRes.body.error.code, 'JOB_INCIDENT_LOCKED');
+
     // Coordinator reassigns to Staff B -> resolves OPEN incident
     const reassignRes = await jsonRequest(baseUrl, `/api/jobs/${createdJobId}/assign`, {
       method: 'PATCH',
@@ -261,5 +282,64 @@ describe('Staff Onboarding, Incident Locking & Reassign Flow', () => {
       body: {},
     });
     assert.equal(newStaffCheckin.status, 200);
+
+    // Staff B creates item & tests PriceAdjustment approval guard
+    const staffBItemRes = await jsonRequest(baseUrl, `/api/jobs/${createdJobId}/items`, {
+      method: 'POST',
+      token: staffBToken,
+      body: { name: 'Bàn học gỗ', quantity: 1 },
+    });
+    assert.equal(staffBItemRes.status, 201);
+    const createdItemId = staffBItemRes.body.data.id as string;
+
+    const createAdjRes = await jsonRequest(baseUrl, `/api/jobs/${createdJobId}/adjustments`, {
+      method: 'POST',
+      token: staffBToken,
+      body: { category: 'BULKY_ITEM', amountVnd: 50000, reason: 'Phát sinh thêm bàn học' },
+    });
+    assert.equal(createAdjRes.status, 201);
+    const adjId = createAdjRes.body.data.adjustments[0].id as string;
+
+    const selfApproveAdjRes = await jsonRequest(
+      baseUrl,
+      `/api/jobs/${createdJobId}/adjustments/${adjId}`,
+      {
+        method: 'PATCH',
+        token: staffBToken,
+        body: { status: 'APPROVED' },
+      }
+    );
+    assert.equal(selfApproveAdjRes.status, 403);
+
+    // Staff B reports second incident -> update/delete/inspect item are also locked
+    const secondIncidentRes = await jsonRequest(baseUrl, `/api/jobs/${createdJobId}/incidents`, {
+      method: 'POST',
+      token: staffBToken,
+      body: { reason: 'Hỏng phanh xe' },
+    });
+    assert.equal(secondIncidentRes.status, 201);
+
+    const lockedUpdateItem = await jsonRequest(baseUrl, `/api/items/${createdItemId}`, {
+      method: 'PATCH',
+      token: staffBToken,
+      body: { quantity: 2 },
+    });
+    assert.equal(lockedUpdateItem.status, 409);
+    assert.equal(lockedUpdateItem.body.error.code, 'JOB_INCIDENT_LOCKED');
+
+    const lockedInspectItem = await jsonRequest(baseUrl, `/api/items/${createdItemId}/inspections`, {
+      method: 'POST',
+      token: staffBToken,
+      body: { checkpoint: 'PICKUP', condition: 'GOOD', quantity: 1 },
+    });
+    assert.equal(lockedInspectItem.status, 409);
+    assert.equal(lockedInspectItem.body.error.code, 'JOB_INCIDENT_LOCKED');
+
+    const lockedDeleteItem = await jsonRequest(baseUrl, `/api/items/${createdItemId}`, {
+      method: 'DELETE',
+      token: staffBToken,
+    });
+    assert.equal(lockedDeleteItem.status, 409);
+    assert.equal(lockedDeleteItem.body.error.code, 'JOB_INCIDENT_LOCKED');
   });
 });
