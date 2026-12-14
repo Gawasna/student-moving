@@ -1,6 +1,8 @@
 import {
   BookingStatus,
   ChatAssignmentUpdatedEvent,
+  ChatRoomStatus,
+  ChatRoomType,
   CoordinatorAssignmentDTO,
   CoordinatorAssignmentStatus,
   CoordinatorQueueItemDTO,
@@ -613,6 +615,143 @@ export async function claimRoom(
   }
   await emitAssignmentUpdated(roomId, dto, undefined, null);
 
+  return dto;
+}
+
+/**
+ * Ensures a customer's CUSTOMER_SUPPORT chat room exists and is claimed (ACTIVE)
+ * by the given coordinator when they claim or confirm the customer's booking.
+ */
+export async function ensureCoordinatorClaimedCustomerRoom(
+  customerId: string,
+  coordinatorId: string
+): Promise<CoordinatorAssignmentDTO | null> {
+  const now = new Date();
+  const result = await prisma.$transaction(async (tx) => {
+    let room = await tx.chatRoom.findUnique({
+      where: { customerId },
+      select: { id: true },
+    });
+    if (!room) {
+      room = await tx.chatRoom.create({
+        data: {
+          roomType: ChatRoomType.CUSTOMER_SUPPORT,
+          customerId,
+          status: ChatRoomStatus.OPEN,
+        },
+        select: { id: true },
+      });
+    }
+
+    const activeOther = await tx.coordinatorAssignment.findFirst({
+      where: {
+        roomId: room.id,
+        status: CoordinatorAssignmentStatus.ACTIVE,
+      },
+      include: {
+        coordinator: { select: { displayName: true } },
+        room: { select: { customerId: true } },
+      },
+      orderBy: [{ claimedAt: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    if (activeOther && activeOther.coordinatorId && activeOther.coordinatorId !== coordinatorId) {
+      return { roomId: room.id, assignment: null as null, alreadyOwnedByOther: true };
+    }
+
+    let assignment = activeOther;
+    const pendingRow = !assignment
+      ? await tx.coordinatorAssignment.findFirst({
+          where: {
+            roomId: room.id,
+            status: CoordinatorAssignmentStatus.PENDING_CLAIM,
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, createdAt: true },
+        })
+      : null;
+
+    if (!assignment && pendingRow) {
+      await tx.coordinatorAssignment.updateMany({
+        where: {
+          id: pendingRow.id,
+          status: CoordinatorAssignmentStatus.PENDING_CLAIM,
+        },
+        data: {
+          coordinatorId,
+          status: CoordinatorAssignmentStatus.ACTIVE,
+          claimedAt: now,
+        },
+      });
+      assignment = await tx.coordinatorAssignment.findFirst({
+        where: { id: pendingRow.id, status: CoordinatorAssignmentStatus.ACTIVE },
+        include: {
+          coordinator: { select: { displayName: true } },
+          room: { select: { customerId: true } },
+        },
+      });
+    }
+
+    if (!assignment) {
+      assignment = await tx.coordinatorAssignment.create({
+        data: {
+          roomId: room.id,
+          coordinatorId,
+          status: CoordinatorAssignmentStatus.ACTIVE,
+          claimedAt: now,
+        },
+        include: {
+          coordinator: { select: { displayName: true } },
+          room: { select: { customerId: true } },
+        },
+      });
+    }
+
+    const accessFromAt = pendingRow?.createdAt ?? assignment.createdAt;
+    const existingMembership = await tx.roomMembership.findFirst({
+      where: {
+        roomId: room.id,
+        memberType: RoomMemberType.COORDINATOR,
+        memberId: coordinatorId,
+      },
+    });
+    if (existingMembership) {
+      await tx.roomMembership.update({
+        where: { id: existingMembership.id },
+        data: {
+          status: RoomMembershipStatus.ACTIVE,
+          accessFromAt: existingMembership.accessFromAt ?? accessFromAt,
+          revokedAt: null,
+        },
+      });
+    } else {
+      await tx.roomMembership.create({
+        data: {
+          roomId: room.id,
+          memberType: RoomMemberType.COORDINATOR,
+          memberId: coordinatorId,
+          status: RoomMembershipStatus.ACTIVE,
+          accessFromAt,
+        },
+      });
+    }
+
+    return { roomId: room.id, assignment, alreadyOwnedByOther: false };
+  });
+
+  if (result.alreadyOwnedByOther || !result.assignment) {
+    return null;
+  }
+
+  cancelPendingTimer(result.roomId);
+  noCoordinatorOnlineRooms.delete(result.roomId);
+
+  const dto = mapAssignmentToDTO(result.assignment);
+  await realtimeHub.joinUserToRoom(coordinatorId, result.roomId);
+  for (const coordId of realtimeHub.getOnlineCoordinatorIds()) {
+    realtimeHub.emitToUser(coordId, 'coordinator:queue_updated', { roomId: result.roomId });
+  }
+  await emitAssignmentUpdated(result.roomId, dto, undefined, null);
   return dto;
 }
 

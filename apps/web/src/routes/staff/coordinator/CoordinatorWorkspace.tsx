@@ -36,6 +36,7 @@ import {
 } from '@/design-system';
 import { authFetch } from '../../../services/http';
 import { bookingService } from '../../../services/booking.service';
+import { connectRealtimeSocket } from '../../../features/chat/chat.service';
 import { BookingDocumentSheet } from '../../../features/booking-document/BookingDocumentSheet';
 import { BookingDispatchModal } from './components/BookingDispatchModal';
 import { StaffSession } from '../../../services/auth.service';
@@ -258,10 +259,34 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
     void loadRealStaffCandidates();
   }, [loadPendingBookings, loadRealStaffCandidates]);
 
+  useEffect(() => {
+    if (isOffline || !session?.token || session.staff?.role !== 'COORDINATOR') return;
+    const socket = connectRealtimeSocket(session.token);
+
+    const handleBookingUpdated = () => {
+      void loadPendingBookings();
+      void loadMetrics();
+      onRefresh?.();
+    };
+    const handleDutyUpdated = () => {
+      void loadRealStaffCandidates();
+    };
+
+    socket.on('coordinator:booking_updated', handleBookingUpdated);
+    socket.on('staff:duty_updated', handleDutyUpdated);
+
+    return () => {
+      socket.off('coordinator:booking_updated', handleBookingUpdated);
+      socket.off('staff:duty_updated', handleDutyUpdated);
+    };
+  }, [isOffline, session?.token, session?.staff?.role, loadPendingBookings, loadMetrics, loadRealStaffCandidates, onRefresh]);
+
   const handleTabChange = (key: CoordinatorModuleTab) => {
     setInternalActiveTab(key);
     onTabChange?.(key);
-    loadMetrics();
+    void loadMetrics();
+    void loadPendingBookings();
+    void loadRealStaffCandidates();
   };
 
   const handleMetricSelectFromDashboard = (key: DispatchMetricFilterKey) => {

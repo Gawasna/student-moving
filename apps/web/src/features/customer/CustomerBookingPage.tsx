@@ -112,13 +112,13 @@ export const CustomerBookingPage: React.FC<CustomerBookingPageProps> = ({
   const [routePreview, setRoutePreview] = useState<RoutePreviewResponse | null>(null);
   const [preferredTime, setPreferredTime] = useState(() => toDatetimeLocalValue());
 
-  // Step 3: Supplementary (Optional)
-  const [pickupFloors, setPickupFloors] = useState('');
+  // Step 3: Supplementary (defaults to ground floor / direct truck access = 0)
+  const [pickupFloors, setPickupFloors] = useState('0');
   const [pickupElevator, setPickupElevator] = useState<'yes' | 'no'>('no');
-  const [pickupAlleyMeters, setPickupAlleyMeters] = useState('');
-  const [dropoffFloors, setDropoffFloors] = useState('');
+  const [pickupAlleyMeters, setPickupAlleyMeters] = useState('0');
+  const [dropoffFloors, setDropoffFloors] = useState('0');
   const [dropoffElevator, setDropoffElevator] = useState<'yes' | 'no'>('no');
-  const [dropoffAlleyMeters, setDropoffAlleyMeters] = useState('');
+  const [dropoffAlleyMeters, setDropoffAlleyMeters] = useState('0');
   const [laborHelperCount, setLaborHelperCount] = useState(0);
   const [bulkyItems, setBulkyItems] = useState<EconomyBulkyItemInput[]>([]);
   const [contactPhone, setContactPhone] = useState(customerSession?.customer.phone || '');

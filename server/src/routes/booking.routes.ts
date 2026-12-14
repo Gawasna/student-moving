@@ -31,6 +31,8 @@ import {
   ItemReconciliationStatus,
   ItemSource,
   JobStatus,
+  NotificationRecipientType,
+  NotificationType,
   PriceAdjustmentModel,
   PricingSource,
   UpdateBookingDocumentRequest,
@@ -44,6 +46,9 @@ import {
   postBookingEventToCustomerChat,
   submitCustomerBookingToChat,
 } from '../services/chat.service';
+import { ensureCoordinatorClaimedCustomerRoom } from '../services/coordinator-queue.service';
+import { createAndDispatchNotification } from '../services/notification.service';
+import { realtimeHub } from '../realtime/socket';
 import {
   dispatchBookingToJob,
   JobMutationError,
@@ -69,6 +74,57 @@ import { sendRouteError } from '../middlewares/errorHandler';
 import { createLogger } from '../utils/logger';
 
 const bookingLogger = createLogger('Booking');
+
+async function notifyCoordinatorsOnBookingChange(params: {
+  action: 'CREATED' | 'CLAIMED' | 'UPDATED' | 'PRICED' | 'CONFIRMED' | 'CANCELLED' | 'DISPATCHED';
+  booking: {
+    id: string;
+    status: string;
+    customerId: string;
+    assignedCoordinatorId?: string | null;
+  };
+  notifyTitle?: string;
+  notifyBody?: string;
+}): Promise<void> {
+  const { action, booking, notifyTitle, notifyBody } = params;
+  realtimeHub.emitToCoordinators('coordinator:booking_updated', {
+    action,
+    bookingId: booking.id,
+    status: booking.status,
+    customerId: booking.customerId,
+    assignedCoordinatorId: booking.assignedCoordinatorId ?? null,
+    updatedAt: new Date().toISOString(),
+  });
+
+  if (!notifyTitle || !notifyBody) return;
+  try {
+    const targets = booking.assignedCoordinatorId
+      ? [booking.assignedCoordinatorId]
+      : realtimeHub.getOnlineCoordinatorIds();
+    await Promise.all(
+      targets.map((recipientId) =>
+        createAndDispatchNotification({
+          recipientType: NotificationRecipientType.STAFF,
+          recipientId,
+          type: NotificationType.ROOM_OFFER,
+          title: notifyTitle,
+          body: notifyBody,
+          data: {
+            bookingId: booking.id,
+            customerId: booking.customerId,
+            action,
+          },
+        })
+      )
+    );
+  } catch (err) {
+    bookingLogger.warn('Failed to dispatch coordinator booking notification', {
+      bookingId: booking.id,
+      action,
+      error: (err as Error).message,
+    });
+  }
+}
 
 export const bookingRouter = Router();
 
@@ -722,6 +778,17 @@ bookingRouter.post(
 
       bookingLogger.info('Cancelled booking', { bookingId: updated.id, by: user.id, role: user.role });
 
+      await notifyCoordinatorsOnBookingChange({
+        action: 'CANCELLED',
+        booking: updated,
+        ...(user.role === 'customer'
+          ? {
+              notifyTitle: 'Khách hàng đã hủy đơn',
+              notifyBody: `Đơn #${updated.id.slice(0, 8)} đã bị hủy: ${trimmedReason.slice(0, 80)}`,
+            }
+          : {}),
+      });
+
       res.json({
         success: true,
         data: {
@@ -1233,6 +1300,15 @@ bookingRouter.post(
         status: booking.status,
       });
 
+      await notifyCoordinatorsOnBookingChange({
+        action: 'CREATED',
+        booking,
+        notifyTitle: 'Đơn đặt lịch mới',
+        notifyBody: `${booking.customer.displayName} vừa tạo đơn #${booking.id.slice(0, 8)} (${
+          completeness === BookingCompleteness.COMPLETE ? 'Đầy đủ' : 'Chưa đầy đủ'
+        }).`,
+      });
+
       res.status(201).json({
         success: true,
         data: mapBookingBase(booking),
@@ -1350,6 +1426,11 @@ bookingRouter.patch(
           },
         });
 
+        await notifyCoordinatorsOnBookingChange({
+          action: 'PRICED',
+          booking: updated,
+        });
+
         res.json({ success: true, data: mapBookingBase(updated) });
         return;
       }
@@ -1384,6 +1465,11 @@ bookingRouter.patch(
         bookingId: updated.id,
         finalPrice: updated.finalPrice,
         pricingSource: updated.pricingSource,
+      });
+
+      await notifyCoordinatorsOnBookingChange({
+        action: 'PRICED',
+        booking: updated,
       });
 
       res.json({ success: true, data: mapBookingBase(updated) });
@@ -1591,6 +1677,21 @@ bookingRouter.post(
           customer: true,
           assignedCoordinator: { select: { id: true, displayName: true } },
         },
+      });
+
+      try {
+        await ensureCoordinatorClaimedCustomerRoom(updated.customerId, user.id);
+      } catch (chatErr) {
+        bookingLogger.warn('Failed to claim customer chat room on booking claim', {
+          bookingId: updated.id,
+          coordinatorId: user.id,
+          error: (chatErr as Error).message,
+        });
+      }
+
+      await notifyCoordinatorsOnBookingChange({
+        action: 'CLAIMED',
+        booking: updated,
       });
 
       res.json({ success: true, data: mapBookingBase(updated) });
@@ -1887,6 +1988,17 @@ bookingRouter.patch(
         });
       }
 
+      await notifyCoordinatorsOnBookingChange({
+        action: 'UPDATED',
+        booking: updated,
+        ...(actorRole === BookingActorRole.CUSTOMER
+          ? {
+              notifyTitle: 'Khách vừa cập nhật đơn',
+              notifyBody: `${updated.customer.displayName} vừa cập nhật tờ đơn #${updated.id.slice(0, 8)}.`,
+            }
+          : {}),
+      });
+
       res.json({ success: true, data: mapBookingBase(updated) });
     } catch (error) {
       sendRouteError(req, res, error, 'UPDATE_BOOKING_DOCUMENT_FAILED');
@@ -1946,6 +2058,11 @@ bookingRouter.patch(
         include: { customer: true, assignedCoordinator: { select: { id: true, displayName: true } } },
       });
 
+      await notifyCoordinatorsOnBookingChange({
+        action: 'UPDATED',
+        booking: updated,
+      });
+
       res.json({ success: true, data: mapBookingBase(updated) });
     } catch (error) {
       sendRouteError(req, res, error, 'UPDATE_DROPOFF_PRESENCE_FAILED');
@@ -1995,9 +2112,38 @@ bookingRouter.post(
           ...(lockedFinalPrice != null ? { finalPrice: lockedFinalPrice } : {}),
           ...(actorRole === BookingActorRole.CUSTOMER
             ? { customerConfirmedAt: now }
-            : { coordinatorConfirmedAt: now }),
+            : {
+                coordinatorConfirmedAt: now,
+                ...(existing.assignedCoordinatorId ? {} : { assignedCoordinatorId: user.id }),
+              }),
         },
-        include: { customer: true },
+        include: {
+          customer: true,
+          assignedCoordinator: { select: { id: true, displayName: true } },
+        },
+      });
+
+      if (actorRole === BookingActorRole.COORDINATOR) {
+        try {
+          await ensureCoordinatorClaimedCustomerRoom(updated.customerId, user.id);
+        } catch (chatErr) {
+          bookingLogger.warn('Failed to claim customer chat room on booking confirm', {
+            bookingId: updated.id,
+            coordinatorId: user.id,
+            error: (chatErr as Error).message,
+          });
+        }
+      }
+
+      await notifyCoordinatorsOnBookingChange({
+        action: 'CONFIRMED',
+        booking: updated,
+        ...(actorRole === BookingActorRole.CUSTOMER
+          ? {
+              notifyTitle: 'Khách hàng đã xác nhận đơn',
+              notifyBody: `${updated.customer.displayName} đã xác nhận đơn #${updated.id.slice(0, 8)}. Sẵn sàng điều phối.`,
+            }
+          : {}),
       });
 
       try {
@@ -2059,6 +2205,12 @@ bookingRouter.post(
           job,
         },
       });
+      if (updatedBooking) {
+        void notifyCoordinatorsOnBookingChange({
+          action: 'DISPATCHED',
+          booking: updatedBooking,
+        });
+      }
     } catch (error) {
       if (error instanceof JobMutationError) {
         res.status(error.statusCode).json({

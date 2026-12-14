@@ -191,7 +191,16 @@ export const BookingDispatchModal: React.FC<BookingDispatchModalProps> = ({
             <Stack gap="xs">
               {candidates.map((staff) => {
                 const isSelected = selectedIds.includes(staff.id);
-                const isOnDuty = staff.dutyStatus === StaffDutyStatus.ON_DUTY;
+                const dutyUi =
+                  staff.dutyStatus === StaffDutyStatus.AVAILABLE
+                    ? { status: 'ACTIVE', label: 'Sẵn sàng' }
+                    : staff.dutyStatus === StaffDutyStatus.ON_DUTY
+                      ? { status: 'ACTIVE', label: 'Đang trực ca' }
+                      : staff.dutyStatus === StaffDutyStatus.BUSY
+                        ? { status: 'IN_PROGRESS', label: 'Bận việc' }
+                        : staff.dutyStatus === StaffDutyStatus.ON_LEAVE
+                          ? { status: 'CANCELLED', label: 'Nghỉ phép' }
+                          : { status: 'CREATED', label: 'Ngoài ca' };
                 return (
                   <Button
                     key={staff.id}
@@ -224,8 +233,8 @@ export const BookingDispatchModal: React.FC<BookingDispatchModalProps> = ({
                     </Inline>
                     <Inline gap="xs" align="center">
                       <StatusBadge
-                        status={isOnDuty ? 'ACTIVE' : 'CREATED'}
-                        label={isOnDuty ? 'Đang trực' : 'Ngoài ca'}
+                        status={dutyUi.status}
+                        label={dutyUi.label}
                       />
                       <Inline gap="xs" align="center">
                         <Clock size={12} aria-hidden="true" />

@@ -183,6 +183,7 @@ export const App: React.FC = () => {
   const { isOnline } = useNetworkStatus();
   const [messageApi, messageContextHolder] = message.useMessage();
   const [staffPushBanner, setStaffPushBanner] = useState<TopPushBannerItem | null>(null);
+  const staffPushTargetRef = useRef<'inbox' | 'jobs' | 'coordinator-dispatch'>('inbox');
   const dismissStaffPushBanner = useCallback(() => setStaffPushBanner(null), []);
   const isLoggingOutRef = useRef(false);
   const seasonalTheme = useMemo(() => resolveSeasonalTheme(), []);
@@ -268,6 +269,8 @@ export const App: React.FC = () => {
       return 'dispatch';
     }
   });
+  const coordinatorTabRef = useRef(coordinatorTab);
+  coordinatorTabRef.current = coordinatorTab;
 
   const handleCoordinatorTabChange = (tab: CoordinatorModuleTab) => {
     setCoordinatorTab(tab);
@@ -383,14 +386,16 @@ export const App: React.FC = () => {
 
   // Register realtime online presence, push notifications, and incoming message alerts for field staff
   useEffect(() => {
-    if (!isOnline || !staffSession?.token || staffSession.staff.role !== 'STAFF') return;
+    if (!isOnline || !staffSession?.token) return;
 
     const token = staffSession.token;
     const staffId = staffSession.staff.id;
+    const staffRole = staffSession.staff.role;
     const socket = connectRealtimeSocket(token);
     void notificationService.registerDevicePush(token);
 
     const syncUnreadFromContacts = async () => {
+      if (staffRole !== 'STAFF') return;
       try {
         const [contacts, rooms] = await Promise.all([
           chatService.listStaffContacts(token),
@@ -410,13 +415,17 @@ export const App: React.FC = () => {
 
     const notifyStaffIncoming = (msgId: string, senderLabel: string, preview: string) => {
       const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-      const isOutsideInbox = staffTabRef.current !== 'inbox' || Boolean(selectedJobIdRef.current);
+      const isOutsideInbox =
+        staffRole === 'STAFF'
+          ? staffTabRef.current !== 'inbox' || Boolean(selectedJobIdRef.current)
+          : coordinatorTabRef.current !== 'inbox';
       if (!isHidden && !isOutsideInbox) return;
       if (notifiedStaffMsgIdsRef.current.has(msgId)) return;
       notifiedStaffMsgIdsRef.current.add(msgId);
 
       void syncUnreadFromContacts();
 
+      staffPushTargetRef.current = 'inbox';
       setStaffPushBanner({
         id: msgId,
         title: `Tin nhắn mới từ ${senderLabel}`,
@@ -440,8 +449,12 @@ export const App: React.FC = () => {
           });
           osNoti.onclick = () => {
             window.focus();
-            setSelectedJobId(null);
-            setStaffTab('inbox');
+            if (staffRole === 'COORDINATOR') {
+              setCoordinatorTab('inbox');
+            } else {
+              setSelectedJobId(null);
+              setStaffTab('inbox');
+            }
             osNoti.close();
           };
         } catch {
@@ -457,8 +470,19 @@ export const App: React.FC = () => {
 
     const handleNewNotification = (n: NotificationDTO) => {
       if (n.type !== NotificationType.NEW_MESSAGE) {
+        const hasJobId = typeof n.data?.jobId === 'string' && n.data.jobId.length > 0;
+        const hasBookingId = typeof n.data?.bookingId === 'string' && n.data.bookingId.length > 0;
+        if (staffRole === 'STAFF' && hasJobId) {
+          void loadStaffJobs();
+        }
         if (!notifiedStaffMsgIdsRef.current.has(n.id)) {
           notifiedStaffMsgIdsRef.current.add(n.id);
+          staffPushTargetRef.current =
+            staffRole === 'COORDINATOR' && hasBookingId
+              ? 'coordinator-dispatch'
+              : staffRole === 'STAFF' && hasJobId
+                ? 'jobs'
+                : 'inbox';
           setStaffPushBanner({
             id: n.id,
             title: n.title,
@@ -478,6 +502,9 @@ export const App: React.FC = () => {
 
     const handleReconnect = () => {
       void syncUnreadFromContacts();
+      if (staffRole === 'STAFF') {
+        void loadStaffJobs();
+      }
     };
 
     socket.on('chat:message', handleChatMessage);
@@ -1164,7 +1191,17 @@ export const App: React.FC = () => {
         item={staffPushBanner}
         onDismiss={dismissStaffPushBanner}
         onPress={() => {
+          if (staffPushTargetRef.current === 'coordinator-dispatch') {
+            setCoordinatorTab('dispatch');
+            return;
+          }
           setSelectedJobId(null);
+          if (staffPushTargetRef.current === 'jobs') {
+            patchStaffUiState(staffSession?.staff.id, { jobFilterGroup: 'ALL', jobSearch: '' });
+            setStaffTab('jobs');
+            void loadStaffJobs();
+            return;
+          }
           setStaffTab('inbox');
         }}
       />
