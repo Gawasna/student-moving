@@ -707,6 +707,24 @@ export async function ensureCoordinatorClaimedCustomerRoom(
       });
     }
 
+    const existingCustomerMembership = await tx.roomMembership.findFirst({
+      where: {
+        roomId: room.id,
+        memberType: RoomMemberType.CUSTOMER,
+        memberId: customerId,
+      },
+    });
+    if (!existingCustomerMembership) {
+      await tx.roomMembership.create({
+        data: {
+          roomId: room.id,
+          memberType: RoomMemberType.CUSTOMER,
+          memberId: customerId,
+          status: RoomMembershipStatus.ACTIVE,
+        },
+      });
+    }
+
     const accessFromAt = pendingRow?.createdAt ?? assignment.createdAt;
     const existingMembership = await tx.roomMembership.findFirst({
       where: {

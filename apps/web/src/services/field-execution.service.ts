@@ -184,6 +184,56 @@ export class FieldExecutionService {
             }
           }
         }
+
+        // Prune stale local jobs that no longer belong to the current staff on the server
+        const serverJobIds = new Set(serverJobs.map((j) => j.id));
+        const existingLocalJobs = await this.db.jobs.toArray();
+        for (const localJob of existingLocalJobs) {
+          if (serverJobIds.has(localJob.id)) continue;
+          const pendingForJob = await this.db.syncQueue
+            .where('jobId')
+            .equals(localJob.id)
+            .filter(
+              (op) =>
+                op.status === SyncStatus.PENDING_SYNC ||
+                op.status === SyncStatus.PENDING_RETRY ||
+                op.status === SyncStatus.SYNCING ||
+                op.status === SyncStatus.CONFLICT
+            )
+            .count();
+          if (pendingForJob > 0) continue;
+
+          await this.db.jobs.delete(localJob.id);
+          await this.db.items.where('jobId').equals(localJob.id).delete();
+          await this.db.inspections.where('jobId').equals(localJob.id).delete();
+          await this.db.evidences.where('jobId').equals(localJob.id).delete();
+          await this.db.completionReceipts.where('jobId').equals(localJob.id).delete();
+          await this.db.signatures.where('jobId').equals(localJob.id).delete();
+        }
+      }
+    );
+  }
+
+  async clearLocalWorkspaceData(): Promise<void> {
+    await this.db.transaction(
+      'rw',
+      [
+        this.db.jobs,
+        this.db.items,
+        this.db.inspections,
+        this.db.evidences,
+        this.db.completionReceipts,
+        this.db.signatures,
+        this.db.syncQueue,
+      ],
+      async () => {
+        await this.db.jobs.clear();
+        await this.db.items.clear();
+        await this.db.inspections.clear();
+        await this.db.evidences.clear();
+        await this.db.completionReceipts.clear();
+        await this.db.signatures.clear();
+        await this.db.syncQueue.clear();
       }
     );
   }
@@ -228,6 +278,7 @@ export class FieldExecutionService {
       const updated: LocalJobRecord = {
         ...job,
         status: JobStatus.IN_PROGRESS,
+        version: job.version + 1,
         pickupCheckinAt: job.pickupCheckinAt ?? now,
         localSyncStatus: SyncStatus.PENDING_SYNC,
         localUpdatedAt: now,
@@ -254,9 +305,11 @@ export class FieldExecutionService {
       if (!check.allowed) {
         throw new Error(check.reason || `Cannot transition from ${job.status} to ${targetStatus}`);
       }
+      const expectedVersion = job.version;
       const updated: LocalJobRecord = {
         ...job,
         status: targetStatus,
+        version: job.version + 1,
         localSyncStatus: SyncStatus.PENDING_SYNC,
         localUpdatedAt: now,
         updatedAt: now,
@@ -265,7 +318,7 @@ export class FieldExecutionService {
       await this.db.syncQueue.put(
         buildSyncItem<UpdateJobStatusSyncPayload>(jobId, 'UPDATE_JOB_STATUS', {
           status: targetStatus,
-          expectedVersion: job.version,
+          expectedVersion,
         })
       );
       return updated;
@@ -285,9 +338,11 @@ export class FieldExecutionService {
       if (!check.allowed) {
         throw new Error(check.reason || 'Không thể bỏ dở công việc ở trạng thái hiện tại');
       }
+      const expectedVersion = job.version;
       const updated: LocalJobRecord = {
         ...job,
         status: JobStatus.ABANDONED,
+        version: job.version + 1,
         abandonedReason: trimmed,
         localSyncStatus: SyncStatus.PENDING_SYNC,
         localUpdatedAt: now,
@@ -298,7 +353,7 @@ export class FieldExecutionService {
         buildSyncItem<UpdateJobStatusSyncPayload>(jobId, 'UPDATE_JOB_STATUS', {
           status: JobStatus.ABANDONED,
           abandonedReason: trimmed,
-          expectedVersion: job.version,
+          expectedVersion,
         })
       );
       return updated;
@@ -706,9 +761,12 @@ export class FieldExecutionService {
           localSyncStatus: SyncStatus.PENDING_SYNC,
         };
 
+        const expectedVersion =
+          job.status === JobStatus.DELIVERY_INSPECTION ? job.version : undefined;
         const updatedJob: LocalJobRecord = {
           ...job,
           status: JobStatus.COMPLETED,
+          version: job.version + 1,
           deliveryAt: now,
           completionReceipt: receipt,
           localSyncStatus: SyncStatus.PENDING_SYNC,
@@ -728,8 +786,7 @@ export class FieldExecutionService {
             confirmedAt: now,
             note: receipt.note ?? undefined,
             ...(signatureLocalKey ? { signatureLocalKey } : {}),
-            expectedVersion:
-              job.status === JobStatus.DELIVERY_INSPECTION ? job.version : undefined,
+            expectedVersion,
           })
         );
 

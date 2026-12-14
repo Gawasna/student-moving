@@ -114,6 +114,7 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
   const [selectedMetricFilter, setSelectedMetricFilter] =
     useState<DispatchMetricFilterKey>('ALL');
   const [pendingBookings, setPendingBookings] = useState<BookingModel[]>([]);
+  const [bookingListFilter, setBookingListFilter] = useState<'PENDING' | 'CONVERTED' | 'ALL'>('PENDING');
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [claimingBookingId, setClaimingBookingId] = useState<string | null>(null);
   const [activeDocBookingId, setActiveDocBookingId] = useState<string | null>(null);
@@ -129,13 +130,7 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
       const res = await authFetch('/api/bookings', { actor: 'staff' });
       const json = (await res.json().catch(() => null)) as ApiResponse<BookingModel[]> | null;
       if (res.ok && json?.success && Array.isArray(json.data)) {
-        const active = json.data.filter(
-          (b) =>
-            b.status === BookingStatus.CREATED ||
-            b.status === BookingStatus.PENDING_CUSTOMER_CONFIRM ||
-            b.status === BookingStatus.CONFIRMED
-        );
-        setPendingBookings(active);
+        setPendingBookings(json.data);
       }
     } catch {
       // Keep previous list on transient network error
@@ -158,6 +153,7 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
           role: StaffRole.STAFF,
           status: s.status,
           dutyStatus: s.dutyStatus as unknown as StaffDutyStatus,
+          isOnline: s.isOnline,
           skills: [],
           vehicleType: 'Xe tải / Ba gác',
           activeJobIds: [],
@@ -268,15 +264,22 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
       void loadMetrics();
       onRefresh?.();
     };
+    const handleJobUpdated = () => {
+      void loadMetrics();
+      void loadPendingBookings();
+      onRefresh?.();
+    };
     const handleDutyUpdated = () => {
       void loadRealStaffCandidates();
     };
 
     socket.on('coordinator:booking_updated', handleBookingUpdated);
+    socket.on('coordinator:job_updated', handleJobUpdated);
     socket.on('staff:duty_updated', handleDutyUpdated);
 
     return () => {
       socket.off('coordinator:booking_updated', handleBookingUpdated);
+      socket.off('coordinator:job_updated', handleJobUpdated);
       socket.off('staff:duty_updated', handleDutyUpdated);
     };
   }, [isOffline, session?.token, session?.staff?.role, loadPendingBookings, loadMetrics, loadRealStaffCandidates, onRefresh]);
@@ -469,15 +472,52 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
     </div>
   );
 
+  const filteredBookings = pendingBookings.filter((b) => {
+    if (bookingListFilter === 'PENDING') {
+      return (
+        b.status === BookingStatus.CREATED ||
+        b.status === BookingStatus.PENDING_CUSTOMER_CONFIRM ||
+        b.status === BookingStatus.CONFIRMED
+      );
+    }
+    if (bookingListFilter === 'CONVERTED') {
+      return b.status === BookingStatus.CONVERTED;
+    }
+    return true;
+  });
+
   const dispatchView = (
     <div style={{ height: '100%', overflowY: 'auto', paddingBottom: 24 }}>
       <Stack gap="md">
       <Card
         size="small"
         title={
-          <Inline gap="xs" align="center">
+          <Inline gap="xs" align="center" wrap>
             <FileText size={16} aria-hidden="true" />
-            <span>Đơn đặt lịch chờ xử lý ({pendingBookings.length})</span>
+            <span>Đơn đặt lịch ({filteredBookings.length})</span>
+            <Inline gap="xs" align="center">
+              <Button
+                size="small"
+                variant={bookingListFilter === 'PENDING' ? 'primary' : 'ghost'}
+                onClick={() => setBookingListFilter('PENDING')}
+              >
+                Chờ xử lý
+              </Button>
+              <Button
+                size="small"
+                variant={bookingListFilter === 'CONVERTED' ? 'primary' : 'ghost'}
+                onClick={() => setBookingListFilter('CONVERTED')}
+              >
+                Đã điều phối
+              </Button>
+              <Button
+                size="small"
+                variant={bookingListFilter === 'ALL' ? 'primary' : 'ghost'}
+                onClick={() => setBookingListFilter('ALL')}
+              >
+                Tất cả
+              </Button>
+            </Inline>
           </Inline>
         }
         extra={
@@ -492,13 +532,13 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
           </Button>
         }
       >
-        {pendingBookings.length === 0 ? (
+        {filteredBookings.length === 0 ? (
           <Text variant="caption" color="secondary">
-            Chưa có đơn đặt lịch mới nào đang chờ xác nhận.
+            Chưa có đơn đặt lịch nào trong bộ lọc này.
           </Text>
         ) : (
           <Stack gap="xs">
-            {pendingBookings.map((b) => {
+            {filteredBookings.map((b) => {
               const isOwnedByOther =
                 Boolean(b.assignedCoordinatorId) &&
                 b.assignedCoordinatorId !== session.staff.id;
@@ -673,7 +713,11 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
     />
   );
 
-  const presenceView = <CoordinatorPresencePanel />;
+  const presenceView = (
+    <div style={{ height: '100%', overflowY: 'auto', paddingBottom: 24 }}>
+      <CoordinatorPresencePanel />
+    </div>
+  );
 
   const inboxView = (
     <CoordinatorInboxView

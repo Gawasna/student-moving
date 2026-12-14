@@ -228,8 +228,11 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   const customerName = activeJob.booking?.customer?.displayName || 'Sinh viên';
   const customerPhone = activeJob.booking?.customer?.phone || '0901234567';
 
-  const markLocalSaved = (label: string) => {
+  const markLocalSaved = (label: string, triggerAutoSync = true) => {
     setLocalSave({ label, savedAt: new Date().toISOString() });
+    if (triggerAutoSync && !isOffline && onTriggerSync) {
+      void onTriggerSync();
+    }
   };
 
   // Load object URLs for local blobs or authenticated remote evidence thumbnails
@@ -351,7 +354,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     try {
       setActionError(null);
       await fieldExecutionService.deleteLocalEvidence(activeJob.id, evidenceId);
-      markLocalSaved('Đã xóa ảnh chưa đồng bộ');
+      markLocalSaved('Đã xóa ảnh chưa đồng bộ', false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể xóa ảnh.');
     }
@@ -419,7 +422,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
       const latest = await fetchLatestServerJob();
       if (latest) {
         await fieldExecutionService.seedOrMergeServerJobs([latest]);
-        markLocalSaved('Đã đồng bộ và gộp dữ liệu mới nhất từ nhóm');
+        markLocalSaved('Đã đồng bộ và gộp dữ liệu mới nhất từ nhóm', false);
       }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể đồng bộ dữ liệu nhóm');
@@ -441,7 +444,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
         return;
       }
       await fieldExecutionService.resolveInspectionConflictKeepServer(activeJob.id, operationId, latest);
-      markLocalSaved('Đã tải lại dữ liệu mới nhất từ máy chủ');
+      markLocalSaved('Đã tải lại dữ liệu mới nhất từ máy chủ', false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể xử lý xung đột');
     }
@@ -454,7 +457,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
       if (!isOffline) {
         await Promise.resolve(onTriggerSync?.());
       }
-      markLocalSaved('Đã chọn ghi đè bằng bản kiểm định của bạn');
+      markLocalSaved('Đã chọn ghi đè bằng bản kiểm định của bạn', false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể ghi đè kiểm định');
     }
@@ -576,7 +579,8 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
     markLocalSaved(
       activeJob.booking?.dropoffPresence === EndpointPresence.UNATTENDED
         ? 'Đã lưu biên bản hoàn tất không tiếp xúc trên thiết bị'
-        : 'Đã lưu biên bản hoàn tất & chữ ký trên thiết bị'
+        : 'Đã lưu biên bản hoàn tất & chữ ký trên thiết bị',
+      false
     );
     setStep(4);
     if (!isOffline) {

@@ -15,9 +15,11 @@ import {
   StatusBadge,
   Text,
 } from '@/design-system';
-import { CheckCircle2, Clock, Truck, User, Users } from 'lucide-react';
+import { CheckCircle2, Clock, Search, Truck, User, Users } from 'lucide-react';
 import { bookingService } from '../../../../services/booking.service';
 import { toDatetimeLocalValue } from '../../../../features/booking-document/bookingDocumentHelpers';
+
+const CANDIDATES_PAGE_SIZE = 6;
 
 export interface BookingDispatchModalProps {
   booking: BookingModel | null;
@@ -37,6 +39,8 @@ export const BookingDispatchModal: React.FC<BookingDispatchModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [scheduledAt, setScheduledAt] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const requiredStaffCount = 1 + Math.max(0, booking?.laborHelperCount ?? 0);
@@ -44,6 +48,8 @@ export const BookingDispatchModal: React.FC<BookingDispatchModalProps> = ({
   useEffect(() => {
     if (!open || !booking) return;
     setSelectedIds([]);
+    setSearchQuery('');
+    setPage(1);
     setScheduledAt(toDatetimeLocalValue(booking.preferredTime));
     setErrorMsg(null);
     setLoading(true);
@@ -179,6 +185,17 @@ export const BookingDispatchModal: React.FC<BookingDispatchModalProps> = ({
             </Text>
           </Inline>
 
+          <div style={{ marginBottom: 8 }}>
+            <Input
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Tìm nhân viên theo tên hoặc SĐT..."
+              prefix={<Search size={14} aria-hidden="true" />}
+            />
+          </div>
           {loading ? (
             <LoadingState type="skeleton" rows={3} />
           ) : candidates.length === 0 ? (
@@ -187,67 +204,127 @@ export const BookingDispatchModal: React.FC<BookingDispatchModalProps> = ({
               showIcon
               message="Không có nhân sự ACTIVE nào khả dụng trong hệ thống."
             />
-          ) : (
-            <Stack gap="xs">
-              {candidates.map((staff) => {
-                const isSelected = selectedIds.includes(staff.id);
-                const dutyUi =
-                  staff.dutyStatus === StaffDutyStatus.AVAILABLE
-                    ? { status: 'ACTIVE', label: 'Sẵn sàng' }
-                    : staff.dutyStatus === StaffDutyStatus.ON_DUTY
-                      ? { status: 'ACTIVE', label: 'Đang trực ca' }
-                      : staff.dutyStatus === StaffDutyStatus.BUSY
-                        ? { status: 'IN_PROGRESS', label: 'Bận việc' }
-                        : staff.dutyStatus === StaffDutyStatus.ON_LEAVE
-                          ? { status: 'CANCELLED', label: 'Nghỉ phép' }
-                          : { status: 'CREATED', label: 'Ngoài ca' };
-                return (
-                  <Button
-                    key={staff.id}
-                    variant="ghost"
-                    htmlType="button"
-                    onClick={() => toggleStaff(staff.id)}
-                    style={{
-                      width: '100%',
-                      height: 'auto',
-                      padding: '10px 12px',
-                      justifyContent: 'space-between',
-                      border: isSelected
-                        ? '1.5px solid var(--ds-color-accent)'
-                        : '1px solid var(--ds-color-border-subtle)',
-                      background: isSelected
-                        ? 'var(--ds-color-accent-subtle)'
-                        : 'var(--ds-color-bg-surface)',
-                    }}
-                  >
-                    <Inline gap="sm" align="center">
-                      <User size={16} aria-hidden="true" />
-                      <div style={{ textAlign: 'left' }}>
-                        <Text weight="semibold" variant="body-sm">
-                          {staff.displayName}
-                        </Text>
-                        <Text variant="caption" color="secondary">
-                          {staff.phone}
-                        </Text>
-                      </div>
+          ) : (() => {
+            const q = searchQuery.trim().toLowerCase();
+            const filtered = q
+              ? candidates.filter(
+                  (s) =>
+                    s.displayName.toLowerCase().includes(q) ||
+                    s.phone.toLowerCase().includes(q)
+                )
+              : candidates;
+            const totalPages = Math.max(1, Math.ceil(filtered.length / CANDIDATES_PAGE_SIZE));
+            const safePage = Math.min(page, totalPages);
+            const paged = filtered.slice(
+              (safePage - 1) * CANDIDATES_PAGE_SIZE,
+              safePage * CANDIDATES_PAGE_SIZE
+            );
+
+            if (filtered.length === 0) {
+              return (
+                <Text variant="caption" color="secondary">
+                  Không tìm thấy nhân viên nào khớp "{searchQuery}".
+                </Text>
+              );
+            }
+
+            return (
+              <>
+                <Stack gap="xs">
+                  {paged.map((staff) => {
+                    const isSelected = selectedIds.includes(staff.id);
+                    const dutyUi =
+                      staff.dutyStatus === StaffDutyStatus.AVAILABLE
+                        ? { status: 'ACTIVE', label: 'Sẵn sàng' }
+                        : staff.dutyStatus === StaffDutyStatus.ON_DUTY
+                          ? { status: 'ACTIVE', label: 'Đang trực ca' }
+                          : staff.dutyStatus === StaffDutyStatus.BUSY
+                            ? { status: 'IN_PROGRESS', label: 'Bận việc' }
+                            : staff.dutyStatus === StaffDutyStatus.ON_LEAVE
+                              ? { status: 'CANCELLED', label: 'Nghỉ phép' }
+                              : { status: 'CREATED', label: 'Ngoài ca' };
+                    return (
+                      <Button
+                        key={staff.id}
+                        variant="ghost"
+                        htmlType="button"
+                        onClick={() => toggleStaff(staff.id)}
+                        style={{
+                          width: '100%',
+                          height: 'auto',
+                          padding: '10px 12px',
+                          justifyContent: 'space-between',
+                          border: isSelected
+                            ? '1.5px solid var(--ds-color-accent)'
+                            : '1px solid var(--ds-color-border-subtle)',
+                          background: isSelected
+                            ? 'var(--ds-color-accent-subtle)'
+                            : 'var(--ds-color-bg-surface)',
+                        }}
+                      >
+                        <Inline gap="sm" align="center">
+                          <User size={16} aria-hidden="true" />
+                          <div style={{ textAlign: 'left' }}>
+                            <Text weight="semibold" variant="body-sm">
+                              {staff.displayName}
+                            </Text>
+                            <Text variant="caption" color="secondary">
+                              {staff.phone}
+                            </Text>
+                          </div>
+                        </Inline>
+                        <Inline gap="xs" align="center" wrap>
+                          {staff.isOnline !== undefined && (
+                            <StatusBadge
+                              status={staff.isOnline ? 'ACTIVE' : 'CREATED'}
+                              label={staff.isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}
+                            />
+                          )}
+                          <StatusBadge
+                            status={dutyUi.status}
+                            label={dutyUi.label}
+                          />
+                          <Inline gap="xs" align="center">
+                            <Clock size={12} aria-hidden="true" />
+                            <Text variant="caption" color="secondary">
+                              {staff.activeJobCount} việc
+                            </Text>
+                          </Inline>
+                        </Inline>
+                      </Button>
+                    );
+                  })}
+                </Stack>
+                {totalPages > 1 && (
+                  <Inline justify="space-between" align="center" style={{ marginTop: 8 }}>
+                    <Text variant="caption" color="secondary">
+                      Trang {safePage}/{totalPages} ({filtered.length} nhân sự)
+                    </Text>
+                    <Inline gap="xs">
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        htmlType="button"
+                        disabled={safePage <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      >
+                        Trước
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        htmlType="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      >
+                        Sau
+                      </Button>
                     </Inline>
-                    <Inline gap="xs" align="center">
-                      <StatusBadge
-                        status={dutyUi.status}
-                        label={dutyUi.label}
-                      />
-                      <Inline gap="xs" align="center">
-                        <Clock size={12} aria-hidden="true" />
-                        <Text variant="caption" color="secondary">
-                          {staff.activeJobCount} việc
-                        </Text>
-                      </Inline>
-                    </Inline>
-                  </Button>
-                );
-              })}
-            </Stack>
-          )}
+                  </Inline>
+                )}
+              </>
+            );
+          })()}
         </Stack>
       </Stack>
     </Modal>

@@ -229,6 +229,7 @@ export interface StaffCandidateDto {
   status: StaffStatus;
   dutyStatus: StaffDutyStatus;
   activeJobCount: number;
+  isOnline?: boolean;
 }
 
 export interface MapConfigResponse extends PricingConfig {

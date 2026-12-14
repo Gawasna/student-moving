@@ -1681,6 +1681,11 @@ bookingRouter.post(
 
       try {
         await ensureCoordinatorClaimedCustomerRoom(updated.customerId, user.id);
+        await postBookingEventToCustomerChat({
+          customerId: updated.customerId,
+          bookingId: updated.id,
+          summaryText: `Điều phối viên đã tiếp nhận xử lý đơn #${updated.id.slice(0, 8)}.`,
+        });
       } catch (chatErr) {
         bookingLogger.warn('Failed to claim customer chat room on booking claim', {
           bookingId: updated.id,

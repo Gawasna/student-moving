@@ -113,9 +113,10 @@ jobRouter.get(
 jobRouter.get(
   '/staff-candidates',
   requireRoles('coordinator'),
-  async (_req: AuthenticatedRequest, res: Response<ApiResponse<StaffCandidateDto[]>>) => {
+  async (req: AuthenticatedRequest, res: Response<ApiResponse<StaffCandidateDto[]>>) => {
     try {
-      const candidates = await listDispatchStaffCandidates();
+      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+      const candidates = await listDispatchStaffCandidates(search);
       res.json({ success: true, data: candidates });
     } catch (error) {
       handleJobError(res, error, 'FETCH_STAFF_CANDIDATES_FAILED');

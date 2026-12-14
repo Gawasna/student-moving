@@ -330,7 +330,7 @@ export const App: React.FC = () => {
       }
       if (res.ok) {
         const json = await res.json();
-        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+        if (json.success && Array.isArray(json.data)) {
           await fieldExecutionService.seedOrMergeServerJobs(json.data);
         }
       }
@@ -472,13 +472,13 @@ export const App: React.FC = () => {
       if (n.type !== NotificationType.NEW_MESSAGE) {
         const hasJobId = typeof n.data?.jobId === 'string' && n.data.jobId.length > 0;
         const hasBookingId = typeof n.data?.bookingId === 'string' && n.data.bookingId.length > 0;
-        if (staffRole === 'STAFF' && hasJobId) {
+        if (hasJobId) {
           void loadStaffJobs();
         }
         if (!notifiedStaffMsgIdsRef.current.has(n.id)) {
           notifiedStaffMsgIdsRef.current.add(n.id);
           staffPushTargetRef.current =
-            staffRole === 'COORDINATOR' && hasBookingId
+            staffRole === 'COORDINATOR' && (hasBookingId || hasJobId)
               ? 'coordinator-dispatch'
               : staffRole === 'STAFF' && hasJobId
                 ? 'jobs'
@@ -500,20 +500,26 @@ export const App: React.FC = () => {
       );
     };
 
-    const handleReconnect = () => {
-      void syncUnreadFromContacts();
-      if (staffRole === 'STAFF') {
+    const handleJobUpdated = () => {
+      if (staffRole === 'COORDINATOR') {
         void loadStaffJobs();
       }
     };
 
+    const handleReconnect = () => {
+      void syncUnreadFromContacts();
+      void loadStaffJobs();
+    };
+
     socket.on('chat:message', handleChatMessage);
     socket.on('notification:new', handleNewNotification);
+    socket.on('coordinator:job_updated', handleJobUpdated);
     socket.on('connect', handleReconnect);
 
     return () => {
       socket.off('chat:message', handleChatMessage);
       socket.off('notification:new', handleNewNotification);
+      socket.off('coordinator:job_updated', handleJobUpdated);
       socket.off('connect', handleReconnect);
     };
   }, [isOnline, staffSession?.token, staffSession?.staff.id, staffSession?.staff.role]);
@@ -787,6 +793,7 @@ export const App: React.FC = () => {
       }
       disconnectRealtimeSocket();
       await authService.staffLogout();
+      await fieldExecutionService.clearLocalWorkspaceData();
       clearStaffUiState(currentStaffId);
       setStaffSession(null);
       setRoleParam(staffMobileOnly ? 'staff' : null);

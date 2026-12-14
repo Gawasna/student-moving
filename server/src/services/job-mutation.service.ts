@@ -57,6 +57,7 @@ import {
   syncStaffChatOnJobStatusChange,
 } from './chat.service';
 import { createAndDispatchNotification } from './notification.service';
+import { realtimeHub } from '../realtime/socket';
 import { mapDisputeToModel } from './dispute.service';
 import {
   buildSettlementFromBooking,
@@ -79,6 +80,69 @@ export class JobMutationError extends Error {
     this.statusCode = statusCode;
     this.code = code;
     this.conflict = conflict;
+  }
+}
+
+const DUTY_SORT_PRIORITY: Record<string, number> = {
+  ON_DUTY: 0,
+  AVAILABLE: 1,
+  BUSY: 2,
+  OFF_DUTY: 3,
+  ON_LEAVE: 4,
+};
+
+async function notifyCoordinatorsOnJobProgress(params: {
+  jobId: string;
+  bookingId?: string | null;
+  status: JobStatus | string;
+  version: number;
+  notifyTitle?: string;
+  notifyBody?: string;
+}): Promise<void> {
+  const { jobId, bookingId, status, version, notifyTitle, notifyBody } = params;
+  realtimeHub.emitToCoordinators('coordinator:job_updated', {
+    jobId,
+    bookingId: bookingId ?? null,
+    status,
+    version,
+    updatedAt: new Date().toISOString(),
+  });
+
+  if (!notifyTitle || !notifyBody) return;
+  try {
+    let assignedCoordinatorId: string | null = null;
+    if (bookingId) {
+      const booking = await prisma.booking.findUnique({
+        where: { id: bookingId },
+        select: { assignedCoordinatorId: true },
+      });
+      assignedCoordinatorId = booking?.assignedCoordinatorId ?? null;
+    }
+    const targets = assignedCoordinatorId
+      ? [assignedCoordinatorId]
+      : realtimeHub.getOnlineCoordinatorIds();
+    await Promise.all(
+      targets.map((recipientId) =>
+        createAndDispatchNotification({
+          recipientType: NotificationRecipientType.STAFF,
+          recipientId,
+          type: NotificationType.ROOM_OFFER,
+          title: notifyTitle,
+          body: notifyBody,
+          data: {
+            jobId,
+            ...(bookingId ? { bookingId } : {}),
+            status,
+          },
+        })
+      )
+    );
+  } catch (err) {
+    jobLogger.warn('Failed to dispatch coordinator job progress notification', {
+      jobId,
+      status,
+      error: (err as Error).message,
+    });
   }
 }
 
@@ -416,6 +480,15 @@ export async function checkInJob(
     },
   });
 
+  void notifyCoordinatorsOnJobProgress({
+    jobId: updated.id,
+    bookingId: updated.bookingId,
+    status: updated.status,
+    version: updated.version,
+    notifyTitle: 'Nhân viên đã check-in đơn',
+    notifyBody: `${actor.displayName} đã bắt đầu thực hiện công việc #${updated.id.slice(0, 8)}.`,
+  });
+
   return { checkedInAt: checkinTime.toISOString(), version: updated.version };
 }
 
@@ -558,6 +631,15 @@ export async function updateJobStatus(
     version: updated.version,
   });
 
+  void notifyCoordinatorsOnJobProgress({
+    jobId: updated.id,
+    bookingId: updated.bookingId,
+    status: updated.status,
+    version: updated.version,
+    notifyTitle: 'Cập nhật tiến độ công việc',
+    notifyBody: `Công việc #${updated.id.slice(0, 8)} đã chuyển sang trạng thái ${updated.status}.`,
+  });
+
   return { status: updated.status as JobStatus, version: updated.version };
 }
 
@@ -687,12 +769,23 @@ async function assertNoStaffScheduleConflict(
   }
 }
 
-export async function listDispatchStaffCandidates(): Promise<StaffCandidateDto[]> {
+export async function listDispatchStaffCandidates(
+  search?: string
+): Promise<StaffCandidateDto[]> {
+  const trimmedSearch = search?.trim();
   const [staffList, activeCounts] = await Promise.all([
     prisma.staff.findMany({
       where: {
         role: StaffRole.STAFF,
         status: StaffStatus.ACTIVE,
+        ...(trimmedSearch
+          ? {
+              OR: [
+                { displayName: { contains: trimmedSearch, mode: 'insensitive' } },
+                { phone: { contains: trimmedSearch } },
+              ],
+            }
+          : {}),
       },
       orderBy: [{ dutyStatus: 'desc' }, { displayName: 'asc' }],
       select: {
@@ -726,14 +819,24 @@ export async function listDispatchStaffCandidates(): Promise<StaffCandidateDto[]
     countMap.set(row.staffId, row._count.id);
   }
 
-  return staffList.map((s) => ({
-    id: s.id,
-    phone: s.phone,
-    displayName: s.displayName,
-    status: s.status as StaffStatus,
-    dutyStatus: s.dutyStatus as StaffDutyStatus,
-    activeJobCount: countMap.get(s.id) ?? 0,
-  }));
+  return staffList
+    .map((s) => ({
+      id: s.id,
+      phone: s.phone,
+      displayName: s.displayName,
+      status: s.status as StaffStatus,
+      dutyStatus: s.dutyStatus as StaffDutyStatus,
+      activeJobCount: countMap.get(s.id) ?? 0,
+      isOnline: realtimeHub.isUserOnline(s.id),
+    }))
+    .sort((a, b) => {
+      const onlineDiff = Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline));
+      if (onlineDiff !== 0) return onlineDiff;
+      const dutyDiff =
+        (DUTY_SORT_PRIORITY[a.dutyStatus] ?? 9) - (DUTY_SORT_PRIORITY[b.dutyStatus] ?? 9);
+      if (dutyDiff !== 0) return dutyDiff;
+      return a.displayName.localeCompare(b.displayName, 'vi');
+    });
 }
 
 export async function dispatchBookingToJob(
@@ -1645,6 +1748,14 @@ export async function completeJobAtomic(
     actorId: actor.id,
     version: mappedJob.version,
   });
+  void notifyCoordinatorsOnJobProgress({
+    jobId,
+    bookingId: mappedJob.bookingId,
+    status: mappedJob.status,
+    version: mappedJob.version,
+    notifyTitle: 'Nhân viên đã bàn giao xong',
+    notifyBody: `${actor.displayName} đã hoàn tất công việc #${jobId.slice(0, 8)} và thu chữ ký khách.`,
+  });
   return {
     job: mappedJob,
     completionReceipt: mappedJob.completionReceipt!,
@@ -1696,6 +1807,15 @@ export async function confirmJobByCustomer(
     version: updated.version,
   });
 
+  void notifyCoordinatorsOnJobProgress({
+    jobId: updated.id,
+    bookingId: updated.bookingId,
+    status: updated.status,
+    version: updated.version,
+    notifyTitle: 'Khách đã nghiệm thu hoàn tất',
+    notifyBody: `Khách hàng đã xác nhận hoàn tất công việc #${updated.id.slice(0, 8)}. Có thể đóng đơn.`,
+  });
+
   return { status: updated.status as JobStatus, version: updated.version };
 }
 
@@ -1745,6 +1865,13 @@ export async function closeJobByCoordinator(
   jobLogger.info('Coordinator closed job', {
     jobId: updated.id,
     coordinatorId: actor.id,
+    version: updated.version,
+  });
+
+  void notifyCoordinatorsOnJobProgress({
+    jobId: updated.id,
+    bookingId: updated.bookingId,
+    status: updated.status,
     version: updated.version,
   });
 
@@ -1804,6 +1931,13 @@ export async function reopenJobByCoordinator(
     jobId: updated.id,
     to: targetStatus,
     coordinatorId: actor.id,
+    version: updated.version,
+  });
+
+  void notifyCoordinatorsOnJobProgress({
+    jobId: updated.id,
+    bookingId: updated.bookingId,
+    status: updated.status,
     version: updated.version,
   });
 

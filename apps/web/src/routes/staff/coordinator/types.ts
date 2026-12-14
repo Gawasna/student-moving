@@ -45,6 +45,7 @@ export interface StaffProfile {
   phone: string;
   role: StaffRole;
   dutyStatus: StaffDutyStatus;
+  isOnline?: boolean;
   skills: StaffSkillTag[];
   workload: StaffWorkload;
   rating?: number; // Điểm đánh giá chất lượng (1.0 - 5.0)

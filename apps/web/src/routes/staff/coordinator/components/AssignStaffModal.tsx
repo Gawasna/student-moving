@@ -51,6 +51,8 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
   inline = false,
 }) => {
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [staffPage, setStaffPage] = useState<number>(1);
   const [note, setNote] = useState<string>('');
   const [scheduledAt, setScheduledAt] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -65,6 +67,8 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
             ? [job.assignedStaffId]
             : [];
       setSelectedStaffIds(assignedIds);
+      setSearchQuery('');
+      setStaffPage(1);
       setNote(job.notes || '');
       setScheduledAt(job.scheduledAt || '');
       setErrorMsg(null);
@@ -193,6 +197,19 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
         <div className={`${styles.modalFieldLabel} ${styles.staffSelectHeading}`}>
           Danh sách nhân sự khả dụng ({selectedStaffIds.length} đã chọn / {staffList.length} nhân viên):
         </div>
+        <div style={{ marginBottom: 8 }}>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setStaffPage(1);
+            }}
+            placeholder="Tìm nhân viên theo tên hoặc SĐT..."
+            className={styles.modalInput}
+            style={{ width: '100%' }}
+          />
+        </div>
 
         <div
           className={styles.staffListScroll}
@@ -200,92 +217,164 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
           aria-multiselectable="true"
           aria-label="Danh sách nhân sự"
         >
-          {staffList.map((staff) => {
-            const isSelected = selectedStaffIds.includes(staff.id);
-            const isCurrentAssigned = isStaffCurrentlyAssigned(staff.id);
-            const isAtCapacity = staff.workload.activeJobs >= staff.workload.maxCapacity;
-            const isOffDuty =
-              staff.dutyStatus === StaffDutyStatus.OFF_DUTY ||
-              staff.dutyStatus === StaffDutyStatus.ON_LEAVE;
-            const isDisabled = (isAtCapacity || isOffDuty) && !isCurrentAssigned;
+          {(() => {
+            const PAGE_SIZE = 6;
+            const q = searchQuery.trim().toLowerCase();
+            const filtered = q
+              ? staffList.filter(
+                  (s) =>
+                    s.displayName.toLowerCase().includes(q) ||
+                    s.phone.toLowerCase().includes(q)
+                )
+              : staffList;
+            const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+            const safePage = Math.min(staffPage, totalPages);
+            const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+            if (filtered.length === 0) {
+              return (
+                <div className={styles.staffPhoneMuted} style={{ padding: 12 }}>
+                  Không tìm thấy nhân viên nào khớp "{searchQuery}".
+                </div>
+              );
+            }
 
             return (
-              <div
-                key={staff.id}
-                role="option"
-                tabIndex={isDisabled ? -1 : 0}
-                aria-selected={isSelected}
-                aria-disabled={isDisabled}
-                data-testid={`staff-option-${staff.id}`}
-                className={`${styles.staffItemCard} ${
-                  isSelected ? styles.staffItemSelected : ''
-                } ${isDisabled ? styles.staffItemDisabled : ''}`.trim()}
-                onClick={() => handleSelectStaff(staff)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleSelectStaff(staff);
-                  }
-                }}
-              >
-                <div className={styles.staffItemTop}>
-                  <div className={styles.staffItemName}>
-                    {isSelected && (
-                      <CheckCircle2
-                        size={15}
-                        className={styles.staffSelectedIcon}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>{staff.displayName}</span>
-                    <span className={styles.staffPhoneMuted}>({staff.phone})</span>
-                    {isCurrentAssigned && (
-                      <span className={styles.currentAssignedPill}>Đang gán đơn này</span>
-                    )}
-                  </div>
-                  <div>{getDutyStatusBadge(staff.dutyStatus)}</div>
-                </div>
+              <>
+                {paged.map((staff) => {
+                  const isSelected = selectedStaffIds.includes(staff.id);
+                  const isCurrentAssigned = isStaffCurrentlyAssigned(staff.id);
+                  const isAtCapacity = staff.workload.activeJobs >= staff.workload.maxCapacity;
+                  const isOffDuty =
+                    staff.dutyStatus === StaffDutyStatus.OFF_DUTY ||
+                    staff.dutyStatus === StaffDutyStatus.ON_LEAVE;
+                  const isDisabled = (isAtCapacity || isOffDuty) && !isCurrentAssigned;
 
-                <div className={styles.staffItemDetails}>
-                  <span className={styles.workloadBadge}>
-                    Tải: {staff.workload.activeJobs}/{staff.workload.maxCapacity} đơn (
-                    {staff.workload.utilizationRate}%)
-                  </span>
+                  return (
+                    <div
+                      key={staff.id}
+                      role="option"
+                      tabIndex={isDisabled ? -1 : 0}
+                      aria-selected={isSelected}
+                      aria-disabled={isDisabled}
+                      data-testid={`staff-option-${staff.id}`}
+                      className={`${styles.staffItemCard} ${
+                        isSelected ? styles.staffItemSelected : ''
+                      } ${isDisabled ? styles.staffItemDisabled : ''}`.trim()}
+                      onClick={() => handleSelectStaff(staff)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectStaff(staff);
+                        }
+                      }}
+                    >
+                      <div className={styles.staffItemTop}>
+                        <div className={styles.staffItemName}>
+                          {isSelected && (
+                            <CheckCircle2
+                              size={15}
+                              className={styles.staffSelectedIcon}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>{staff.displayName}</span>
+                          <span className={styles.staffPhoneMuted}>({staff.phone})</span>
+                          {isCurrentAssigned && (
+                            <span className={styles.currentAssignedPill}>Đang gán đơn này</span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {staff.isOnline !== undefined && (
+                            <span
+                              className={styles.currentAssignedPill}
+                              style={{
+                                background: staff.isOnline ? '#dcfce7' : '#f1f5f9',
+                                color: staff.isOnline ? '#166534' : '#64748b',
+                              }}
+                            >
+                              {staff.isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}
+                            </span>
+                          )}
+                          {getDutyStatusBadge(staff.dutyStatus)}
+                        </div>
+                      </div>
 
-                  {staff.activeArea && (
-                    <span className={styles.staffDetailMeta}>
-                      <MapPin size={12} aria-hidden="true" />
-                      <span>{staff.activeArea}</span>
+                      <div className={styles.staffItemDetails}>
+                        <span className={styles.workloadBadge}>
+                          Tải: {staff.workload.activeJobs}/{staff.workload.maxCapacity} đơn (
+                          {staff.workload.utilizationRate}%)
+                        </span>
+
+                        {staff.activeArea && (
+                          <span className={styles.staffDetailMeta}>
+                            <MapPin size={12} aria-hidden="true" />
+                            <span>{staff.activeArea}</span>
+                          </span>
+                        )}
+
+                        {staff.vehicleType && (
+                          <span className={styles.staffDetailMeta}>
+                            <Truck size={12} aria-hidden="true" />
+                            <span>{staff.vehicleType}</span>
+                          </span>
+                        )}
+
+                        {staff.rating && (
+                          <span className={styles.staffDetailMeta}>
+                            <Star size={12} className={styles.ratingStarIcon} aria-hidden="true" />
+                            <span>{staff.rating.toFixed(1)}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {staff.skills && staff.skills.length > 0 && (
+                        <div className={styles.skillsContainer}>
+                          {staff.skills.map((sk) => (
+                            <span key={sk} className={styles.skillPill}>
+                              {SKILL_LABEL_MAP[sk] || sk}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {totalPages > 1 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      paddingTop: 8,
+                    }}
+                  >
+                    <span className={styles.staffPhoneMuted}>
+                      Trang {safePage}/{totalPages} ({filtered.length} nhân sự)
                     </span>
-                  )}
-
-                  {staff.vehicleType && (
-                    <span className={styles.staffDetailMeta}>
-                      <Truck size={12} aria-hidden="true" />
-                      <span>{staff.vehicleType}</span>
-                    </span>
-                  )}
-
-                  {staff.rating && (
-                    <span className={styles.staffDetailMeta}>
-                      <Star size={12} className={styles.ratingStarIcon} aria-hidden="true" />
-                      <span>{staff.rating.toFixed(1)}</span>
-                    </span>
-                  )}
-                </div>
-
-                {staff.skills && staff.skills.length > 0 && (
-                  <div className={styles.skillsContainer}>
-                    {staff.skills.map((sk) => (
-                      <span key={sk} className={styles.skillPill}>
-                        {SKILL_LABEL_MAP[sk] || sk}
-                      </span>
-                    ))}
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className={styles.cancelBtn}
+                        disabled={safePage <= 1}
+                        onClick={() => setStaffPage((p) => Math.max(1, p - 1))}
+                      >
+                        Trước
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.cancelBtn}
+                        disabled={safePage >= totalPages}
+                        onClick={() => setStaffPage((p) => Math.min(totalPages, p + 1))}
+                      >
+                        Sau
+                      </button>
+                    </div>
                   </div>
                 )}
-              </div>
+              </>
             );
-          })}
+          })()}
         </div>
       </div>
 
