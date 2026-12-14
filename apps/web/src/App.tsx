@@ -64,6 +64,7 @@ import { fieldExecutionService } from './services/field-execution.service';
 import { syncService } from './services/sync.service';
 import {
   ChatMessageDTO,
+  ChatRoomType,
   JobModel,
   JobStatus,
   NotificationDTO,
@@ -362,7 +363,9 @@ export const App: React.FC = () => {
         prev?.staff?.id === nextStaff?.staff?.id &&
         prev?.staff?.role === nextStaff?.staff?.role &&
         prev?.staff?.status === nextStaff?.staff?.status &&
-        prev?.staff?.displayName === nextStaff?.staff?.displayName
+        prev?.staff?.displayName === nextStaff?.staff?.displayName &&
+        prev?.staff?.avatarKey === nextStaff?.staff?.avatarKey &&
+        prev?.staff?.mustChangePassword === nextStaff?.staff?.mustChangePassword
       ) {
         return prev;
       }
@@ -389,9 +392,15 @@ export const App: React.FC = () => {
 
     const syncUnreadFromContacts = async () => {
       try {
-        const contacts = await chatService.listStaffContacts(token);
-        const total = contacts.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0);
-        setStaffUnreadCount(total);
+        const [contacts, rooms] = await Promise.all([
+          chatService.listStaffContacts(token),
+          chatService.listRooms(token).catch(() => []),
+        ]);
+        const contactUnread = contacts.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0);
+        const customerRoomUnread = rooms
+          .filter((room) => room.roomType === ChatRoomType.CUSTOMER_SUPPORT)
+          .reduce((sum, room) => sum + (room.unreadCount ?? 0), 0);
+        setStaffUnreadCount(contactUnread + customerRoomUnread);
       } catch {
         // Ignore transient fetch errors
       }
@@ -978,6 +987,13 @@ export const App: React.FC = () => {
               authToken={staffSession.token}
               onBack={() => setSelectedJobId(null)}
               onTriggerSync={handleTriggerSync}
+              onOpenCustomerChat={(customerId) => {
+                patchStaffUiState(staffSession.staff.id, {
+                  inboxSelectedContactKey: `customer:${customerId}`,
+                });
+                setSelectedJobId(null);
+                setStaffTab('inbox');
+              }}
               isOffline={!isOnline}
             />
           ) : (
@@ -1023,6 +1039,7 @@ export const App: React.FC = () => {
             displayName={staffSession.staff.displayName}
             currentAvatarKey={staffSession.staff.avatarKey}
             roleVariant={staffSession.staff.role === 'COORDINATOR' ? 'coordinator' : 'staff'}
+            onUpdated={() => syncSessionsFromStorage()}
           />
         </StaffFieldShell>
       );

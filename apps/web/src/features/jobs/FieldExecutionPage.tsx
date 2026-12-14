@@ -7,6 +7,7 @@ import {
   Camera,
   CheckCircle2,
   MapPin,
+  MessageSquare,
   Navigation,
   Phone,
   ShieldAlert,
@@ -24,6 +25,7 @@ import {
   JobStatus,
   STAFF_DELAY_REASONS,
   SyncStatus,
+  isStaffChatAllowedForJobStatus,
 } from '@student-moving/shared';
 import {
   Box,
@@ -57,6 +59,7 @@ export interface FieldExecutionPageProps {
   authToken?: string;
   onBack: () => void;
   onTriggerSync?: () => void;
+  onOpenCustomerChat?: (customerId: string) => void;
   isOffline: boolean;
 }
 
@@ -90,6 +93,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   authToken,
   onBack,
   onTriggerSync,
+  onOpenCustomerChat,
   isOffline,
 }) => {
   const [step, setStep] = useState<number>(() => {
@@ -111,7 +115,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   const [isSubmittingIncident, setIsSubmittingIncident] = useState(false);
   const [localIncidentReported, setLocalIncidentReported] = useState(false);
   const [isDelayModalOpen, setIsDelayModalOpen] = useState(false);
-  const [delayReason, setDelayReason] = useState<string>(STAFF_DELAY_REASONS[0]);
+  const [delayReason, setDelayReason] = useState<string>(STAFF_DELAY_REASONS.at(0) ?? '');
   const [delayMinutes, setDelayMinutes] = useState<number>(15);
   const [isSubmittingDelay, setIsSubmittingDelay] = useState(false);
   const [isRefreshingTeam, setIsRefreshingTeam] = useState(false);
@@ -425,11 +429,19 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   };
 
   const handleResolveConflictKeepServer = async (operationId: string) => {
+    if (isOffline) {
+      setActionError('Cần có kết nối mạng để tải lại dữ liệu mới nhất từ máy chủ.');
+      return;
+    }
     try {
       setActionError(null);
-      const latest = !isOffline ? await fetchLatestServerJob() : undefined;
+      const latest = await fetchLatestServerJob();
+      if (!latest) {
+        setActionError('Không thể tải bản mới nhất từ máy chủ. Vui lòng thử lại.');
+        return;
+      }
       await fieldExecutionService.resolveInspectionConflictKeepServer(activeJob.id, operationId, latest);
-      markLocalSaved('Đã giữ bản kiểm định từ máy chủ');
+      markLocalSaved('Đã tải lại dữ liệu mới nhất từ máy chủ');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể xử lý xung đột');
     }
@@ -652,6 +664,12 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
             : 'Đối chiếu tình trạng lúc giao hàng so với lúc nhận đồ.'
           : 'Thu thập chữ ký điện tử của sinh viên và hoàn tất biên bản.';
 
+  const canChatWithCustomer = Boolean(
+    onOpenCustomerChat &&
+      activeJob.booking?.customerId &&
+      isStaffChatAllowedForJobStatus(activeJob.status)
+  );
+
   const secondaryActions = (
     <div className={styles.dockActionGroup}>
       {isTerminal || step === 1 ? (
@@ -673,6 +691,17 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
           Bước trước
         </Button>
       )}
+      {canChatWithCustomer && activeJob.booking?.customerId ? (
+        <Button
+          variant="secondary"
+          touchSize="field"
+          disabled={isOffline}
+          onClick={() => onOpenCustomerChat?.(activeJob.booking!.customerId)}
+          icon={<MessageSquare size={17} aria-hidden="true" />}
+        >
+          Chat khách hàng
+        </Button>
+      ) : null}
     </div>
   );
 
@@ -767,33 +796,48 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
             />
           )}
 
-          {conflictOps.map((op) => (
-            <Alert
-              key={op.operationId}
-              type="warning"
-              showIcon
-              message="Xung đột kiểm định đồ đạc với nhân viên khác"
-              description={op.errorMessage || 'Mục này đã được đồng đội kiểm định khác trên máy chủ.'}
-              action={
-                <Stack gap="xs">
-                  <Button
-                    size="small"
-                    variant="secondary"
-                    onClick={() => handleResolveConflictKeepServer(op.operationId)}
-                  >
-                    Giữ bản đồng đội
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="danger"
-                    onClick={() => handleResolveConflictOverwrite(op.operationId)}
-                  >
-                    Ghi đè bản của tôi
-                  </Button>
-                </Stack>
-              }
-            />
-          ))}
+          {conflictOps.map((op) => {
+            const isInspectConflict = op.type === 'INSPECT_ITEM';
+            return (
+              <Alert
+                key={op.operationId}
+                type="warning"
+                showIcon
+                message={
+                  isInspectConflict
+                    ? 'Xung đột kiểm định đồ đạc với nhân viên khác'
+                    : 'Xung đột trạng thái công việc trên máy chủ'
+                }
+                description={
+                  op.errorMessage ||
+                  (isInspectConflict
+                    ? 'Mục này đã được đồng đội kiểm định khác trên máy chủ.'
+                    : 'Dữ liệu công việc trên máy chủ đã thay đổi. Vui lòng tải lại bản mới nhất rồi thực hiện lại thao tác nếu vẫn hợp lệ.')
+                }
+                action={
+                  <Stack gap="xs">
+                    <Button
+                      size="small"
+                      variant="secondary"
+                      disabled={isOffline}
+                      onClick={() => handleResolveConflictKeepServer(op.operationId)}
+                    >
+                      {isInspectConflict ? 'Giữ bản đồng đội' : 'Tải lại bản máy chủ'}
+                    </Button>
+                    {isInspectConflict ? (
+                      <Button
+                        size="small"
+                        variant="danger"
+                        onClick={() => handleResolveConflictOverwrite(op.operationId)}
+                      >
+                        Ghi đè bản của tôi
+                      </Button>
+                    ) : null}
+                  </Stack>
+                }
+              />
+            );
+          })}
 
           {(activeJob.booking?.rideAlong ||
             (activeJob.booking?.pickupPresence &&
@@ -970,7 +1014,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
 
               {step === 2 && (
                 <Stack gap="md">
-                  {!isTerminal && <InventoryQuickAddForm onAdd={handleAddItem} />}
+                  {!isExecutionLocked && <InventoryQuickAddForm onAdd={handleAddItem} />}
 
                   {items.length === 0 ? (
                     <EmptyState
@@ -996,13 +1040,13 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                           onRequestDelete={(it) => setDeletingItem(it)}
                           onUpdateItem={handleUpdateItem}
                           staffNameMap={staffNameMap}
-                          disabled={isTerminal}
+                          disabled={isExecutionLocked}
                         />
                       );
                     })
                   )}
 
-                  {!isTerminal && (
+                  {!isExecutionLocked && (
                     <Button
                       htmlType="button"
                       variant="secondary"
@@ -1014,7 +1058,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                     </Button>
                   )}
 
-                  {!isTerminal && (
+                  {!isExecutionLocked && (
                     <ReconciliationAdjustmentPanel jobId={activeJob.id} isOnline={!isOffline} />
                   )}
                 </Stack>
@@ -1059,7 +1103,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                           onCapturePhoto={(id, suggested) => handleCapturePhoto(id, suggested)}
                           onDeleteLocalEvidence={handleDeleteLocalEvidence}
                           staffNameMap={staffNameMap}
-                          disabled={isTerminal}
+                          disabled={isExecutionLocked}
                         />
                       );
                     })
@@ -1089,7 +1133,7 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                   isRefreshingTeam={isRefreshingTeam}
                   onRefreshTeamData={handleRefreshTeamData}
                   onComplete={handleCompleteJob}
-                  disabled={isTerminal}
+                  disabled={isExecutionLocked}
                 />
               )}
 

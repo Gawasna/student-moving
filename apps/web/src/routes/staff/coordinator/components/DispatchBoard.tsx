@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Tooltip } from 'antd';
+import { Tooltip, message } from 'antd';
 import { Eye, UserCheck } from 'lucide-react';
 import {
   JobModel as SharedJobModel,
@@ -293,6 +293,7 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
       await applyJobStatusUpdate(record.id, newStatus);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái đơn.';
+      message.error(msg);
       console.error(msg);
     }
   };
@@ -307,6 +308,9 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
         reason
       );
       setPendingConfirm(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể thực hiện thao tác trên đơn.';
+      message.error(msg);
     } finally {
       setIsConfirmSubmitting(false);
     }
@@ -395,14 +399,28 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
         onChange={(val) =>
           handleJobStatusChange(record, val as CoordinatorJobStatus)
         }
-        options={[
-          { value: CoordinatorJobStatus.PENDING, label: 'Chờ gán' },
-          { value: CoordinatorJobStatus.ASSIGNED, label: 'Đã gán' },
-          { value: CoordinatorJobStatus.IN_PROGRESS, label: 'Đang làm' },
-          { value: CoordinatorJobStatus.COMPLETED, label: 'Hoàn tất' },
-          { value: CoordinatorJobStatus.INCIDENT, label: 'Sự cố' },
-          { value: CoordinatorJobStatus.ABANDONED, label: 'Hủy bỏ' },
-        ]}
+        options={
+          onStatusChange
+            ? [
+                { value: CoordinatorJobStatus.ASSIGNED, label: 'Đã gán' },
+                { value: CoordinatorJobStatus.IN_PROGRESS, label: 'Đang làm' },
+                { value: JobStatus.PICKUP_COMPLETED, label: 'Đã bốc xếp' },
+                { value: JobStatus.IN_TRANSIT, label: 'Đang di chuyển' },
+                { value: JobStatus.DELIVERY_INSPECTION, label: 'Kiểm tra giao' },
+                { value: CoordinatorJobStatus.COMPLETED, label: 'Hoàn tất' },
+                { value: JobStatus.CLIENT_CONFIRMED, label: 'Khách xác nhận' },
+                { value: JobStatus.CLOSED, label: 'Đã đóng' },
+                { value: CoordinatorJobStatus.ABANDONED, label: 'Hủy bỏ' },
+              ]
+            : [
+                { value: CoordinatorJobStatus.PENDING, label: 'Chờ gán' },
+                { value: CoordinatorJobStatus.ASSIGNED, label: 'Đã gán' },
+                { value: CoordinatorJobStatus.IN_PROGRESS, label: 'Đang làm' },
+                { value: CoordinatorJobStatus.COMPLETED, label: 'Hoàn tất' },
+                { value: CoordinatorJobStatus.INCIDENT, label: 'Sự cố' },
+                { value: CoordinatorJobStatus.ABANDONED, label: 'Hủy bỏ' },
+              ]
+        }
       />
 
       <Tooltip title="Xem hồ sơ & chi tiết">

@@ -776,7 +776,12 @@ export class FieldExecutionService {
     const now = new Date().toISOString();
     await this.db.transaction('rw', [this.db.syncQueue, this.db.jobs], async () => {
       const op = await this.db.syncQueue.get(operationId);
-      if (!op || op.type !== 'INSPECT_ITEM') return;
+      if (!op) {
+        throw new Error('Không tìm thấy thao tác xung đột trong hàng đợi.');
+      }
+      if (op.type !== 'INSPECT_ITEM') {
+        throw new Error('Chỉ hỗ trợ ghi đè cho thao tác kiểm định đồ đạc.');
+      }
       const payload = op.payload as InspectItemSyncPayload;
       await this.db.syncQueue.put({
         ...op,

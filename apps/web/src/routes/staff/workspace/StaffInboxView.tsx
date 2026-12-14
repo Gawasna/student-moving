@@ -3,8 +3,10 @@ import { Badge, Empty, Input, Select, Spin, Tag, message } from 'antd';
 import { ArrowLeft, Bell, MessageSquare, Search } from 'lucide-react';
 import {
   ChatRefType,
+  ChatRoomType,
   ChatSenderType,
   NotificationType,
+  isStaffChatAllowedForJobStatus,
   type ChatMessageDTO,
   type ChatReadReceiptEvent,
   type ChatRoomDTO,
@@ -104,14 +106,59 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const data = await chatService.listStaffContacts(token);
-      setContacts(data);
+      const [internalContacts, rooms] = await Promise.all([
+        chatService.listStaffContacts(token),
+        chatService.listRooms(token).catch(() => [] as ChatRoomDTO[]),
+      ]);
+
+      const customerContacts: CoordinatorInboxContactDTO[] = rooms
+        .filter(
+          (room): room is ChatRoomDTO & { customerId: string } =>
+            room.roomType === ChatRoomType.CUSTOMER_SUPPORT && Boolean(room.customerId)
+        )
+        .map((room) => {
+          const matchingJobs = jobs.filter((j) => j.booking?.customerId === room.customerId);
+          const matchingJob =
+            matchingJobs.find((j) => isStaffChatAllowedForJobStatus(j.status)) ?? matchingJobs[0];
+          return {
+            contactKey: `customer:${room.customerId}`,
+            roomId: room.id,
+            roomType: ChatRoomType.CUSTOMER_SUPPORT,
+            actorType: 'CUSTOMER',
+            actorId: room.customerId,
+            displayName: room.customerName || room.peerName || 'Khách hàng',
+            phone: null,
+            isOnline: false,
+            assignmentStatus: room.activeAssignment?.status ?? null,
+            activeJobId: matchingJob?.id ?? null,
+            activeJobStatus: matchingJob?.status ?? null,
+            activeBookingId: matchingJob?.bookingId ?? null,
+            activeBookingStatus: matchingJob?.booking?.status ?? null,
+            activeRoomCount: null,
+            workStatusLabel: matchingJob
+              ? `Đơn #${matchingJob.id.slice(0, 8)}`
+              : 'Hỗ trợ khách hàng',
+            workPriorityTier: 2,
+            lastMessagePreview: room.lastMessagePreview ?? null,
+            lastMessageAt: room.lastMessageAt ?? room.updatedAt,
+            unreadCount: room.unreadCount ?? 0,
+            room,
+          };
+        });
+
+      const mergedMap = new Map<string, CoordinatorInboxContactDTO>();
+      for (const item of [...customerContacts, ...internalContacts]) {
+        if (!mergedMap.has(item.contactKey)) {
+          mergedMap.set(item.contactKey, item);
+        }
+      }
+      setContacts(Array.from(mergedMap.values()));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải danh sách liên lạc.');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, jobs]);
 
   useEffect(() => {
     void loadContacts();
@@ -198,7 +245,13 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
     };
 
     const handlePresenceUpdated = (event: PresenceUpdatedEvent) => {
-      if (event.actorType !== 'staff' && event.actorType !== 'coordinator') return;
+      if (
+        event.actorType !== 'staff' &&
+        event.actorType !== 'coordinator' &&
+        event.actorType !== 'customer'
+      ) {
+        return;
+      }
       setContacts((prev) =>
         prev.map((c) =>
           c.actorId === event.userId
@@ -276,6 +329,7 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
   const roleCounts = useMemo(
     () => ({
       ALL: contacts.length,
+      CUSTOMER: contacts.filter((c) => c.actorType === 'CUSTOMER').length,
       COORDINATOR: contacts.filter((c) => c.actorType === 'COORDINATOR').length,
       STAFF: contacts.filter((c) => c.actorType === 'STAFF').length,
     }),
@@ -350,7 +404,7 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
         <div className={styles.inboxToolbar}>
           <Input
             prefix={<Search size={15} className={styles.searchIcon} aria-hidden="true" />}
-            placeholder="Tìm đồng nghiệp, SĐT..."
+            placeholder="Tìm khách hàng, đồng nghiệp, SĐT..."
             aria-label="Tìm kiếm liên lạc"
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
@@ -366,6 +420,7 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
             className={styles.compactFilterSelect}
             options={[
               { value: 'ALL', label: `Tất cả (${roleCounts.ALL})` },
+              { value: 'CUSTOMER', label: `Khách hàng (${roleCounts.CUSTOMER})` },
               { value: 'COORDINATOR', label: `Điều phối (${roleCounts.COORDINATOR})` },
               { value: 'STAFF', label: `Nhân viên (${roleCounts.STAFF})` },
             ]}
@@ -408,8 +463,8 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
               <Empty
                 description={
                   search.trim()
-                    ? 'Không tìm thấy đồng nghiệp phù hợp'
-                    : 'Chưa có đồng nghiệp nào khả dụng'
+                    ? 'Không tìm thấy liên hệ phù hợp'
+                    : 'Chưa có cuộc trò chuyện nào khả dụng'
                 }
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
               />
@@ -417,6 +472,7 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
           ) : (
             filteredContacts.map((contact) => {
               const isSelected = contact.contactKey === selectedContactKey;
+              const isCustomer = contact.actorType === 'CUSTOMER';
               const isCoord = contact.actorType === 'COORDINATOR';
               const hasUnread = (contact.unreadCount ?? 0) > 0;
 
@@ -460,8 +516,11 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
                         {contact.lastMessagePreview || contact.workStatusLabel}
                       </span>
                       <div className={styles.inboxTagGroup}>
-                        <Tag color={isCoord ? 'purple' : 'green'} className={styles.inboxRoleTag}>
-                          {isCoord ? 'Điều phối' : 'Nhân viên'}
+                        <Tag
+                          color={isCustomer ? 'blue' : isCoord ? 'purple' : 'green'}
+                          className={styles.inboxRoleTag}
+                        >
+                          {isCustomer ? 'Khách hàng' : isCoord ? 'Điều phối' : 'Nhân viên'}
                         </Tag>
                         {contact.unreadCount > 0 ? (
                           <Badge count={contact.unreadCount} size="small" />
@@ -495,8 +554,13 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
               <div className={styles.inboxChatHeaderInfo}>
                 <span className={styles.inboxChatTitle}>{selectedContact.displayName}</span>
                 <span className={styles.inboxChatSub}>
-                  {selectedContact.isOnline ? 'Đang trực tuyến' : 'Ngoại tuyến'} ·{' '}
-                  {selectedContact.actorType === 'COORDINATOR' ? 'Điều phối viên' : 'Nhân viên hiện trường'}
+                  {selectedContact.actorType === 'CUSTOMER'
+                    ? selectedContact.workStatusLabel || 'Khách hàng'
+                    : `${selectedContact.isOnline ? 'Đang trực tuyến' : 'Ngoại tuyến'} · ${
+                        selectedContact.actorType === 'COORDINATOR'
+                          ? 'Điều phối viên'
+                          : 'Nhân viên hiện trường'
+                      }`}
                 </span>
               </div>
             </div>
@@ -524,9 +588,9 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
         ) : (
           <div className={styles.inboxEmptyChatPane}>
             <MessageSquare size={32} className={styles.detailIcon} aria-hidden="true" />
-            <p className={styles.inboxEmptyTitle}>Chọn đồng nghiệp để nhắn tin</p>
+            <p className={styles.inboxEmptyTitle}>Chọn cuộc trò chuyện để nhắn tin</p>
             <p className={styles.inboxEmptyDesc}>
-              Liên lạc trực tiếp với điều phối viên hoặc nhân viên hiện trường khác.
+              Liên lạc với khách hàng theo công việc đang phụ trách, điều phối viên hoặc nhân viên hiện trường khác.
             </p>
           </div>
         )}

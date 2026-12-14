@@ -1,7 +1,7 @@
 import type { StaffModuleTab } from '@/design-system';
 import type { StaffJobFilterGroup } from './jobQuickHelpers';
 
-export type StaffInboxRoleFilter = 'ALL' | 'COORDINATOR' | 'STAFF';
+export type StaffInboxRoleFilter = 'ALL' | 'CUSTOMER' | 'COORDINATOR' | 'STAFF';
 
 export interface StaffUiState {
   activeTab: StaffModuleTab;
@@ -30,7 +30,7 @@ const VALID_JOB_FILTERS = new Set<StaffJobFilterGroup>([
   'COMPLETED',
   'ABANDONED',
 ]);
-const VALID_INBOX_FILTERS = new Set<StaffInboxRoleFilter>(['ALL', 'COORDINATOR', 'STAFF']);
+const VALID_INBOX_FILTERS = new Set<StaffInboxRoleFilter>(['ALL', 'CUSTOMER', 'COORDINATOR', 'STAFF']);
 
 export const DEFAULT_STAFF_UI_STATE: StaffUiState = {
   activeTab: 'jobs',

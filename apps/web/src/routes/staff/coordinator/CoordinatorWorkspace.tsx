@@ -292,7 +292,9 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
   }
 
   const handleWorkspaceRefresh = () => {
-    loadMetrics();
+    void loadMetrics();
+    void loadPendingBookings();
+    void loadRealStaffCandidates();
     onRefresh?.();
   };
 

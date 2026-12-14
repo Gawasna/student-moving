@@ -291,6 +291,19 @@ export async function listRoomsForActor(actor: AuthPrincipal): Promise<ChatRoomD
       : m.room.memberships.find((pm) => pm.memberType === RoomMemberType.CUSTOMER) ?? null;
     const peerStaff = peerMember ? peerStaffMap.get(peerMember.memberId) ?? null : null;
     const lastMsg = m.room.messages[0] ?? null;
+    const unreadSince =
+      m.lastReadAt && m.accessFromAt
+        ? m.lastReadAt > m.accessFromAt
+          ? m.lastReadAt
+          : m.accessFromAt
+        : (m.lastReadAt ?? m.accessFromAt ?? null);
+    const unreadCount = await prisma.chatMessage.count({
+      where: {
+        roomId: m.roomId,
+        senderId: { not: actor.id },
+        ...(unreadSince ? { createdAt: { gt: unreadSince } } : {}),
+      },
+    });
 
     rooms.push({
       id: m.room.id,
@@ -320,6 +333,7 @@ export async function listRoomsForActor(actor: AuthPrincipal): Promise<ChatRoomD
         : null,
       myMembership: mapMembershipToDTO(m),
       peerLastReadAt: peerMember?.lastReadAt ? peerMember.lastReadAt.toISOString() : null,
+      unreadCount,
       lastMessagePreview: lastMsg ? lastMsg.content.slice(0, 120) : null,
       lastMessageAt: lastMsg ? lastMsg.createdAt.toISOString() : null,
     });

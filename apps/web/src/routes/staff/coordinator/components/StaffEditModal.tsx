@@ -125,8 +125,14 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
       payload.initialPassword = initialPassword;
     }
 
-    await onSave(payload);
-    onClose();
+    try {
+      await onSave(payload);
+      onClose();
+    } catch (err: unknown) {
+      setValidationError(
+        err instanceof Error ? err.message : 'Không thể lưu thông tin nhân sự.'
+      );
+    }
   };
 
   const isEditing = Boolean(staff?.id);

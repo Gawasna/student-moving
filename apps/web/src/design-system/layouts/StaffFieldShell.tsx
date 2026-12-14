@@ -12,7 +12,6 @@ import {
   Inbox,
   LogOut,
   MapPin,
-  MessageSquare,
   Navigation,
   PanelLeftClose,
   PanelLeftOpen,
@@ -40,6 +39,8 @@ export const STAFF_TABS: readonly StaffTabConfig[] = [
   { id: 'checkin', label: 'Check-in', icon: MapPin },
   { id: 'active', label: 'Đang chạy', icon: Navigation },
   { id: 'history', label: 'Lịch sử', icon: History },
+  { id: 'inbox', label: 'Hộp thư', icon: Inbox },
+  { id: 'incident', label: 'Sự cố', icon: AlertTriangle },
 ] as const;
 
 export interface StaffBottomAction {
@@ -322,9 +323,9 @@ export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
       onClick: () => handleSelectTab('incident'),
     },
     {
-      id: 'cta-support',
-      label: 'Hỗ trợ',
-      icon: MessageSquare,
+      id: 'cta-sync',
+      label: 'Đồng bộ',
+      icon: isOnline ? RefreshCw : CloudOff,
       badgeCount: pendingSyncCount > 0 ? pendingSyncCount : undefined,
       onClick: onOpenSyncDrawer ?? (() => {}),
     },
@@ -420,8 +421,14 @@ export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
               {STAFF_TABS.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
-                const showBadge = tab.id === 'active' && activeJobsCount > 0;
-                const badgeText = activeJobsCount > 99 ? '99+' : String(activeJobsCount);
+                const rawBadgeCount =
+                  tab.id === 'active'
+                    ? activeJobsCount
+                    : tab.id === 'inbox'
+                      ? unreadInboxCount
+                      : 0;
+                const showBadge = rawBadgeCount > 0;
+                const badgeText = rawBadgeCount > 99 ? '99+' : String(rawBadgeCount);
 
                 return (
                   <button
@@ -431,7 +438,7 @@ export const StaffFieldShell: React.FC<StaffFieldShellProps> = ({
                     onClick={() => handleSelectTab(tab.id)}
                     className={`${styles.railBtn} ${isActive ? styles.railBtnActive : ''}`.trim()}
                     aria-current={isActive ? 'page' : undefined}
-                    aria-label={showBadge ? `${tab.label} (${activeJobsCount})` : tab.label}
+                    aria-label={showBadge ? `${tab.label} (${rawBadgeCount})` : tab.label}
                   >
                     <span className={styles.railIconWrap}>
                       <Icon size={19} aria-hidden="true" />

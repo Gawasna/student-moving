@@ -187,8 +187,9 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
     });
 
     if (!res.success || !res.data) {
-      message.error(res.error?.message || 'Không thể tạo tài khoản nhân viên.');
-      return;
+      const errMsg = res.error?.message || 'Không thể tạo tài khoản nhân viên.';
+      message.error(errMsg);
+      throw new Error(errMsg);
     }
 
     message.success(`Đã tạo tài khoản ${res.data.displayName} (yêu cầu đổi mật khẩu lần đầu).`);
@@ -539,14 +540,13 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
                 onChange={(val) => setAreaFilter(String(val))}
                 options={[
                 { value: 'ALL', label: 'Tất cả khu vực' },
-                { value: 'KTX Khu A', label: 'KTX Khu A' },
-                { value: 'KTX Khu B', label: 'KTX Khu B' },
-                { value: 'Quận 10', label: 'Quận 10' },
-                { value: 'Thủ Đức', label: 'Thủ Đức' },
-                { value: 'Bình Thạnh', label: 'Bình Thạnh' },
-                { value: 'Gò Vấp', label: 'Gò Vấp' },
-                { value: 'Quận 5', label: 'Quận 5' },
-                { value: 'Quận 7', label: 'Quận 7' },
+                { value: 'Hải Châu', label: 'Hải Châu' },
+                { value: 'Thanh Khê', label: 'Thanh Khê' },
+                { value: 'Sơn Trà', label: 'Sơn Trà' },
+                { value: 'Ngũ Hành Sơn', label: 'Ngũ Hành Sơn' },
+                { value: 'Liên Chiểu', label: 'Liên Chiểu' },
+                { value: 'Cẩm Lệ', label: 'Cẩm Lệ' },
+                { value: 'Hòa Vang', label: 'Hòa Vang' },
               ]}
             />
           </div>
