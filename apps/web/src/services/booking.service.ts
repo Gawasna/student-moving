@@ -617,6 +617,21 @@ class BookingService {
     );
   }
 
+  async deleteJobEvidence(
+    jobId: string,
+    evidenceId: string,
+  ): Promise<BookingServiceResult<{ deleted: boolean; evidenceId: string }>> {
+    return this.requestBookingMutation(
+      `/api/jobs/${encodeURIComponent(jobId)}/evidences/${encodeURIComponent(evidenceId)}`,
+      'staff',
+      {
+        method: 'DELETE',
+      },
+      'DELETE_EVIDENCE_FAILED',
+      'Không thể xóa ảnh bằng chứng.',
+    );
+  }
+
   private async requestBookingMutation<T>(
     url: string,
     actor: 'customer' | 'staff',

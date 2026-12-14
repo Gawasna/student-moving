@@ -358,12 +358,27 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
         <StatusBadge status={record.status} />
       );
 
+    const pendingAdjustmentCount = Array.isArray(record.priceAdjustments)
+      ? record.priceAdjustments.filter(
+          (adj) =>
+            adj.status === 'PENDING_COORDINATOR' ||
+            adj.status === 'PENDING_CUSTOMER' ||
+            adj.status === 'DISPUTED'
+        ).length
+      : 0;
+
     return (
       <div className={styles.statusCellStack}>
         {withTestId ? (
           <span data-testid={`job-status-${record.id}`}>{statusBadge}</span>
         ) : (
           <span>{statusBadge}</span>
+        )}
+        {pendingAdjustmentCount > 0 && (
+          <StatusBadge
+            status="PENDING_RETRY"
+            label={`Chờ duyệt giá (${pendingAdjustmentCount})`}
+          />
         )}
         {hasActiveIncident && record.status !== CoordinatorJobStatus.INCIDENT && (
           <StatusBadge status="CONFLICT" label="Cảnh báo sự cố" />

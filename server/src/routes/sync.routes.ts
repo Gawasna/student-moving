@@ -40,6 +40,7 @@ function toSyncErrorCode(code: string): SyncErrorCode {
   if (
     code === 'OCC_CONFLICT' ||
     code === 'INVALID_TRANSITION' ||
+    code === 'UNRESOLVED_PRICE_ADJUSTMENTS' ||
     code === 'VALIDATION_ERROR' ||
     code === 'NOT_FOUND' ||
     code === 'FORBIDDEN'

@@ -56,6 +56,7 @@ import {
   completeJobAtomic,
   confirmJobByCustomer,
   createJobItem,
+  deleteJobEvidence,
   listDispatchStaffCandidates,
   listJobIncidents,
   mapJobToModel,
@@ -258,6 +259,23 @@ jobRouter.patch(
       res.json({ success: true, data: { evidence } });
     } catch (error) {
       handleJobError(res, error, 'REVIEW_EVIDENCE_FAILED');
+    }
+  }
+);
+
+// DELETE /api/jobs/:id/evidences/:evidenceId
+jobRouter.delete(
+  '/:id/evidences/:evidenceId',
+  requireRoles('staff', 'coordinator'),
+  async (
+    req: AuthenticatedRequest,
+    res: Response<ApiResponse<{ deleted: boolean; evidenceId: string }>>
+  ) => {
+    try {
+      const result = await deleteJobEvidence(req.params.id, req.params.evidenceId, req.user!);
+      res.json({ success: true, data: result });
+    } catch (error) {
+      handleJobError(res, error, 'DELETE_EVIDENCE_FAILED');
     }
   }
 );

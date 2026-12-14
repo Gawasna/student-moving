@@ -39,6 +39,7 @@ import {
   StatusBadge,
 } from '@/design-system';
 import { useDexieLiveQuery } from '@/hooks/useDexieLiveQuery';
+import { localDb } from '@/services/db';
 import { authFetch } from '@/services/http';
 import { bookingService } from '@/services/booking.service';
 import { fieldExecutionService } from '@/services/field-execution.service';
@@ -58,7 +59,7 @@ export interface FieldExecutionPageProps {
   staffDisplayName?: string;
   authToken?: string;
   onBack: () => void;
-  onTriggerSync?: () => void;
+  onTriggerSync?: () => void | Promise<void>;
   onOpenCustomerChat?: (customerId: string) => void;
   isOffline: boolean;
 }
@@ -152,6 +153,12 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
 
   const { data: conflictOps = [] } = useDexieLiveQuery(
     () => fieldExecutionService.getConflictOperations(propJob.id),
+    [propJob.id],
+    []
+  );
+
+  const { data: jobSyncOps = [] } = useDexieLiveQuery(
+    () => localDb.syncQueue.where('jobId').equals(propJob.id).toArray(),
     [propJob.id],
     []
   );
@@ -353,6 +360,25 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
   const handleDeleteLocalEvidence = async (evidenceId: string) => {
     try {
       setActionError(null);
+      const target = evidences.find((ev) => ev.id === evidenceId);
+      const isSyncedRemote =
+        Boolean(target?.isUploaded) || target?.localSyncStatus === SyncStatus.SYNCED;
+      if (isSyncedRemote) {
+        if (isOffline) {
+          setActionError('Cần có kết nối mạng để xóa ảnh đã đồng bộ lên máy chủ.');
+          return;
+        }
+        const res = await bookingService.deleteJobEvidence(activeJob.id, evidenceId);
+        if (!res.success) {
+          setActionError(res.error?.message || 'Không thể xóa ảnh trên máy chủ.');
+          return;
+        }
+        await fieldExecutionService.deleteLocalEvidence(activeJob.id, evidenceId, {
+          allowSynced: true,
+        });
+        markLocalSaved('Đã xóa ảnh bằng chứng', false);
+        return;
+      }
       await fieldExecutionService.deleteLocalEvidence(activeJob.id, evidenceId);
       markLocalSaved('Đã xóa ảnh chưa đồng bộ', false);
     } catch (err) {
@@ -583,8 +609,14 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
       false
     );
     setStep(4);
-    if (!isOffline) {
-      onTriggerSync?.();
+    if (!isOffline && onTriggerSync) {
+      await onTriggerSync();
+      const refreshedLocal = await localDb.jobs.get(activeJob.id);
+      if (refreshedLocal && refreshedLocal.status !== JobStatus.COMPLETED) {
+        setActionError(
+          'Không thể hoàn tất dịch vụ lúc này (có khoản điều chỉnh giá chưa được điều phối viên chốt). Vui lòng chờ điều phối viên duyệt rồi bấm Hoàn tất lại.'
+        );
+      }
     }
   };
 
@@ -799,6 +831,36 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
               description="Dữ liệu công việc trên máy chủ đã thay đổi. Vui lòng kiểm tra hàng đợi đồng bộ hoặc làm mới dữ liệu."
             />
           )}
+
+          {jobSyncOps
+            .filter(
+              (op) =>
+                op.status === SyncStatus.FAILED ||
+                (op.status === SyncStatus.PENDING_RETRY && Boolean(op.errorMessage))
+            )
+            .map((op) => (
+              <Alert
+                key={op.operationId}
+                type="error"
+                showIcon
+                message={
+                  op.status === SyncStatus.FAILED
+                    ? 'Đồng bộ thất bại (đạt số lần thử lại tối đa)'
+                    : `Đồng bộ gặp lỗi (lần thử ${op.retryCount})`
+                }
+                description={op.errorMessage || 'Không thể đồng bộ thao tác này lên máy chủ.'}
+                action={
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    disabled={isOffline}
+                    onClick={() => onTriggerSync?.()}
+                  >
+                    Thử lại
+                  </Button>
+                }
+              />
+            ))}
 
           {conflictOps.map((op) => {
             const isInspectConflict = op.type === 'INSPECT_ITEM';

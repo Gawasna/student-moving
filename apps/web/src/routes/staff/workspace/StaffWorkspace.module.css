@@ -211,12 +211,13 @@
 
 .searchRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-2);
 }
 
 .searchInput {
-  flex: 1 1 0;
+  flex: 1 1 180px;
   min-width: 0;
 }
 
@@ -861,8 +862,9 @@
 }
 
 .jobFilterSelect {
+  width: auto !important;
   min-width: 146px;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .inboxRefreshBtn {

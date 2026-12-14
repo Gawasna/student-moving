@@ -11,7 +11,6 @@ import {
   ItemReconciliationStatus,
   ItemSource,
   LocalEvidenceRecord,
-  SyncStatus,
   isConditionDegraded,
 } from '@student-moving/shared';
 import { Box, Button, Input, Stack, Text } from '@/design-system';
@@ -341,8 +340,8 @@ export const InspectionCard: React.FC<InspectionCardProps> = ({
                 const canDeleteLocal =
                   !disabled &&
                   Boolean(onDeleteLocalEvidence) &&
-                  !ev.isUploaded &&
-                  ev.localSyncStatus !== SyncStatus.SYNCED;
+                  !isVerified &&
+                  !isRejected;
                 return (
                   <div
                     key={ev.id}

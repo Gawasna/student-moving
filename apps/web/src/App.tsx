@@ -75,110 +75,6 @@ import {
   getPendingSyncItems,
 } from '@student-moving/shared';
 
-// Initial demo jobs for local development
-const initialDemoJobs: JobModel[] = [
-  {
-    id: 'job-demo-001',
-    bookingId: 'booking-001',
-    assignedStaffId: 'staff-001',
-    scheduledAt: new Date().toISOString(),
-    status: JobStatus.IN_PROGRESS,
-    version: 1,
-    pickupCheckinAt: new Date().toISOString(),
-    deliveryAt: null,
-    abandonedReason: null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    booking: {
-      id: 'booking-001',
-      customerId: 'cust-001',
-      pickupAddress: 'KTX Khu A, DHQG TP.HCM, Linh Trung, Thu Duc',
-      dropoffAddress: '123 Vo Van Ngan, Linh Chieu, Thu Duc',
-      estimatedVolume: 4.5,
-      preferredTime: new Date().toISOString(),
-      status: 'CONVERTED' as unknown as JobModel['booking'] extends infer B
-        ? B extends { status: infer S }
-          ? S
-          : never
-        : never,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      customer: {
-        id: 'cust-001',
-        phone: '0901234567',
-        displayName: 'Nguyen Van A (Sinh vien)',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-    },
-    items: [
-      {
-        id: 'item-01',
-        jobId: 'job-demo-001',
-        name: 'Tu lanh mini Aqua 90L',
-        quantity: 1,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        inspections: [],
-      },
-      {
-        id: 'item-02',
-        jobId: 'job-demo-001',
-        name: 'Thung sach vo & tai lieu hoc tap (3 thung)',
-        quantity: 3,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        inspections: [],
-      },
-      {
-        id: 'item-03',
-        jobId: 'job-demo-001',
-        name: 'Ban hoc gap go cao su',
-        quantity: 1,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        inspections: [],
-      },
-    ],
-  },
-  {
-    id: 'job-demo-002',
-    bookingId: 'booking-002',
-    assignedStaffId: 'staff-001',
-    scheduledAt: new Date(Date.now() + 86400000).toISOString(),
-    status: JobStatus.ASSIGNED,
-    version: 1,
-    pickupCheckinAt: null,
-    deliveryAt: null,
-    abandonedReason: null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    booking: {
-      id: 'booking-002',
-      customerId: 'cust-002',
-      pickupAddress: 'KTX Khu B, DHQG TP.HCM, Di An, Binh Duong',
-      dropoffAddress: '45/2 Duong so 8, Tang Nhon Phu B, Q9',
-      estimatedVolume: 3.0,
-      preferredTime: new Date(Date.now() + 86400000).toISOString(),
-      status: 'CONVERTED' as unknown as JobModel['booking'] extends infer B
-        ? B extends { status: infer S }
-          ? S
-          : never
-        : never,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      customer: {
-        id: 'cust-002',
-        phone: '0912345678',
-        displayName: 'Tran Thi B (Sinh vien)',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-    },
-    items: [],
-  },
-];
-
 export const App: React.FC = () => {
   const { isOnline } = useNetworkStatus();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -297,14 +193,20 @@ export const App: React.FC = () => {
 
   const { data: jobs } = useDexieLiveQuery<JobModel[]>(
     async () => {
-      const count = await localDb.jobs.count();
-      if (count === 0) {
-        await fieldExecutionService.seedOrMergeServerJobs(initialDemoJobs);
+      if (!staffSession) return [];
+      const all = await localDb.jobs.toArray();
+      if (staffSession.staff.role === 'STAFF') {
+        const currentStaffId = staffSession.staff.id;
+        return all.filter(
+          (j) =>
+            j.assignedStaffId === currentStaffId ||
+            Boolean(j.assignedStaffIds?.includes(currentStaffId))
+        );
       }
-      return localDb.jobs.toArray();
+      return all;
     },
-    [],
-    initialDemoJobs
+    [staffSession?.staff.id, staffSession?.staff.role],
+    []
   );
 
   const { data: syncQueue } = useDexieLiveQuery<SyncQueueItem[]>(
@@ -954,7 +856,8 @@ export const App: React.FC = () => {
                 setRoleParam(role);
                 navigateTo('staff-login', role ? `/staff-login?role=${role}` : '/staff-login');
               }}
-              onAuthSuccess={(session) => {
+              onAuthSuccess={async (session) => {
+                await fieldExecutionService.clearLocalWorkspaceData();
                 setStaffSession(session);
                 const targetNav = session.staff.role === 'COORDINATOR' ? 'coordinator' : 'staff';
                 navigateTo(targetNav, `/${targetNav}`);

@@ -10,6 +10,8 @@ import {
   EconomyQuoteBreakdown,
   EconomySettlementSummary,
   JobAdjustmentsResponse,
+  NotificationRecipientType,
+  NotificationType,
   PriceAdjustmentModel,
   PriceAdjustmentStatus,
   StaffConfirmAdjustmentOnDeviceRequest,
@@ -19,7 +21,93 @@ import {
   suggestBulkyItemAdjustments,
 } from '@student-moving/shared';
 import { prisma } from '../db/prisma';
+import { realtimeHub } from '../realtime/socket';
+import { createAndDispatchNotification } from './notification.service';
 import { JobMutationError, assertJobOwnership } from './job-mutation.service';
+
+async function notifyCoordinatorsForAdjustment(params: {
+  jobId: string;
+  bookingId: string;
+  title: string;
+  body: string;
+}): Promise<void> {
+  const { jobId, bookingId, title, body } = params;
+  realtimeHub.emitToCoordinators('coordinator:job_updated', {
+    jobId,
+    bookingId,
+    event: 'PRICE_ADJUSTMENT_PENDING',
+    updatedAt: new Date().toISOString(),
+  });
+  try {
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { assignedCoordinatorId: true },
+    });
+    const targets = booking?.assignedCoordinatorId
+      ? [booking.assignedCoordinatorId]
+      : realtimeHub.getOnlineCoordinatorIds();
+    await Promise.all(
+      targets.map((recipientId) =>
+        createAndDispatchNotification({
+          recipientType: NotificationRecipientType.STAFF,
+          recipientId,
+          type: NotificationType.ROOM_OFFER,
+          title,
+          body,
+          data: { jobId, bookingId, event: 'PRICE_ADJUSTMENT_PENDING' },
+        })
+      )
+    );
+  } catch {
+    // Non-blocking notification failure
+  }
+}
+
+async function notifyStaffOnAdjustmentResolved(params: {
+  jobId: string;
+  bookingId: string;
+  status: PriceAdjustmentStatus;
+  amountVnd: number;
+}): Promise<void> {
+  const { jobId, bookingId, status, amountVnd } = params;
+  realtimeHub.emitToCoordinators('coordinator:job_updated', {
+    jobId,
+    bookingId,
+    event: 'PRICE_ADJUSTMENT_RESOLVED',
+    updatedAt: new Date().toISOString(),
+  });
+  try {
+    const job = await prisma.job.findUnique({
+      where: { id: jobId },
+      select: {
+        assignedStaffId: true,
+        assignments: { select: { staffId: true } },
+      },
+    });
+    if (!job) return;
+    const staffIds = Array.from(
+      new Set([
+        ...(job.assignedStaffId ? [job.assignedStaffId] : []),
+        ...job.assignments.map((a) => a.staffId),
+      ])
+    );
+    const label = status === PriceAdjustmentStatus.APPROVED ? 'đã được duyệt' : 'đã bị từ chối';
+    await Promise.all(
+      staffIds.map((staffId) =>
+        createAndDispatchNotification({
+          recipientType: NotificationRecipientType.STAFF,
+          recipientId: staffId,
+          type: NotificationType.ROOM_OFFER,
+          title: `Điều chỉnh giá ${label}`,
+          body: `Khoản điều chỉnh ${amountVnd.toLocaleString('vi-VN')}đ cho đơn #${jobId.slice(0, 8)} ${label}.`,
+          data: { jobId, bookingId, status },
+        })
+      )
+    );
+  } catch {
+    // Non-blocking notification failure
+  }
+}
 
 const VALID_CATEGORIES = new Set<string>([
   'TRANSPORT',
@@ -240,6 +328,15 @@ export async function createJobPriceAdjustment(
     },
   });
 
+  if (initialStatus === PriceAdjustmentStatus.PENDING_COORDINATOR) {
+    void notifyCoordinatorsForAdjustment({
+      jobId: job.id,
+      bookingId: job.bookingId,
+      title: 'Khoản điều chỉnh giá chờ duyệt',
+      body: `${actor.displayName} vừa gửi khoản điều chỉnh ${amountVnd.toLocaleString('vi-VN')}đ (${reason}) cho đơn #${job.id.slice(0, 8)}.`,
+    });
+  }
+
   return getJobAdjustments(jobId, actor);
 }
 
@@ -345,6 +442,13 @@ export async function staffConfirmAdjustmentOnDevice(
     },
   });
 
+  void notifyCoordinatorsForAdjustment({
+    jobId: existing.jobId,
+    bookingId: existing.bookingId,
+    title: 'Điều chỉnh giá chờ duyệt',
+    body: `Khách đã xác nhận trên máy Staff khoản điều chỉnh ${existing.amountVnd.toLocaleString('vi-VN')}đ cho đơn #${existing.jobId.slice(0, 8)}.`,
+  });
+
   return getJobAdjustments(jobId, actor);
 }
 
@@ -391,6 +495,16 @@ export async function customerRespondAdjustment(
     },
   });
 
+  void notifyCoordinatorsForAdjustment({
+    jobId: existing.jobId,
+    bookingId: existing.bookingId,
+    title:
+      nextStatus === PriceAdjustmentStatus.DISPUTED
+        ? 'Khách tranh chấp điều chỉnh giá'
+        : 'Khách xác nhận điều chỉnh giá',
+    body: `Đơn #${existing.jobId.slice(0, 8)} có khoản điều chỉnh ${existing.amountVnd.toLocaleString('vi-VN')}đ chuyển sang ${nextStatus}.`,
+  });
+
   return mapPriceAdjustmentToModel(updated);
 }
 
@@ -434,6 +548,13 @@ export async function coordinatorResolveAdjustment(
       },
     });
     await recalculateBookingFinalPrice(tx, existing.bookingId);
+  });
+
+  void notifyStaffOnAdjustmentResolved({
+    jobId: existing.jobId,
+    bookingId: existing.bookingId,
+    status: nextStatus,
+    amountVnd: nextAmount,
   });
 
   return getJobAdjustments(existing.jobId, actor);

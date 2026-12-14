@@ -88,6 +88,7 @@ export interface CompleteJobSyncPayload {
 export type SyncErrorCode =
   | 'OCC_CONFLICT'
   | 'INVALID_TRANSITION'
+  | 'UNRESOLVED_PRICE_ADJUSTMENTS'
   | 'VALIDATION_ERROR'
   | 'NOT_FOUND'
   | 'FORBIDDEN'

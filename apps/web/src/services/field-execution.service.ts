@@ -632,13 +632,17 @@ export class FieldExecutionService {
     return record;
   }
 
-  async deleteLocalEvidence(jobId: string, evidenceId: string): Promise<void> {
+  async deleteLocalEvidence(
+    jobId: string,
+    evidenceId: string,
+    options?: { allowSynced?: boolean }
+  ): Promise<void> {
     const record = await this.db.evidences.get(evidenceId);
     if (!record || record.jobId !== jobId) {
       return;
     }
-    if (record.isUploaded || record.localSyncStatus === SyncStatus.SYNCED) {
-      throw new Error('Ảnh đã đồng bộ lên máy chủ không thể xóa.');
+    if (!options?.allowSynced && (record.isUploaded || record.localSyncStatus === SyncStatus.SYNCED)) {
+      throw new Error('Ảnh đã đồng bộ lên máy chủ cần xóa trực tuyến.');
     }
 
     await this.db.transaction('rw', [this.db.evidences, this.db.syncQueue], async () => {

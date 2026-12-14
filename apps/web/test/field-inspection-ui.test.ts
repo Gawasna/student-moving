@@ -355,11 +355,11 @@ describe('Field Inspection & Signature UI (jsdom + Unit)', () => {
     assert.equal(submittedPayload.signatureDataUrl, undefined);
   });
 
-  it('InspectionCard shows local delete button only for unsynced evidences', async () => {
+  it('InspectionCard shows delete button for local and PENDING synced evidences, hiding VERIFIED/REJECTED', async () => {
     const { InspectionCard } = await import(
       '../src/features/jobs/components/InspectionCard.js'
     );
-    const { EvidenceType, InspectionCheckpoint, ItemSource, SyncStatus } = await import(
+    const { EvidenceReviewStatus, EvidenceType, InspectionCheckpoint, ItemSource, SyncStatus } = await import(
       '@student-moving/shared'
     );
 
@@ -402,7 +402,7 @@ describe('Field Inspection & Signature UI (jsdom + Unit)', () => {
               localSyncStatus: SyncStatus.PENDING_SYNC,
             },
             {
-              id: 'ev-synced-1',
+              id: 'ev-synced-pending',
               jobId: 'job-1',
               itemId: 'item-del-1',
               type: EvidenceType.PICKUP,
@@ -414,6 +414,24 @@ describe('Field Inspection & Signature UI (jsdom + Unit)', () => {
               longitude: null,
               createdAt: now,
               updatedAt: now,
+              reviewStatus: EvidenceReviewStatus.PENDING,
+              isUploaded: true,
+              localSyncStatus: SyncStatus.SYNCED,
+            },
+            {
+              id: 'ev-synced-verified',
+              jobId: 'job-1',
+              itemId: 'item-del-1',
+              type: EvidenceType.PICKUP,
+              storageKey: 'evidences/job-1/verified.jpg',
+              mimeType: 'image/jpeg',
+              fileSize: 512,
+              capturedAt: now,
+              latitude: null,
+              longitude: null,
+              createdAt: now,
+              updatedAt: now,
+              reviewStatus: EvidenceReviewStatus.VERIFIED,
               isUploaded: true,
               localSyncStatus: SyncStatus.SYNCED,
             },
@@ -429,7 +447,7 @@ describe('Field Inspection & Signature UI (jsdom + Unit)', () => {
     });
 
     const deleteButtons = container.querySelectorAll('button[aria-label="Xóa ảnh chụp nhầm"]');
-    assert.equal(deleteButtons.length, 1);
+    assert.equal(deleteButtons.length, 2);
     await act(async () => {
       (deleteButtons[0] as HTMLButtonElement).click();
     });

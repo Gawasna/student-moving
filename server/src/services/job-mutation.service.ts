@@ -1589,6 +1589,62 @@ export async function reviewJobEvidence(
   return mapEvidenceToModel(updated);
 }
 
+const NON_DELETABLE_EVIDENCE_JOB_STATUSES = new Set<JobStatus>([
+  JobStatus.COMPLETED,
+  JobStatus.CLIENT_CONFIRMED,
+  JobStatus.CLOSED,
+  JobStatus.ABANDONED,
+]);
+
+export async function deleteJobEvidence(
+  jobId: string,
+  evidenceId: string,
+  actor: AuthPrincipal
+): Promise<{ deleted: true; evidenceId: string }> {
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: { assignments: { select: { staffId: true } } },
+  });
+  if (!job) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Job ${jobId} not found`);
+  }
+  assertJobOwnership(job, actor);
+  await assertNoOpenIncident(jobId);
+
+  if (NON_DELETABLE_EVIDENCE_JOB_STATUSES.has(job.status as JobStatus)) {
+    throw new JobMutationError(
+      409,
+      'STATE_TRANSITION_ERROR',
+      `Không thể xóa ảnh khi công việc đã ở trạng thái ${job.status}.`
+    );
+  }
+
+  const evidence = await prisma.evidence.findUnique({
+    where: { id: evidenceId },
+  });
+  if (!evidence || evidence.jobId !== jobId) {
+    throw new JobMutationError(404, 'NOT_FOUND', `Evidence ${evidenceId} not found`);
+  }
+
+  if (evidence.reviewStatus !== EvidenceReviewStatus.PENDING) {
+    throw new JobMutationError(
+      409,
+      'STATE_TRANSITION_ERROR',
+      'Ảnh đã được điều phối viên kiểm duyệt nên không thể xóa.'
+    );
+  }
+
+  await prisma.evidence.delete({ where: { id: evidenceId } });
+
+  jobLogger.info('Evidence deleted', {
+    jobId,
+    evidenceId,
+    actorId: actor.id,
+  });
+
+  return { deleted: true, evidenceId };
+}
+
 function decodeSignatureBase64(input: string): { buffer: Buffer; mimeType: string; ext: string } {
   const match = /^data:([^;]+);base64,(.+)$/s.exec(input);
   const mimeType = match ? match[1] : 'image/png';

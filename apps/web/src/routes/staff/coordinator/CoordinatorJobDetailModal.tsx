@@ -918,6 +918,7 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
                             setAdjustments(res.data.adjustments);
                             setSettlement(res.data.settlement);
                             message.success('Đã duyệt và cập nhật tổng giá đơn.');
+                            onJobMutated?.();
                           } else {
                             message.error(res.error?.message || 'Không thể chốt khoản điều chỉnh.');
                           }
@@ -941,6 +942,7 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
                             setAdjustments(res.data.adjustments);
                             setSettlement(res.data.settlement);
                             message.success('Đã hủy khoản điều chỉnh.');
+                            onJobMutated?.();
                           } else {
                             message.error(res.error?.message || 'Không thể hủy khoản điều chỉnh.');
                           }

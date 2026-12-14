@@ -2,6 +2,7 @@ import {
   AttachEvidenceSyncPayload,
   CompleteJobSyncPayload,
   FileUploadResponse,
+  JobStatus,
   SyncBatchResponse,
   SyncQueueItem,
   SyncStatus,
@@ -226,13 +227,42 @@ export class SyncService {
     }
 
     const latestQueue = await this.db.syncQueue.orderBy('createdAt').toArray();
-    const reconciled = reconcileLocalQueue(latestQueue, batchResponse);
+    let reconciled = reconcileLocalQueue(latestQueue, batchResponse);
+
+    // Roll back optimistic COMPLETE_JOB when blocked by unresolved PriceAdjustments
+    const blockedCompleteResults = batchResponse.results.filter(
+      (r) => !r.success && r.errorCode === 'UNRESOLVED_PRICE_ADJUSTMENTS'
+    );
+    const blockedOpIds = new Set(blockedCompleteResults.map((r) => r.operationId));
+    const rolledBackJobIds = new Set<string>();
+    if (blockedOpIds.size > 0) {
+      for (const op of reconciled) {
+        if (blockedOpIds.has(op.operationId) && op.type === 'COMPLETE_JOB') {
+          rolledBackJobIds.add(op.jobId);
+          await this.db.syncQueue.delete(op.operationId);
+        }
+      }
+      reconciled = reconciled.filter((op) => !(blockedOpIds.has(op.operationId) && op.type === 'COMPLETE_JOB'));
+    }
+
     await this.db.syncQueue.bulkPut(reconciled);
 
     // Update local job sync status based on remaining unsynced operations
     const touchedJobIds = new Set(
       reconciled.filter((item) => syncingIds.has(item.operationId)).map((item) => item.jobId)
     );
+    for (const jid of rolledBackJobIds) {
+      touchedJobIds.add(jid);
+      const localJob = await this.db.jobs.get(jid);
+      if (localJob && localJob.status === JobStatus.COMPLETED) {
+        await this.db.jobs.update(jid, {
+          status: JobStatus.DELIVERY_INSPECTION,
+          version: Math.max(1, localJob.version - 1),
+          deliveryAt: null,
+          completionReceipt: null,
+        });
+      }
+    }
     for (const jobId of touchedJobIds) {
       const jobOps = reconciled.filter((item) => item.jobId === jobId);
       const hasConflict = jobOps.some((o) => o.status === SyncStatus.CONFLICT);

@@ -83,13 +83,22 @@ export const FieldShell: React.FC<FieldShellProps> = ({
             maxWidth: 720,
             margin: '0 auto',
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 'var(--space-3)',
+            gap: 'var(--space-2)',
           }}
         >
-          <div>{secondaryActions}</div>
-          <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ maxWidth: '100%' }}>{secondaryActions}</div>
+          <div
+            style={{
+              flex: '1 1 200px',
+              minWidth: 0,
+              display: 'flex',
+              justifyContent: 'flex-end',
+              maxWidth: '100%',
+            }}
+          >
             {primaryAction}
           </div>
         </div>
