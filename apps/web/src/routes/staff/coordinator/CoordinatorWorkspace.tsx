@@ -20,7 +20,7 @@ import {
   BookingModel,
   BookingStatus,
   JobModel,
-  StaffDutyStatus as SharedStaffDutyStatus,
+  JobStatus,
   StaffRole,
 } from '@student-moving/shared';
 import {
@@ -156,10 +156,7 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
           phone: s.phone,
           role: StaffRole.STAFF,
           status: s.status,
-          dutyStatus:
-            s.dutyStatus === SharedStaffDutyStatus.ON_DUTY
-              ? StaffDutyStatus.ON_DUTY
-              : StaffDutyStatus.OFF_DUTY,
+          dutyStatus: s.dutyStatus as unknown as StaffDutyStatus,
           skills: [],
           vehicleType: 'Xe tải / Ba gác',
           activeJobIds: [],
@@ -178,24 +175,88 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
     }
   }, [isOffline]);
 
+  const computeRealMetrics = useCallback((): DispatchOverviewMetrics => {
+    const jobList = jobs ?? [];
+    const staffList = realStaffProfiles ?? [];
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
+    const pendingAssignment = pendingBookings.filter(
+      (b) => b.status === BookingStatus.CONFIRMED
+    ).length;
+    const assignedCount = jobList.filter((j) => j.status === JobStatus.ASSIGNED).length;
+    const inProgressCount = jobList.filter(
+      (j) =>
+        j.status === JobStatus.IN_PROGRESS ||
+        j.status === JobStatus.PICKUP_COMPLETED ||
+        j.status === JobStatus.IN_TRANSIT ||
+        j.status === JobStatus.DELIVERY_INSPECTION
+    ).length;
+    const incidentCount = jobList.filter((j) => j.activeIncident?.status === 'OPEN').length;
+    const completedToday = jobList.filter((j) => {
+      if (
+        j.status !== JobStatus.COMPLETED &&
+        j.status !== JobStatus.CLIENT_CONFIRMED &&
+        j.status !== JobStatus.CLOSED
+      ) {
+        return false;
+      }
+      const ts = j.updatedAt;
+      if (!ts) return false;
+      const time = new Date(ts).getTime();
+      return !Number.isNaN(time) && time >= startOfToday;
+    }).length;
+
+    const availableStaffCount = staffList.filter(
+      (s) => s.dutyStatus === StaffDutyStatus.AVAILABLE
+    ).length;
+    const onDutyStaffCount = staffList.filter(
+      (s) => s.dutyStatus === StaffDutyStatus.ON_DUTY || s.dutyStatus === StaffDutyStatus.BUSY
+    ).length;
+    const offDutyStaffCount = staffList.filter(
+      (s) => s.dutyStatus === StaffDutyStatus.OFF_DUTY || s.dutyStatus === StaffDutyStatus.ON_LEAVE
+    ).length;
+
+    return {
+      totalJobs: jobList.length,
+      pendingAssignment,
+      assignedCount,
+      inProgressCount,
+      incidentCount,
+      completedToday,
+      totalStaff: staffList.length,
+      availableStaffCount,
+      onDutyStaffCount,
+      offDutyStaffCount,
+      activeStaffCount: availableStaffCount + onDutyStaffCount,
+    };
+  }, [jobs, pendingBookings, realStaffProfiles]);
+
   // Load KPI overview metrics
   const loadMetrics = useCallback(async () => {
     try {
+      if (jobs !== undefined) {
+        const data = computeRealMetrics();
+        setMetrics(data);
+        onMetricsChange?.(data);
+        return;
+      }
       const data = await service.getOverviewMetrics();
       setMetrics(data);
       onMetricsChange?.(data);
     } catch (err) {
       console.error('Failed to load coordinator workspace metrics:', err);
     }
-  }, [service, onMetricsChange]);
+  }, [jobs, computeRealMetrics, service, onMetricsChange]);
 
   useEffect(() => {
-    loadMetrics();
-    if (activeTab === 'dispatch') {
-      void loadPendingBookings();
-      void loadRealStaffCandidates();
-    }
-  }, [loadMetrics, loadPendingBookings, loadRealStaffCandidates, activeTab]);
+    void loadMetrics();
+  }, [loadMetrics]);
+
+  useEffect(() => {
+    void loadPendingBookings();
+    void loadRealStaffCandidates();
+  }, [loadPendingBookings, loadRealStaffCandidates]);
 
   const handleTabChange = (key: CoordinatorModuleTab) => {
     setInternalActiveTab(key);
@@ -518,12 +579,46 @@ export const CoordinatorWorkspace: React.FC<CoordinatorWorkspaceProps> = ({
           jobs
             ? async (req) => {
                 const target = jobs.find((j) => j.id === req.jobId);
+                const staffIds =
+                  req.staffIds && req.staffIds.length > 0
+                    ? req.staffIds
+                    : req.staffId
+                      ? [req.staffId]
+                      : [];
                 const res = await bookingService.reassignJobStaff(req.jobId, {
-                  staffId: req.staffId,
+                  staffId: staffIds[0],
+                  staffIds,
                   expectedVersion: target?.version,
                 });
                 if (!res.success) {
+                  if (res.error?.statusCode === 409 || res.error?.code === 'OCC_CONFLICT') {
+                    handleWorkspaceRefresh();
+                    throw new Error(
+                      `OCC_CONFLICT (409): ${res.error.message || 'Phiên bản đơn hàng đã thay đổi.'}`
+                    );
+                  }
                   throw new Error(res.error?.message || 'Không thể phân công lại nhân sự.');
+                }
+              }
+            : undefined
+        }
+        onStatusChange={
+          jobs
+            ? async (jobId, status, reason) => {
+                const target = jobs.find((j) => j.id === jobId);
+                const res = await bookingService.updateJobStatus(jobId, {
+                  status: status as unknown as JobStatus,
+                  expectedVersion: target?.version,
+                  abandonedReason: reason,
+                });
+                if (!res.success) {
+                  if (res.error?.statusCode === 409 || res.error?.code === 'OCC_CONFLICT') {
+                    handleWorkspaceRefresh();
+                    throw new Error(
+                      `OCC_CONFLICT (409): ${res.error.message || 'Phiên bản đơn hàng đã thay đổi.'}`
+                    );
+                  }
+                  throw new Error(res.error?.message || 'Không thể cập nhật trạng thái đơn.');
                 }
               }
             : undefined

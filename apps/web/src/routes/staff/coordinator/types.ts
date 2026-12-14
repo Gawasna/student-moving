@@ -183,6 +183,7 @@ export interface DispatchOverviewMetrics {
 export interface JobAssignmentRequest {
   jobId: string;
   staffId: string;
+  staffIds?: string[];
   assignedBy?: string; // Tên hoặc ID điều phối viên thực hiện
   note?: string;
   scheduledAt?: string;

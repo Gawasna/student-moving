@@ -192,11 +192,7 @@ describe('Coordinator Staff Roster Management, Edit Modal & Workspace Tabs', () 
       assert.ok(html.includes('Họ và tên'), 'Should display name input field');
       assert.ok(html.includes('Số điện thoại'), 'Should display phone input field');
       assert.ok(html.includes('Vai trò vận hành'), 'Should display role selector');
-      assert.ok(html.includes('Trạng thái trực ca'), 'Should display duty status selector');
-      assert.ok(html.includes('Năng lực tải tối đa'), 'Should display max capacity field');
-      assert.ok(html.includes('Khu vực phụ trách'), 'Should display area field');
-      assert.ok(html.includes('Phương tiện vận chuyển'), 'Should display vehicle field');
-      assert.ok(html.includes('Thẻ kỹ năng chuyên môn'), 'Should display skills selector');
+      assert.ok(html.includes('Mật khẩu khởi tạo'), 'Should display initial password field');
     });
 
     it('should render modal for editing an existing staff member with prefilled values', () => {

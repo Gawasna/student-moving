@@ -25,6 +25,7 @@ import {
   CoordinatorMockService,
   coordinatorMockService,
 } from '../coordinatorMockService';
+import { bookingService } from '../../../../services/booking.service';
 import { DispatchMetricsBar } from './DispatchMetricsBar';
 import { DispatchFilters } from './DispatchFilters';
 import { AssignStaffModal } from './AssignStaffModal';
@@ -47,7 +48,11 @@ export interface DispatchBoardProps {
   service?: CoordinatorMockService;
   onViewJob?: (job: CoordinatorJobModel) => void;
   onAssignStaff?: (request: JobAssignmentRequest) => Promise<void> | void;
-  onStatusChange?: (jobId: string, status: CoordinatorJobStatus) => Promise<void> | void;
+  onStatusChange?: (
+    jobId: string,
+    status: CoordinatorJobStatus,
+    reason?: string
+  ) => Promise<void> | void;
   onRefresh?: () => void;
 }
 
@@ -229,7 +234,7 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
     reason?: string
   ) => {
     if (onStatusChange) {
-      await onStatusChange(jobId, newStatus);
+      await onStatusChange(jobId, newStatus, reason);
     } else if (newStatus === CoordinatorJobStatus.PENDING) {
       await service.unassignJob(jobId);
     } else {
@@ -619,6 +624,7 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
           setSelectedJobForAssign(null);
         }}
         onAssign={handleAssignConfirm}
+        onConflictReload={onRefresh}
         staffList={staffList}
         isLoading={isLoading}
       />
@@ -630,6 +636,27 @@ export const DispatchBoard: React.FC<DispatchBoardProps> = ({
         onClose={() => {
           setDetailModalOpen(false);
           setSelectedJobForDetail(null);
+        }}
+        onResolveConflict={async (jobId) => {
+          const res = await bookingService.getJobById(jobId);
+          if (res.success && res.data) {
+            setSelectedJobForDetail(res.data as unknown as CoordinatorJobModel);
+          }
+          if (!initialJobs) {
+            await loadData();
+          }
+          onRefresh?.();
+        }}
+        onReassignRequest={(targetJob) => {
+          setDetailModalOpen(false);
+          setSelectedJobForDetail(null);
+          handleOpenAssignModal(targetJob);
+        }}
+        onJobMutated={() => {
+          if (!initialJobs) {
+            void loadData();
+          }
+          onRefresh?.();
         }}
       />
 

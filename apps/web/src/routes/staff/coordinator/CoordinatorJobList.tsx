@@ -86,10 +86,10 @@ export const CoordinatorJobList: React.FC<CoordinatorJobListProps> = ({
       render: (_: unknown, record: JobModel) => (
         <div className={styles.routeCell}>
           <div className={styles.routeItem}>
-            <strong>Đón:</strong> {record.booking?.pickupAddress || 'KTX Khu A'}
+            <strong>Đón:</strong> {record.booking?.pickupAddress || 'Chưa có địa chỉ đón'}
           </div>
           <div className={styles.routeItem}>
-            <strong>Giao:</strong> {record.booking?.dropoffAddress || 'Quận 9'}
+            <strong>Giao:</strong> {record.booking?.dropoffAddress || 'Chưa có địa chỉ giao'}
           </div>
         </div>
       ),

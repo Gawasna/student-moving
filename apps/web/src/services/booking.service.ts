@@ -18,6 +18,7 @@ import {
   JobAdjustmentsResponse,
   JobDisputeModel,
   JobIncidentModel,
+  JobModel,
   JobStatus,
   PriceAdjustmentModel,
   ResolveJobDisputeRequest,
@@ -357,6 +358,37 @@ class BookingService {
       },
       'DISPATCH_BOOKING_FAILED',
       'Không thể điều phối đơn hàng lúc này.',
+    );
+  }
+
+  async getJobById(jobId: string): Promise<BookingServiceResult<JobModel>> {
+    return this.requestBookingMutation<JobModel>(
+      `/api/jobs/${encodeURIComponent(jobId)}`,
+      'staff',
+      { method: 'GET' },
+      'FETCH_JOB_FAILED',
+      'Không thể tải thông tin mới nhất của chuyến.',
+    );
+  }
+
+  async updateJobStatus(
+    jobId: string,
+    payload: {
+      status: JobStatus;
+      expectedVersion?: number;
+      abandonedReason?: string;
+    },
+  ): Promise<BookingServiceResult<{ status: JobStatus; version: number }>> {
+    return this.requestBookingMutation<{ status: JobStatus; version: number }>(
+      `/api/jobs/${encodeURIComponent(jobId)}/status`,
+      'staff',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      'UPDATE_JOB_STATUS_FAILED',
+      'Không thể cập nhật trạng thái chuyến.',
     );
   }
 

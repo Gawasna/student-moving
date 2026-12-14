@@ -73,32 +73,53 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingStaff, setEditingStaff] = useState<StaffProfile | null>(null);
 
-  // Fetch data from service
+  // Fetch data from real API when authenticated, or fallback to mock service in standalone mode
   const loadStaffData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const fetched = await service.getStaffList();
       const token = authService.getStaffSession()?.token;
       if (token) {
-        try {
-          const liveStatuses = await staffAttendanceService.listDutyStatuses(token);
+        const [candidatesRes, liveStatuses] = await Promise.all([
+          bookingService.listStaffCandidates(),
+          staffAttendanceService.listDutyStatuses(token).catch(() => []),
+        ]);
+        if (candidatesRes.success && candidatesRes.data) {
           const statusById = new Map(liveStatuses.map((item) => [item.staffId, item]));
+          const nowIso = new Date().toISOString();
           setStaffList(
-            fetched.map((staff) => {
-              const live = statusById.get(staff.id);
-              return live
-                ? { ...staff, dutyStatus: live.dutyStatus as unknown as StaffDutyStatus }
-                : staff;
+            candidatesRes.data.map((s) => {
+              const live = statusById.get(s.id);
+              const dutyStatus = (
+                live ? live.dutyStatus : s.dutyStatus
+              ) as unknown as StaffDutyStatus;
+              return {
+                id: s.id,
+                displayName: s.displayName,
+                phone: s.phone,
+                role: StaffRole.STAFF,
+                dutyStatus,
+                skills: [],
+                workload: {
+                  activeJobs: s.activeJobCount,
+                  maxCapacity: 5,
+                  completedToday: 0,
+                  incidentCount: 0,
+                  utilizationRate: Math.min(100, Math.round((s.activeJobCount / 5) * 100)),
+                },
+                activeJobIds: [],
+                createdAt: nowIso,
+                updatedAt: nowIso,
+              };
             })
           );
           return;
-        } catch {
-          // Fall back to mock list when backend is unavailable
         }
       }
+      const fetched = await service.getStaffList();
       setStaffList(fetched);
     } catch (err) {
       console.error('Failed to load staff list:', err);
+      message.error('Không thể tải danh sách nhân sự.');
     } finally {
       setIsLoading(false);
     }
@@ -132,75 +153,64 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
   // Handle Duty Status change
   const handleUpdateDutyStatus = async (staffId: string, newStatus: StaffDutyStatus) => {
     try {
-      await service.updateStaffDutyStatus(staffId, newStatus);
       const token = authService.getStaffSession()?.token;
       if (token) {
-        void staffAttendanceService
-          .updateStaffDutyStatus(token, staffId, {
-            dutyStatus: newStatus as unknown as SharedStaffDutyStatus,
-          })
-          .catch(() => {});
+        await staffAttendanceService.updateStaffDutyStatus(token, staffId, {
+          dutyStatus: newStatus as unknown as SharedStaffDutyStatus,
+        });
+      } else {
+        await service.updateStaffDutyStatus(staffId, newStatus);
       }
       setStaffList((prev) =>
         prev.map((s) => (s.id === staffId ? { ...s, dutyStatus: newStatus } : s))
       );
+      message.success('Đã cập nhật trạng thái trực ca.');
       onRefresh?.();
     } catch (err) {
       console.error('Failed to update duty status:', err);
+      message.error(
+        err instanceof Error ? err.message : 'Không thể cập nhật trạng thái trực ca.'
+      );
     }
   };
 
-  // Handle Save (Create or Update)
+  // Handle Save (Create via POST /api/staff)
   const handleSaveStaff = async (payload: Partial<StaffProfile> & { initialPassword?: string }) => {
     if (payload.id) {
-      setStaffList((prev) =>
-        prev.map((s) => {
-          if (s.id === payload.id) {
-            return {
-              ...s,
-              ...payload,
-              updatedAt: new Date().toISOString(),
-            } as StaffProfile;
-          }
-          return s;
-        })
-      );
-    } else {
-      const res = await bookingService.createStaffAccount({
-        phone: payload.phone || '',
-        displayName: payload.displayName || '',
-        initialPassword: payload.initialPassword || '',
-      });
-
-      if (!res.success || !res.data) {
-        message.error(res.error?.message || 'Không thể tạo tài khoản nhân viên.');
-        return;
-      }
-
-      message.success(`Đã tạo tài khoản ${res.data.displayName} (yêu cầu đổi mật khẩu lần đầu).`);
-      const newStaff: StaffProfile = {
-        id: res.data.id,
-        displayName: res.data.displayName,
-        phone: res.data.phone,
-        role: (res.data.role as StaffRole) || StaffRole.STAFF,
-        dutyStatus: payload.dutyStatus || StaffDutyStatus.AVAILABLE,
-        skills: payload.skills || [StaffSkillTag.HEAVY_LIFTING],
-        workload: payload.workload || {
-          activeJobs: 0,
-          maxCapacity: 3,
-          completedToday: 0,
-          incidentCount: 0,
-          utilizationRate: 0,
-        },
-        rating: payload.rating || 5.0,
-        vehicleType: payload.vehicleType || 'Xe ba gác điện',
-        activeArea: payload.activeArea || 'KTX Khu A - ĐHQG',
-        activeJobIds: [],
-        createdAt: res.data.createdAt,
-        updatedAt: res.data.updatedAt,
-      };
-      setStaffList((prev) => [newStaff, ...prev]);
+      message.info('Hệ thống hiện chỉ hỗ trợ đổi trạng thái trực ca cho nhân sự đã tạo.');
+      return;
     }
+    const res = await bookingService.createStaffAccount({
+      phone: payload.phone || '',
+      displayName: payload.displayName || '',
+      initialPassword: payload.initialPassword || '',
+    });
+
+    if (!res.success || !res.data) {
+      message.error(res.error?.message || 'Không thể tạo tài khoản nhân viên.');
+      return;
+    }
+
+    message.success(`Đã tạo tài khoản ${res.data.displayName} (yêu cầu đổi mật khẩu lần đầu).`);
+    const newStaff: StaffProfile = {
+      id: res.data.id,
+      displayName: res.data.displayName,
+      phone: res.data.phone,
+      role: (res.data.role as StaffRole) || StaffRole.STAFF,
+      dutyStatus: StaffDutyStatus.OFF_DUTY,
+      skills: [],
+      workload: {
+        activeJobs: 0,
+        maxCapacity: 5,
+        completedToday: 0,
+        incidentCount: 0,
+        utilizationRate: 0,
+      },
+      activeJobIds: [],
+      createdAt: res.data.createdAt,
+      updatedAt: res.data.updatedAt,
+    };
+    setStaffList((prev) => [newStaff, ...prev]);
     onRefresh?.();
   };
 
@@ -401,18 +411,20 @@ export const StaffManagementView: React.FC<StaffManagementViewProps> = ({
           </Tooltip>
         )}
 
-        <Tooltip title="Chỉnh sửa thông tin hồ sơ nhân sự">
-          <Button
-            variant="secondary"
-            size="small"
-            aria-label={`Chỉnh sửa hồ sơ ${staff.displayName}`}
-            icon={<Pencil size={13} aria-hidden="true" />}
-            onClick={() => {
-              setEditingStaff(staff);
-              setIsModalOpen(true);
-            }}
-          />
-        </Tooltip>
+        {!authService.getStaffSession()?.token && (
+          <Tooltip title="Chỉnh sửa thông tin hồ sơ nhân sự">
+            <Button
+              variant="secondary"
+              size="small"
+              aria-label={`Chỉnh sửa hồ sơ ${staff.displayName}`}
+              icon={<Pencil size={13} aria-hidden="true" />}
+              onClick={() => {
+                setEditingStaff(staff);
+                setIsModalOpen(true);
+              }}
+            />
+          </Tooltip>
+        )}
       </div>
     );
   };

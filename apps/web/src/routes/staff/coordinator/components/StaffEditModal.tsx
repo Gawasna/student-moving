@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Alert, InputNumber, Modal } from 'antd';
+import { Alert, Modal } from 'antd';
 import { Phone, User } from 'lucide-react';
 import { StaffRole } from '@student-moving/shared';
 import { Button, FormField, Input, Select } from '@/design-system';
@@ -19,36 +19,6 @@ export interface StaffEditModalProps {
   inline?: boolean;
 }
 
-const SKILL_OPTIONS = [
-  { value: StaffSkillTag.HEAVY_LIFTING, label: 'Bốc vác đồ nặng (Heavy Lifting)' },
-  { value: StaffSkillTag.FRAGILE_CARE, label: 'Đóng gói đồ dễ vỡ (Fragile Care)' },
-  { value: StaffSkillTag.DISASSEMBLY, label: 'Tháo lắp đồ đạc (Disassembly)' },
-  { value: StaffSkillTag.TRUCK_DRIVER, label: 'Lái xe tải (Truck Driver)' },
-  { value: StaffSkillTag.MOTORBIKE_EXPRESS, label: 'Xe máy ngõ hẹp (Motorbike Express)' },
-  { value: StaffSkillTag.EXPEDITE, label: 'Vận chuyển hỏa tốc (Expedite)' },
-];
-
-const AREA_OPTIONS = [
-  { value: 'KTX Khu A - ĐHQG', label: 'KTX Khu A - ĐHQG' },
-  { value: 'KTX Khu B - ĐHQG', label: 'KTX Khu B - ĐHQG' },
-  { value: 'Quận 10 - Bách Khoa', label: 'Quận 10 - Bách Khoa' },
-  { value: 'Thủ Đức - Sư Phạm Kỹ Thuật', label: 'Thủ Đức - Sư Phạm Kỹ Thuật' },
-  { value: 'Bình Thạnh - HUTECH', label: 'Bình Thạnh - HUTECH' },
-  { value: 'Gò Vấp - ĐH Công Nghiệp', label: 'Gò Vấp - ĐH Công Nghiệp' },
-  { value: 'Quận 5 - Sư Phạm', label: 'Quận 5 - Sư Phạm' },
-  { value: 'Quận 7 - Tôn Đức Thắng', label: 'Quận 7 - Tôn Đức Thắng' },
-];
-
-const VEHICLE_OPTIONS = [
-  { value: 'Xe ba gác điện', label: 'Xe ba gác điện' },
-  { value: 'Xe tải 1.25 tấn', label: 'Xe tải 1.25 tấn' },
-  { value: 'Xe tải 1.5 tấn', label: 'Xe tải 1.5 tấn' },
-  { value: 'Xe tải 2 tấn', label: 'Xe tải 2 tấn' },
-  { value: 'Xe tải van 750kg', label: 'Xe tải van 750kg' },
-  { value: 'Xe máy kéo thùng mini', label: 'Xe máy kéo thùng mini' },
-  { value: 'Xe bán tải thùng kín', label: 'Xe bán tải thùng kín' },
-];
-
 const VN_PHONE_REGEX = /^(03|05|07|08|09)\d{8}$/;
 
 export const StaffEditModal: React.FC<StaffEditModalProps> = ({
@@ -65,7 +35,7 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
   const [dutyStatus, setDutyStatus] = useState<StaffDutyStatus>(
     staff?.dutyStatus || StaffDutyStatus.AVAILABLE
   );
-  const [activeArea, setActiveArea] = useState(staff?.activeArea || 'KTX Khu A - ĐHQG');
+  const [activeArea, setActiveArea] = useState(staff?.activeArea || 'Hải Châu - Trung tâm');
   const [vehicleType, setVehicleType] = useState(staff?.vehicleType || 'Xe ba gác điện');
   const [skills, setSkills] = useState<StaffSkillTag[]>(
     staff?.skills || [StaffSkillTag.HEAVY_LIFTING]
@@ -93,7 +63,7 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
       setInitialPassword('');
       setRole(StaffRole.STAFF);
       setDutyStatus(StaffDutyStatus.AVAILABLE);
-      setActiveArea('KTX Khu A - ĐHQG');
+      setActiveArea('Hải Châu - Trung tâm');
       setVehicleType('Xe ba gác điện');
       setSkills([StaffSkillTag.HEAVY_LIFTING]);
       setMaxCapacity(3);
@@ -208,43 +178,12 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
           <FormField label="Vai trò vận hành" required>
             <Select
               className={styles.fullWidthControl}
-              value={role}
-              onChange={(val) => setRole(val as StaffRole)}
+              value={StaffRole.STAFF}
+              disabled
+              onChange={() => setRole(StaffRole.STAFF)}
               options={[
                 { value: StaffRole.STAFF, label: 'Nhân sự thực địa (Staff)' },
-                { value: StaffRole.COORDINATOR, label: 'Điều phối viên (Coordinator)' },
               ]}
-            />
-          </FormField>
-        </div>
-
-        {/* Duty Status */}
-        <div>
-          <FormField label="Trạng thái trực ca">
-            <Select
-              className={styles.fullWidthControl}
-              value={dutyStatus}
-              onChange={(val) => setDutyStatus(val as StaffDutyStatus)}
-              options={[
-                { value: StaffDutyStatus.AVAILABLE, label: 'Sẵn sàng nhận việc (Available)' },
-                { value: StaffDutyStatus.ON_DUTY, label: 'Đang làm việc (On Duty)' },
-                { value: StaffDutyStatus.BUSY, label: 'Bận / Cao điểm (Busy)' },
-                { value: StaffDutyStatus.OFF_DUTY, label: 'Ngoài ca trực (Off Duty)' },
-                { value: StaffDutyStatus.ON_LEAVE, label: 'Nghỉ phép (On Leave)' },
-              ]}
-            />
-          </FormField>
-        </div>
-
-        {/* Max Capacity */}
-        <div>
-          <FormField label="Năng lực tải tối đa (số đơn)">
-            <InputNumber
-              className={styles.fullWidthControl}
-              min={1}
-              max={6}
-              value={maxCapacity}
-              onChange={(val) => setMaxCapacity(val || 2)}
             />
           </FormField>
         </div>
@@ -261,63 +200,6 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
             </FormField>
           </div>
         )}
-
-        {/* Active Area */}
-        <div>
-          <FormField label="Khu vực phụ trách">
-            <Select
-              className={styles.fullWidthControl}
-              value={activeArea}
-              onChange={(val) => setActiveArea(String(val))}
-              options={AREA_OPTIONS}
-              placeholder="Chọn khu vực hoạt động"
-            />
-          </FormField>
-        </div>
-
-        {/* Vehicle Type */}
-        <div>
-          <FormField label="Phương tiện vận chuyển">
-            <Select
-              className={styles.fullWidthControl}
-              value={vehicleType}
-              onChange={(val) => setVehicleType(String(val))}
-              options={VEHICLE_OPTIONS}
-              placeholder="Chọn phương tiện"
-            />
-          </FormField>
-        </div>
-
-        {/* Rating */}
-        <div>
-          <FormField label="Điểm đánh giá sao">
-            <InputNumber
-              className={styles.fullWidthControl}
-              min={1.0}
-              max={5.0}
-              step={0.1}
-              value={rating}
-              onChange={(val) => setRating(val || 5.0)}
-            />
-          </FormField>
-        </div>
-
-        {/* Skills Tag Multi-Select */}
-        <div className={styles.formGridFull}>
-          <FormField
-            label="Thẻ kỹ năng chuyên môn"
-            helperText="Ghi nhận năng lực bốc vác, lái xe, tháo lắp hoặc đóng gói đồ dễ vỡ để điều phối viên dễ dàng phân công công việc."
-          >
-            <Select<StaffSkillTag[]>
-              mode="multiple"
-              className={styles.fullWidthControl}
-              placeholder="Chọn các kỹ năng của nhân sự"
-              value={skills}
-              onChange={(val) => setSkills(val)}
-              options={SKILL_OPTIONS}
-            />
-          </FormField>
-        </div>
       </div>
     </div>
   );

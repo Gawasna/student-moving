@@ -25,6 +25,7 @@ export interface AssignStaffModalProps {
   open: boolean;
   onClose: () => void;
   onAssign: (request: JobAssignmentRequest) => Promise<void> | void;
+  onConflictReload?: () => Promise<void> | void;
   staffList?: StaffProfile[];
   isLoading?: boolean;
   inline?: boolean;
@@ -44,11 +45,12 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
   open,
   onClose,
   onAssign,
+  onConflictReload,
   staffList = [],
   isLoading = false,
   inline = false,
 }) => {
-  const [selectedStaffId, setSelectedStaffId] = useState<string>('');
+  const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
   const [note, setNote] = useState<string>('');
   const [scheduledAt, setScheduledAt] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -56,7 +58,13 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
 
   useEffect(() => {
     if (job) {
-      setSelectedStaffId(job.assignedStaffId || '');
+      const assignedIds =
+        job.assignedStaffIds && job.assignedStaffIds.length > 0
+          ? job.assignedStaffIds
+          : job.assignedStaffId
+            ? [job.assignedStaffId]
+            : [];
+      setSelectedStaffIds(assignedIds);
       setNote(job.notes || '');
       setScheduledAt(job.scheduledAt || '');
       setErrorMsg(null);
@@ -65,8 +73,12 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
 
   if (!job) return null;
 
+  const isStaffCurrentlyAssigned = (staffId: string) =>
+    job.assignedStaffId === staffId ||
+    Boolean(job.assignedStaffIds?.includes(staffId));
+
   const handleSelectStaff = (staff: StaffProfile) => {
-    const isCurrentAssigned = job.assignedStaffId === staff.id;
+    const isCurrentAssigned = isStaffCurrentlyAssigned(staff.id);
     const isAvailable =
       staff.dutyStatus !== StaffDutyStatus.OFF_DUTY &&
       staff.dutyStatus !== StaffDutyStatus.ON_LEAVE &&
@@ -74,13 +86,17 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
 
     if (!isAvailable) return;
 
-    setSelectedStaffId(staff.id);
+    setSelectedStaffIds((prev) =>
+      prev.includes(staff.id)
+        ? prev.filter((id) => id !== staff.id)
+        : [...prev, staff.id]
+    );
     setErrorMsg(null);
   };
 
   const handleConfirm = async () => {
-    if (!selectedStaffId) {
-      setErrorMsg('Vui lòng chọn nhân sự thực địa để phân công.');
+    if (selectedStaffIds.length === 0) {
+      setErrorMsg('Vui lòng chọn ít nhất 1 nhân sự thực địa để phân công.');
       return;
     }
 
@@ -89,7 +105,8 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
       setErrorMsg(null);
       await onAssign({
         jobId: job.id,
-        staffId: selectedStaffId,
+        staffId: selectedStaffIds[0],
+        staffIds: selectedStaffIds,
         note: note.trim() || undefined,
         scheduledAt: scheduledAt || undefined,
       });
@@ -98,6 +115,17 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
     } catch (err: unknown) {
       setIsSubmitting(false);
       const msg = err instanceof Error ? err.message : 'Lỗi không xác định khi phân công.';
+      const isConflict =
+        msg.includes('OCC_CONFLICT') ||
+        msg.includes('409') ||
+        msg.toLowerCase().includes('version');
+      if (isConflict) {
+        await onConflictReload?.();
+        setErrorMsg(
+          `${msg} Đã tự động tải lại phiên bản mới nhất của đơn, vui lòng kiểm tra và xác nhận lại.`
+        );
+        return;
+      }
       setErrorMsg(msg);
     }
   };
@@ -163,13 +191,18 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
       {/* Staff selection list */}
       <div className={styles.staffSelectContainer}>
         <div className={`${styles.modalFieldLabel} ${styles.staffSelectHeading}`}>
-          Danh sách nhân sự khả dụng ({staffList.length} nhân viên):
+          Danh sách nhân sự khả dụng ({selectedStaffIds.length} đã chọn / {staffList.length} nhân viên):
         </div>
 
-        <div className={styles.staffListScroll} role="listbox" aria-label="Danh sách nhân sự">
+        <div
+          className={styles.staffListScroll}
+          role="listbox"
+          aria-multiselectable="true"
+          aria-label="Danh sách nhân sự"
+        >
           {staffList.map((staff) => {
-            const isSelected = selectedStaffId === staff.id;
-            const isCurrentAssigned = job.assignedStaffId === staff.id;
+            const isSelected = selectedStaffIds.includes(staff.id);
+            const isCurrentAssigned = isStaffCurrentlyAssigned(staff.id);
             const isAtCapacity = staff.workload.activeJobs >= staff.workload.maxCapacity;
             const isOffDuty =
               staff.dutyStatus === StaffDutyStatus.OFF_DUTY ||

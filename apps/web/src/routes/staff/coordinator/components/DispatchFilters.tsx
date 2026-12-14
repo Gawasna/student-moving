@@ -15,11 +15,12 @@ export interface DispatchFiltersProps {
 }
 
 const DEFAULT_AREAS = [
-  'KTX Khu A',
-  'KTX Khu B',
-  'Quận 10',
-  'Quận 9',
-  'Thủ Đức',
+  'Hải Châu',
+  'Thanh Khê',
+  'Sơn Trà',
+  'Ngũ Hành Sơn',
+  'Liên Chiểu',
+  'Cẩm Lệ',
 ];
 
 const SYNC_CONFLICT_TAB = 'SYNC_CONFLICT';

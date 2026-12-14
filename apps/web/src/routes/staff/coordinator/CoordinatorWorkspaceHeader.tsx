@@ -5,6 +5,7 @@ import {
   LayoutGrid,
   LogOut,
   Map as MapIcon,
+  MessageSquare,
   Users,
 } from 'lucide-react';
 import { Button } from '@/design-system';
@@ -147,6 +148,14 @@ export const CoordinatorWorkspaceHeader: React.FC<CoordinatorWorkspaceHeaderProp
                 onClick={() => onTabChange('presence')}
               >
                 Trực tuyến
+              </Button>
+              <Button
+                variant={activeTab === 'inbox' ? 'primary' : 'secondary'}
+                icon={<MessageSquare size={15} aria-hidden="true" />}
+                aria-pressed={activeTab === 'inbox'}
+                onClick={() => onTabChange('inbox')}
+              >
+                Hộp thư (Inbox)
               </Button>
             </nav>
           </div>

@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Input, InputNumber, Modal, Tag, message } from 'antd';
+import { Image, Input, InputNumber, Modal, Popconfirm, Select, Tag, message } from 'antd';
 import {
   AlertTriangle,
   Camera,
   Check,
   CheckCircle2,
   Clock,
+  Lock,
   MapPin,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
   User,
+  UserCheck,
   X,
 } from 'lucide-react';
 import {
@@ -20,6 +23,7 @@ import {
   EvidenceReviewStatus,
   ItemReconciliationStatus,
   ItemSource,
+  JobIncidentModel,
   JobModel,
   JobStatus,
   PriceAdjustmentModel,
@@ -29,6 +33,7 @@ import {
 import { Button, StatusBadge } from '@/design-system';
 import { authService } from '@/services/auth.service';
 import { bookingService } from '@/services/booking.service';
+import { chatService } from '@/features/chat/chat.service';
 import { mediaStorageService } from '@/services/media-storage.service';
 import { CoordinatorJobModel, CoordinatorJobStatus } from './types';
 import { CoordinatorDisputePanel } from './components/CoordinatorDisputePanel';
@@ -39,6 +44,8 @@ export interface CoordinatorJobDetailModalProps {
   open: boolean;
   onClose: () => void;
   onResolveConflict?: (jobId: string, action: 'KEEP_SERVER' | 'RETRY_SYNC') => void;
+  onReassignRequest?: (job: CoordinatorJobModel) => void;
+  onJobMutated?: () => void;
 }
 
 export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps> = ({
@@ -46,6 +53,8 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   open,
   onClose,
   onResolveConflict,
+  onReassignRequest,
+  onJobMutated,
 }) => {
   const [evidenceUrls, setEvidenceUrls] = useState<Record<string, string>>({});
   const [notifyMessage, setNotifyMessage] = useState<string>('');
@@ -62,6 +71,15 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   const [dropoffPresenceOverride, setDropoffPresenceOverride] = useState<EndpointPresence | null>(
     null
   );
+  const [liveIncidents, setLiveIncidents] = useState<JobIncidentModel[]>([]);
+  const [abandonFormOpen, setAbandonFormOpen] = useState(false);
+  const [abandonedReason, setAbandonedReason] = useState('');
+  const [isAbandoning, setIsAbandoning] = useState(false);
+  const [isClosingJob, setIsClosingJob] = useState(false);
+  const [reopenFormOpen, setReopenFormOpen] = useState(false);
+  const [reopenedReason, setReopenedReason] = useState('');
+  const [reopenTargetStatus, setReopenTargetStatus] = useState<JobStatus>(JobStatus.IN_PROGRESS);
+  const [isReopeningJob, setIsReopeningJob] = useState(false);
 
   useEffect(() => {
     if (!job || !open) return;
@@ -70,6 +88,10 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
       if (!active || !res.success || !res.data) return;
       setAdjustments(res.data.adjustments);
       setSettlement(res.data.settlement);
+    });
+    void bookingService.listJobIncidents(job.id).then((res) => {
+      if (!active || !res.success || !res.data) return;
+      setLiveIncidents(res.data);
     });
     return () => {
       active = false;
@@ -83,6 +105,11 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
     setLocalEvidences(job.evidences || []);
     setRejectingEvidenceId(null);
     setRejectNote('');
+    setAbandonFormOpen(false);
+    setAbandonedReason('');
+    setReopenFormOpen(false);
+    setReopenedReason('');
+    setReopenTargetStatus(JobStatus.IN_PROGRESS);
   }, [job]);
 
   useEffect(() => {
@@ -124,7 +151,80 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
   const staffPhone = job.assignedStaff?.phone || '';
   const items = job.items || [];
   const evidences = localEvidences;
-  const incidents = coordJob.incidents || [];
+  const mockIncidents = coordJob.incidents || [];
+  const hasOpenIncident =
+    job.activeIncident?.status === 'OPEN' || liveIncidents.some((inc) => inc.status === 'OPEN');
+
+  const handleAbandonFromIncident = async () => {
+    const trimmed = abandonedReason.trim();
+    if (trimmed.length < 5) {
+      message.warning('Vui lòng nhập lý do hủy đơn tối thiểu 5 ký tự.');
+      return;
+    }
+    try {
+      setIsAbandoning(true);
+      const res = await bookingService.updateJobStatus(job.id, {
+        status: JobStatus.ABANDONED,
+        expectedVersion: job.version,
+        abandonedReason: trimmed,
+      });
+      if (!res.success) {
+        if (res.error?.statusCode === 409 || res.error?.code === 'OCC_CONFLICT') {
+          onResolveConflict?.(job.id, 'KEEP_SERVER');
+        }
+        message.error(res.error?.message || 'Không thể hủy đơn lúc này.');
+        return;
+      }
+      message.success('Đã chuyển đơn sang trạng thái Đã hủy (ABANDONED).');
+      onJobMutated?.();
+      onClose();
+    } finally {
+      setIsAbandoning(false);
+    }
+  };
+
+  const handleCloseJob = async () => {
+    const token = authService.getStaffSession()?.token;
+    if (!token) {
+      message.error('Phiên đăng nhập điều phối viên đã hết hạn.');
+      return;
+    }
+    try {
+      setIsClosingJob(true);
+      await chatService.closeJob(token, job.id);
+      message.success('Đã nghiệm thu và đóng Job (CLOSED).');
+      onJobMutated?.();
+      onClose();
+    } catch (err: unknown) {
+      message.error(err instanceof Error ? err.message : 'Không thể đóng Job lúc này.');
+    } finally {
+      setIsClosingJob(false);
+    }
+  };
+
+  const handleReopenJob = async () => {
+    const trimmed = reopenedReason.trim();
+    if (trimmed.length < 5) {
+      message.warning('Vui lòng nhập lý do mở lại Job tối thiểu 5 ký tự.');
+      return;
+    }
+    const token = authService.getStaffSession()?.token;
+    if (!token) {
+      message.error('Phiên đăng nhập điều phối viên đã hết hạn.');
+      return;
+    }
+    try {
+      setIsReopeningJob(true);
+      await chatService.reopenJob(token, job.id, trimmed, reopenTargetStatus);
+      message.success(`Đã mở lại Job về trạng thái ${reopenTargetStatus}.`);
+      onJobMutated?.();
+      onClose();
+    } catch (err: unknown) {
+      message.error(err instanceof Error ? err.message : 'Không thể mở lại Job lúc này.');
+    } finally {
+      setIsReopeningJob(false);
+    }
+  };
 
   const handleReviewEvidence = async (
     evidenceId: string,
@@ -347,16 +447,153 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
           </div>
         </div>
 
-        {job.activeIncident?.status === 'OPEN' && (
+        {hasOpenIncident && (
           <div className={styles.conflictPanel} role="alert">
             <div className={styles.conflictHeader}>
               <ShieldAlert size={16} aria-hidden="true" />
               <span>Sự cố ngoài hiện trường đang chờ điều phối</span>
             </div>
-            <p className={styles.conflictBody}>
-              <strong>Lý do:</strong> {job.activeIncident.reason}
-              {job.activeIncident.note ? ` — ${job.activeIncident.note}` : ''}
-            </p>
+            {job.activeIncident && (
+              <p className={styles.conflictBody}>
+                <strong>Lý do:</strong> {job.activeIncident.reason}
+                {job.activeIncident.note ? ` — ${job.activeIncident.note}` : ''}
+              </p>
+            )}
+            <div className={styles.conflictActions} style={{ marginTop: 8 }}>
+              {onReassignRequest && (
+                <Button
+                  variant="primary"
+                  size="small"
+                  icon={<UserCheck size={14} aria-hidden="true" />}
+                  onClick={() => onReassignRequest(coordJob)}
+                >
+                  Điều phối lại (Reassign)
+                </Button>
+              )}
+              <Button
+                variant="danger"
+                size="small"
+                onClick={() => setAbandonFormOpen((prev) => !prev)}
+              >
+                Hủy thực hiện (ABANDONED)
+              </Button>
+            </div>
+            {abandonFormOpen && (
+              <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <Input.TextArea
+                  rows={2}
+                  value={abandonedReason}
+                  onChange={(e) => setAbandonedReason(e.target.value)}
+                  placeholder="Nhập lý do hủy đơn (tối thiểu 5 ký tự)..."
+                />
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Button
+                    variant="danger"
+                    size="small"
+                    loading={isAbandoning}
+                    disabled={abandonedReason.trim().length < 5}
+                    onClick={() => void handleAbandonFromIncident()}
+                  >
+                    Xác nhận hủy đơn
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={() => setAbandonFormOpen(false)}
+                  >
+                    Bỏ qua
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {(job.status === JobStatus.CLIENT_CONFIRMED || job.status === JobStatus.CLOSED) && (
+          <div className={styles.modalSection} style={{ marginTop: 12 }}>
+            <div className={styles.modalSectionTitle}>Nghiệm thu &amp; Đóng / Mở lại Job</div>
+            {job.status === JobStatus.CLIENT_CONFIRMED && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <span className={styles.modalMutedText}>
+                  Khách hàng đã xác nhận hoàn tất. Điều phối viên có thể đóng Job.
+                </span>
+                <Popconfirm
+                  title="Đóng Job này?"
+                  description="Job sẽ chuyển sang trạng thái CLOSED."
+                  okText="Đóng Job"
+                  cancelText="Hủy"
+                  onConfirm={() => void handleCloseJob()}
+                >
+                  <Button
+                    variant="primary"
+                    size="small"
+                    loading={isClosingJob}
+                    icon={<Lock size={14} aria-hidden="true" />}
+                  >
+                    Đóng Job (CLOSED)
+                  </Button>
+                </Popconfirm>
+              </div>
+            )}
+            {job.status === JobStatus.CLOSED && (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <span className={styles.modalMutedText}>
+                    Job đã đóng. Có thể mở lại nếu cần xử lý bổ sung.
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    icon={<RotateCcw size={14} aria-hidden="true" />}
+                    onClick={() => setReopenFormOpen((prev) => !prev)}
+                  >
+                    Mở lại Job (Reopen)
+                  </Button>
+                </div>
+                {reopenFormOpen && (
+                  <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <Select
+                      value={reopenTargetStatus}
+                      onChange={(val) => setReopenTargetStatus(val)}
+                      options={[
+                        {
+                          value: JobStatus.IN_PROGRESS,
+                          label: 'Đang thực hiện (IN_PROGRESS)',
+                        },
+                        {
+                          value: JobStatus.COMPLETED,
+                          label: 'Đã hoàn tất (COMPLETED)',
+                        },
+                      ]}
+                    />
+                    <Input.TextArea
+                      rows={2}
+                      value={reopenedReason}
+                      onChange={(e) => setReopenedReason(e.target.value)}
+                      placeholder="Nhập lý do mở lại Job (tối thiểu 5 ký tự)..."
+                    />
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <Button
+                        variant="primary"
+                        size="small"
+                        loading={isReopeningJob}
+                        disabled={reopenedReason.trim().length < 5}
+                        onClick={() => void handleReopenJob()}
+                      >
+                        Xác nhận mở lại
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        onClick={() => setReopenFormOpen(false)}
+                      >
+                        Hủy
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -509,29 +746,58 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
       </div>
 
       {/* 4. Sự cố vận hành (nếu có) */}
-      {incidents.length > 0 && (
+      {(liveIncidents.length > 0 || mockIncidents.length > 0) && (
         <div className={styles.modalSection}>
           <div className={styles.modalSectionTitle}>
-            Sự cố vận hành liên quan ({incidents.length})
+            Sự cố vận hành liên quan ({liveIncidents.length > 0 ? liveIncidents.length : mockIncidents.length})
           </div>
           <div className={styles.modalListStack}>
-            {incidents.map((inc) => (
-              <div key={inc.id} className={styles.modalItemRow}>
-                <div>
-                  <div className={styles.modalFieldValue}>
-                    <AlertTriangle size={14} className={styles.iconMuted} aria-hidden="true" />
-                    <span>{inc.description}</span>
+            {liveIncidents.length > 0
+              ? liveIncidents.map((inc) => (
+                  <div key={inc.id} className={styles.modalItemRow}>
+                    <div>
+                      <div className={styles.modalFieldValue}>
+                        <AlertTriangle size={14} className={styles.iconMuted} aria-hidden="true" />
+                        <span>
+                          {inc.reason}
+                          {inc.note ? ` — ${inc.note}` : ''}
+                        </span>
+                      </div>
+                      {inc.reportedByStaffName && (
+                        <div className={styles.modalMutedText}>
+                          Người báo: {inc.reportedByStaffName}
+                        </div>
+                      )}
+                    </div>
+                    <StatusBadge
+                      status={inc.status === 'OPEN' ? 'CONFLICT' : JobStatus.COMPLETED}
+                      label={
+                        inc.status === 'OPEN'
+                          ? 'Đang mở'
+                          : inc.status === 'RESOLVED_REASSIGNED'
+                            ? 'Đã điều phối lại'
+                            : 'Đã hủy đơn'
+                      }
+                    />
                   </div>
-                  {inc.resolution && (
-                    <div className={styles.modalMutedText}>Hướng xử lý: {inc.resolution}</div>
-                  )}
-                </div>
-                <StatusBadge
-                  status={inc.status === 'RESOLVED' ? JobStatus.COMPLETED : 'CONFLICT'}
-                  label={inc.status === 'RESOLVED' ? 'Đã xử lý' : 'Đang mở'}
-                />
-              </div>
-            ))}
+                ))
+              : mockIncidents.map((inc) => (
+                  <div key={inc.id} className={styles.modalItemRow}>
+                    <div>
+                      <div className={styles.modalFieldValue}>
+                        <AlertTriangle size={14} className={styles.iconMuted} aria-hidden="true" />
+                        <span>{inc.description}</span>
+                      </div>
+                      {inc.resolution && (
+                        <div className={styles.modalMutedText}>Hướng xử lý: {inc.resolution}</div>
+                      )}
+                    </div>
+                    <StatusBadge
+                      status={inc.status === 'RESOLVED' ? JobStatus.COMPLETED : 'CONFLICT'}
+                      label={inc.status === 'RESOLVED' ? 'Đã xử lý' : 'Đang mở'}
+                    />
+                  </div>
+                ))}
           </div>
         </div>
       )}
