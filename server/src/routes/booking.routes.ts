@@ -236,9 +236,17 @@ function resolveTracking(booking: {
     coordinatorNotifiedCustomerAt?: Date | null;
     customerDelayReportedAt?: Date | null;
     assignedStaff?: {
+      id?: string;
       displayName: string;
       phone: string;
     } | null;
+    assignments?: Array<{
+      staff?: {
+        id: string;
+        displayName: string;
+        phone: string;
+      } | null;
+    }>;
     completionReceipt?: {
       confirmedByName: string;
       confirmedAt: Date;
@@ -315,6 +323,28 @@ function resolveTracking(booking: {
           phone: job.assignedStaff.phone,
         }
       : null,
+    assignedStaffList: (() => {
+      const fromAssignments = (job?.assignments ?? [])
+        .map((a) => a.staff)
+        .filter((s): s is { id: string; displayName: string; phone: string } => Boolean(s));
+      if (fromAssignments.length > 0) {
+        return fromAssignments.map((s) => ({
+          id: s.id,
+          displayName: s.displayName,
+          phone: s.phone,
+        }));
+      }
+      if (job?.assignedStaff) {
+        return [
+          {
+            id: job.assignedStaff.id ?? 'primary',
+            displayName: job.assignedStaff.displayName,
+            phone: job.assignedStaff.phone,
+          },
+        ];
+      }
+      return [];
+    })(),
     completionReceipt: job?.completionReceipt
       ? {
           confirmedByName: job.completionReceipt.confirmedByName,

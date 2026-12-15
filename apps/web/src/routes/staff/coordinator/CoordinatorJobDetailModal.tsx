@@ -284,6 +284,7 @@ export const CoordinatorJobDetailModal: React.FC<CoordinatorJobDetailModalProps>
 
   return (
     <Modal
+      centered
       title={
         <div className={styles.modalHeaderRow}>
           <span>Hồ Sơ Công Việc #{job.id.slice(0, 8)}</span>

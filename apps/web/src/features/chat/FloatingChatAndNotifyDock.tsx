@@ -134,6 +134,16 @@ export const FloatingChatAndNotifyDock: React.FC<FloatingChatAndNotifyDockProps>
     };
 
     const handleNewNotification = (n: NotificationDTO) => {
+      if (
+        typeof window !== 'undefined' &&
+        (typeof n.data?.bookingId === 'string' || typeof n.data?.jobId === 'string')
+      ) {
+        window.dispatchEvent(
+          new CustomEvent('booking:updated', {
+            detail: { bookingId: n.data?.bookingId ?? null, jobId: n.data?.jobId ?? null },
+          })
+        );
+      }
       if (n.type !== NotificationType.NEW_MESSAGE) return;
       const msgId = typeof n.data?.messageId === 'string' ? n.data.messageId : n.id;
       notifyIncomingMessage(msgId, n.title.replace(/^Tin nhắn mới từ\s*/i, '') || 'Điều phối viên', n.body);

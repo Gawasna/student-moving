@@ -230,6 +230,7 @@ export const StaffEditModal: React.FC<StaffEditModalProps> = ({
   return (
     <Modal
       open={open}
+      centered
       title={modalTitle}
       onCancel={onClose}
       footer={[

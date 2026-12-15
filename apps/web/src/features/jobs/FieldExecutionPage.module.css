@@ -191,6 +191,7 @@
 }
 
 .inspectionCard {
+  padding: var(--ds-space-4);
   background-color: var(--ds-color-bg-surface);
   border: var(--ds-border-default);
   border-radius: var(--ds-radius-md);

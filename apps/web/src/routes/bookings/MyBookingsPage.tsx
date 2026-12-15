@@ -56,12 +56,16 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadBookings = async () => {
-    setIsLoading(true);
-    setErrorMessage(null);
+  const loadBookings = async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
+      setIsLoading(true);
+      setErrorMessage(null);
+    }
 
     const res = await bookingService.listMyBookings();
-    setIsLoading(false);
+    if (!opts?.silent) {
+      setIsLoading(false);
+    }
 
     if (res.success && res.data) {
       setBookings(res.data);
@@ -73,7 +77,9 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
       return;
     }
 
-    setErrorMessage(res.error?.message || 'Không thể tải danh sách đơn đặt lịch.');
+    if (!opts?.silent) {
+      setErrorMessage(res.error?.message || 'Không thể tải danh sách đơn đặt lịch.');
+    }
   };
 
   useEffect(() => {
@@ -82,7 +88,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({
 
   useEffect(() => {
     const handleRefresh = () => {
-      void loadBookings();
+      void loadBookings({ silent: true });
     };
     window.addEventListener('booking:updated', handleRefresh);
     window.addEventListener('focus', handleRefresh);

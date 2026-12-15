@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Empty, Input, Select, Spin, Tag, message } from 'antd';
-import { ArrowLeft, Bell, MessageSquare, Search } from 'lucide-react';
+import { ArrowLeft, Bell, MessageSquare, Phone, Search } from 'lucide-react';
 import {
   ChatRefType,
   ChatRoomType,
@@ -127,7 +127,7 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
             actorType: 'CUSTOMER',
             actorId: room.customerId,
             displayName: room.customerName || room.peerName || 'Khách hàng',
-            phone: null,
+            phone: room.customerPhone ?? null,
             isOnline: false,
             assignmentStatus: room.activeAssignment?.status ?? null,
             activeJobId: matchingJob?.id ?? null,
@@ -561,6 +561,18 @@ export const StaffInboxView: React.FC<StaffInboxViewProps> = ({
                           ? 'Điều phối viên'
                           : 'Nhân viên hiện trường'
                       }`}
+                  {selectedContact.phone ? (
+                    <>
+                      {' · '}
+                      <a
+                        href={`tel:${selectedContact.phone}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: 'inherit' }}
+                      >
+                        <Phone size={11} aria-hidden="true" />
+                        <span>{selectedContact.phone}</span>
+                      </a>
+                    </>
+                  ) : null}
                 </span>
               </div>
             </div>

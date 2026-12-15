@@ -18,6 +18,7 @@ export interface ChatRoomDTO {
   roomType: ChatRoomType;
   customerId: string | null;
   customerName?: string;
+  customerPhone?: string | null;
   peerStaffId?: string | null;
   peerName?: string | null;
   peerRole?: StaffRole | null;

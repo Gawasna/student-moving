@@ -76,6 +76,7 @@ export interface CoordinatorShellProps {
   pendingCount?: number;
   incidentCount?: number;
   pendingSyncCount?: number;
+  headerActions?: React.ReactNode;
   onLogout: () => void | Promise<void>;
 }
 
@@ -88,6 +89,7 @@ export const CoordinatorShell: React.FC<CoordinatorShellProps> = ({
   pendingCount = 0,
   incidentCount: _incidentCount = 0,
   pendingSyncCount = 0,
+  headerActions,
   onLogout,
 }) => {
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
@@ -309,6 +311,7 @@ export const CoordinatorShell: React.FC<CoordinatorShellProps> = ({
         }
         actions={
           <div className={styles.actions}>
+            {headerActions}
             <Dropdown menu={{ items: profileMenuItems }} trigger={['click']} placement="bottomRight">
               <button
                 type="button"

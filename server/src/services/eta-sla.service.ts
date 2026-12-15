@@ -329,8 +329,13 @@ export async function submitStaffDelayExplanation(
   });
 
   const coordinatorIds = await listActiveCoordinatorIds(job.booking.assignedCoordinatorId);
-  await Promise.all(
-    coordinatorIds.map((coordId) =>
+  const etaLabel = nextEtaAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const customerBody = `${job.assignedStaff.displayName} báo trễ (+${Math.round(estimatedDelayMinutes)} phút): ${reason}. Thời gian dự kiến mới: ${etaLabel}.`;
+  const staffIds = job.assignments.map((a) => a.staffId);
+  if (staffIds.length === 0) staffIds.push(job.assignedStaffId);
+
+  await Promise.all([
+    ...coordinatorIds.map((coordId) =>
       createAndDispatchNotification({
         recipientType: NotificationRecipientType.STAFF,
         recipientId: coordId,
@@ -345,8 +350,34 @@ export async function submitStaffDelayExplanation(
           etaAt: nextEtaAt.toISOString(),
         },
       })
-    )
-  );
+    ),
+    createAndDispatchNotification({
+      recipientType: NotificationRecipientType.CUSTOMER,
+      recipientId: job.booking.customerId,
+      type: NotificationType.JOB_DELAYED,
+      title: `Cập nhật lịch hẹn đơn #${job.booking.id.slice(0, 8)}`,
+      body: customerBody,
+      data: {
+        jobId: job.id,
+        bookingId: job.booking.id,
+        etaAt: nextEtaAt.toISOString(),
+      },
+    }),
+    postBookingEventToCustomerChat({
+      customerId: job.booking.customerId,
+      bookingId: job.booking.id,
+      summaryText: `Thông báo tiến độ: ${customerBody}`,
+    }),
+  ]);
+
+  emitJobEtaRealtime({
+    jobId: job.id,
+    bookingId: job.booking.id,
+    customerId: job.booking.customerId,
+    staffIds,
+    etaAt: nextEtaAt,
+    delayStatus: updated.delayStatus,
+  });
 
   return updated;
 }

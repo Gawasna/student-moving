@@ -59,12 +59,16 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
   const [isConfirming, setIsConfirming] = useState(false);
   const [isReportingDelay, setIsReportingDelay] = useState(false);
 
-  const loadDetail = async () => {
-    setIsLoading(true);
-    setErrorState(null);
+  const loadDetail = async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
+      setIsLoading(true);
+      setErrorState(null);
+    }
 
     const res = await bookingService.getBookingDetail(bookingId);
-    setIsLoading(false);
+    if (!opts?.silent) {
+      setIsLoading(false);
+    }
 
     if (res.success && res.data) {
       setBooking(res.data);
@@ -75,6 +79,8 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
       onUnauthorized();
       return;
     }
+
+    if (opts?.silent) return;
 
     const isAccessOrNotFound =
       res.error?.statusCode === 403 ||
@@ -96,7 +102,7 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
     const handleUpdated = (evt: Event) => {
       const detail = (evt as CustomEvent<{ bookingId?: string }>).detail;
       if (!detail?.bookingId || detail.bookingId === bookingId) {
-        void loadDetail();
+        void loadDetail({ silent: true });
       }
     };
     window.addEventListener('booking:updated', handleUpdated);
@@ -245,8 +251,6 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
               />
             )}
 
-            {booking.checklist && <CustomerChecklistCard checklist={booking.checklist} />}
-
             {booking.adjustments && booking.adjustments.length > 0 && (
               <CustomerPriceAdjustmentsCard
                 bookingId={booking.id}
@@ -255,6 +259,8 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
                 onUpdated={() => void loadDetail()}
               />
             )}
+
+            {booking.checklist && <CustomerChecklistCard checklist={booking.checklist} />}
 
             <div className={styles.sectionCard}>
               <Stack gap="sm">
@@ -339,32 +345,48 @@ export const BookingDetailPage: React.FC<BookingDetailPageProps> = ({
                   </Heading>
                 </Inline>
 
-                {booking.tracking.assignedStaff ? (
-                  <Stack gap="xs">
-                    <Inline gap="xs" align="center">
-                      <User size={15} className={styles.metaIcon} aria-hidden="true" />
-                      <Text weight="semibold">
-                        {booking.tracking.assignedStaff.displayName}
+                {(() => {
+                  const staffMembers =
+                    booking.tracking.assignedStaffList && booking.tracking.assignedStaffList.length > 0
+                      ? booking.tracking.assignedStaffList
+                      : booking.tracking.assignedStaff
+                        ? [
+                            {
+                              id: 'primary',
+                              displayName: booking.tracking.assignedStaff.displayName,
+                              phone: booking.tracking.assignedStaff.phone,
+                            },
+                          ]
+                        : [];
+                  if (staffMembers.length === 0) {
+                    return (
+                      <Text variant="secondary" className={styles.smallText}>
+                        Điều phối viên đang sắp xếp xe và nhân viên phù hợp với lịch hẹn của bạn.
                       </Text>
-                    </Inline>
-                    <Inline gap="xs" align="center">
-                      <Phone size={15} className={styles.pinIconPrimary} aria-hidden="true" />
-                      <a
-                        href={`tel:${booking.tracking.assignedStaff.phone}`}
-                        className={styles.staffPhoneLink}
-                      >
-                        {booking.tracking.assignedStaff.phone}
-                      </a>
-                    </Inline>
-                    <Text variant="secondary" className={styles.captionText}>
-                      Tổng đài hỗ trợ: <a href="tel:19001234">1900 1234</a>
-                    </Text>
-                  </Stack>
-                ) : (
-                  <Text variant="secondary" className={styles.smallText}>
-                    Điều phối viên đang sắp xếp xe và nhân viên phù hợp với lịch hẹn của bạn.
-                  </Text>
-                )}
+                    );
+                  }
+                  return (
+                    <Stack gap="sm">
+                      {staffMembers.map((member) => (
+                        <Stack key={member.id} gap="xs">
+                          <Inline gap="xs" align="center">
+                            <User size={15} className={styles.metaIcon} aria-hidden="true" />
+                            <Text weight="semibold">{member.displayName}</Text>
+                          </Inline>
+                          <Inline gap="xs" align="center">
+                            <Phone size={15} className={styles.pinIconPrimary} aria-hidden="true" />
+                            <a href={`tel:${member.phone}`} className={styles.staffPhoneLink}>
+                              {member.phone}
+                            </a>
+                          </Inline>
+                        </Stack>
+                      ))}
+                      <Text variant="secondary" className={styles.captionText}>
+                        Tổng đài hỗ trợ: <a href="tel:19001234">1900 1234</a>
+                      </Text>
+                    </Stack>
+                  );
+                })()}
               </Stack>
             </div>
 

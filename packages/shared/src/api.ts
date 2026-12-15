@@ -446,6 +446,11 @@ export interface CustomerBookingTrackingDto {
     displayName: string;
     phone: string;
   } | null;
+  assignedStaffList?: Array<{
+    id: string;
+    displayName: string;
+    phone: string;
+  }>;
   completionReceipt: CustomerBookingTrackingReceiptDto | null;
 }
 

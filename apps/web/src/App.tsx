@@ -16,6 +16,7 @@ import {
   type TopPushBannerItem,
 } from '@/design-system';
 import { HomePage } from './routes/home';
+import { NotificationCenterWidget } from './features/notifications/NotificationCenterWidget';
 import { ServicePage } from './routes/services';
 import { PricingPage } from './routes/pricing';
 import { SignupPage } from './routes/signup';
@@ -710,17 +711,21 @@ export const App: React.FC = () => {
     }
   };
 
+  const syncInFlightRef = useRef(false);
+
   const handleTriggerSync = async () => {
-    if (!staffSession || !isOnline || isSyncing) return;
+    if (!staffSession || !isOnline || syncInFlightRef.current) return;
     const pending = getPendingSyncItems(syncQueue);
     if (pending.length === 0) return;
 
+    syncInFlightRef.current = true;
     setIsSyncing(true);
     try {
       const validToken = (await authService.ensureValidStaffToken()) ?? staffSession.token;
       await syncService.runSync(validToken);
       await loadStaffJobs();
     } finally {
+      syncInFlightRef.current = false;
       setIsSyncing(false);
     }
   };
@@ -992,6 +997,7 @@ export const App: React.FC = () => {
           pendingCount={coordinatorMetrics.pendingAssignment}
           incidentCount={coordinatorMetrics.incidentCount}
           pendingSyncCount={unsyncedCount}
+          headerActions={<NotificationCenterWidget token={staffSession.token} />}
           onLogout={handleLogoutStaff}
         >
           <CoordinatorWorkspace

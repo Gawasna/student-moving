@@ -6,6 +6,10 @@
 /* Normalization and Base Styles */
 *, *::before, *::after {
   box-sizing: border-box;
+}
+
+/* Reset element margins without overriding :where(.ant-modal) { margin: 0 auto } */
+body, h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote {
   margin: 0;
   padding: 0;
 }

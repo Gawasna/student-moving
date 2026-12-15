@@ -228,7 +228,7 @@ export async function listRoomsForActor(actor: AuthPrincipal): Promise<ChatRoomD
     include: {
       room: {
         include: {
-          customer: { select: { displayName: true } },
+          customer: { select: { displayName: true, phone: true } },
           coordinatorAssignments: {
             where: {
               status: {
@@ -310,6 +310,7 @@ export async function listRoomsForActor(actor: AuthPrincipal): Promise<ChatRoomD
       roomType: m.room.roomType as ChatRoomType,
       customerId: m.room.customerId,
       customerName: m.room.customer?.displayName,
+      customerPhone: m.room.customer?.phone ?? null,
       peerStaffId: peerStaff?.id ?? null,
       peerName: isDirect ? peerStaff?.displayName ?? 'Đồng nghiệp' : m.room.customer?.displayName ?? null,
       peerRole: (peerStaff?.role as StaffRole | undefined) ?? null,

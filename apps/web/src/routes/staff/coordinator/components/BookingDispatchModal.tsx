@@ -111,6 +111,7 @@ export const BookingDispatchModal: React.FC<BookingDispatchModalProps> = ({
   return (
     <Modal
       open={open}
+      centered
       onCancel={onClose}
       width={580}
       title={

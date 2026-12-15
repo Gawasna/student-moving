@@ -31,6 +31,7 @@ export interface HandoverSummaryStepProps {
   dropoffContact?: EndpointContact | null;
   isOffline?: boolean;
   conflictCount?: number;
+  pendingSyncCount?: number;
   teamStats?: TeamContributionStat[];
   isRefreshingTeam?: boolean;
   onRefreshTeamData?: () => Promise<void> | void;
@@ -53,6 +54,7 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
   dropoffContact = null,
   isOffline = false,
   conflictCount = 0,
+  pendingSyncCount = 0,
   teamStats = [],
   isRefreshingTeam = false,
   onRefreshTeamData,
@@ -82,7 +84,11 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
     (e) => e.type === EvidenceType.DELIVERY || e.type === EvidenceType.OTHER
   );
   const signoffBlocked =
-    disabled || isOffline || conflictCount > 0 || (isUnattendedDropoff && !hasDeliveryPhoto);
+    disabled ||
+    isOffline ||
+    conflictCount > 0 ||
+    pendingSyncCount > 0 ||
+    (isUnattendedDropoff && !hasDeliveryPhoto);
 
   const validateSigner = (val: string): string | null => {
     if (isUnattendedDropoff) return null;
@@ -205,6 +211,14 @@ export const HandoverSummaryStep: React.FC<HandoverSummaryStepProps> = ({
                 showIcon
                 message={`Còn ${conflictCount} xung đột kiểm định chưa xử lý`}
                 description="Vui lòng chọn giữ bản đồng đội hoặc ghi đè ở thông báo phía trên trước khi ký hoàn tất."
+              />
+            )}
+            {pendingSyncCount > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                message={`Còn ${pendingSyncCount} thao tác/ảnh của đơn này chưa đồng bộ lên máy chủ`}
+                description="Vui lòng bấm 'Đồng bộ & gộp dữ liệu nhóm' để đẩy hết dữ liệu lên máy chủ trước khi khách hàng ký xác nhận hoàn tất."
               />
             )}
             {degradedItems.length > 0 && (

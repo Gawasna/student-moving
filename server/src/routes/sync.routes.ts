@@ -57,22 +57,47 @@ syncRouter.post('/', async (req: AuthenticatedRequest, res: Response<ApiResponse
   const actor = req.user!;
 
   const results: SyncOperationResult[] = [];
+  const failedStatusJobIds = new Set<string>();
 
   for (const op of operations) {
+    const isStatusOp =
+      op.type === 'CHECK_IN' || op.type === 'UPDATE_JOB_STATUS' || op.type === 'COMPLETE_JOB';
+    if (isStatusOp && failedStatusJobIds.has(op.jobId)) {
+      results.push({
+        operationId: op.operationId,
+        success: false,
+        error: 'Chuyển trạng thái trước đó của công việc này chưa thành công, tạm hoãn bước tiếp theo.',
+        errorCode: 'INVALID_TRANSITION',
+        conflict: false,
+        processedAt: new Date().toISOString(),
+      });
+      continue;
+    }
+
     try {
       switch (op.type) {
         case 'CHECK_IN': {
           const payload = (op.payload || {}) as CheckInSyncPayload;
-          await checkInJob(op.jobId, actor, { pickupCheckinAt: payload.pickupCheckinAt });
+          await checkInJob(
+            op.jobId,
+            actor,
+            { pickupCheckinAt: payload.pickupCheckinAt },
+            { idempotentSync: true }
+          );
           break;
         }
         case 'UPDATE_JOB_STATUS': {
           const payload = (op.payload || {}) as UpdateJobStatusSyncPayload;
-          await updateJobStatus(op.jobId, actor, {
-            status: payload.status,
-            abandonedReason: payload.abandonedReason,
-            expectedVersion: payload.expectedVersion,
-          });
+          await updateJobStatus(
+            op.jobId,
+            actor,
+            {
+              status: payload.status,
+              abandonedReason: payload.abandonedReason,
+              expectedVersion: payload.expectedVersion,
+            },
+            { idempotentSync: true }
+          );
           break;
         }
         case 'CREATE_ITEM': {
@@ -171,6 +196,9 @@ syncRouter.post('/', async (req: AuthenticatedRequest, res: Response<ApiResponse
         processedAt: new Date().toISOString(),
       });
     } catch (err) {
+      if (isStatusOp) {
+        failedStatusJobIds.add(op.jobId);
+      }
       if (err instanceof JobMutationError) {
         const errorCode = toSyncErrorCode(err.code);
         results.push({

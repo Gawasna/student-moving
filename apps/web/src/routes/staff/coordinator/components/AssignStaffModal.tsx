@@ -420,6 +420,7 @@ export const AssignStaffModal: React.FC<AssignStaffModalProps> = ({
   return (
     <Modal
       open={open}
+      centered
       destroyOnHidden
       title={
         <div className={styles.modalTitleRow}>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Modal, Select } from 'antd';
 import { Camera, Check, MapPin, RotateCcw } from 'lucide-react';
 import { EvidenceType } from '@student-moving/shared';
@@ -34,16 +34,21 @@ export const CameraPreviewDialog: React.FC<CameraPreviewDialogProps> = ({
 }) => {
   const [selectedType, setSelectedType] = useState<EvidenceType>(defaultType);
   const [saving, setSaving] = useState(false);
+  const saveInFlightRef = useRef(false);
 
   React.useEffect(() => {
     setSelectedType(defaultType);
+    saveInFlightRef.current = false;
   }, [defaultType, open]);
 
   const handleConfirmSave = async () => {
+    if (saveInFlightRef.current || saving) return;
+    saveInFlightRef.current = true;
     try {
       setSaving(true);
       await onSave(selectedType);
     } finally {
+      saveInFlightRef.current = false;
       setSaving(false);
     }
   };
@@ -75,6 +80,7 @@ export const CameraPreviewDialog: React.FC<CameraPreviewDialogProps> = ({
             variant="primary"
             onClick={handleConfirmSave}
             loading={saving}
+            disabled={saving}
             icon={<Check size={16} aria-hidden="true" />}
             style={{ minHeight: 44 }}
           >

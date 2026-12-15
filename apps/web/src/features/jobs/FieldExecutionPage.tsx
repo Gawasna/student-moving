@@ -1195,6 +1195,11 @@ export const FieldExecutionPage: React.FC<FieldExecutionPageProps> = ({
                   dropoffContact={activeJob.booking?.dropoffContact ?? null}
                   isOffline={isOffline}
                   conflictCount={conflictOps.length}
+                  pendingSyncCount={
+                    jobSyncOps.filter(
+                      (op) => op.status !== SyncStatus.SYNCED && op.status !== SyncStatus.CONFLICT
+                    ).length
+                  }
                   teamStats={teamStats}
                   isRefreshingTeam={isRefreshingTeam}
                   onRefreshTeamData={handleRefreshTeamData}

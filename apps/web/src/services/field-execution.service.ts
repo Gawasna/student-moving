@@ -271,10 +271,11 @@ export class FieldExecutionService {
     return this.db.transaction('rw', [this.db.jobs, this.db.syncQueue], async () => {
       const job = await this.db.jobs.get(jobId);
       if (!job) throw new Error(`Job ${jobId} not found locally`);
-      if (job.status === JobStatus.ASSIGNED) {
-        const check = canTransitionJob(job.status, JobStatus.IN_PROGRESS);
-        if (!check.allowed) throw new Error(check.reason);
+      if (job.status !== JobStatus.ASSIGNED) {
+        return job;
       }
+      const check = canTransitionJob(job.status, JobStatus.IN_PROGRESS);
+      if (!check.allowed) throw new Error(check.reason);
       const updated: LocalJobRecord = {
         ...job,
         status: JobStatus.IN_PROGRESS,

@@ -104,6 +104,8 @@ describe('Customer Presence Matrix & Ride-Along Flow', () => {
       await prisma.job.deleteMany({ where: { bookingId: { in: createdBookingIds } } });
       await prisma.booking.deleteMany({ where: { id: { in: createdBookingIds } } });
     }
+    await prisma.notification.deleteMany({ where: { recipientId: { in: [customerId, coordinatorId, staffId] } } });
+    await prisma.chatRoom.deleteMany({ where: { customerId } });
     await prisma.staff.deleteMany({ where: { id: { in: [coordinatorId, staffId] } } });
     await prisma.customer.deleteMany({ where: { id: customerId } });
     await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -23,6 +23,7 @@ import {
 import { prisma } from '../db/prisma';
 import { realtimeHub } from '../realtime/socket';
 import { createAndDispatchNotification } from './notification.service';
+import { postBookingEventToCustomerChat } from './chat.service';
 import { JobMutationError, assertJobOwnership } from './job-mutation.service';
 
 async function notifyCoordinatorsForAdjustment(params: {
@@ -218,6 +219,35 @@ async function recalculateBookingFinalPrice(
   return settlement;
 }
 
+async function notifyCustomerForAdjustment(params: {
+  customerId: string;
+  jobId: string;
+  bookingId: string;
+  title: string;
+  body: string;
+}): Promise<void> {
+  const { customerId, jobId, bookingId, title, body } = params;
+  try {
+    await Promise.all([
+      createAndDispatchNotification({
+        recipientType: NotificationRecipientType.CUSTOMER,
+        recipientId: customerId,
+        type: NotificationType.ROOM_OFFER,
+        title,
+        body,
+        data: { jobId, bookingId, event: 'PRICE_ADJUSTMENT_UPDATED' },
+      }),
+      postBookingEventToCustomerChat({
+        customerId,
+        bookingId,
+        summaryText: `${title}: ${body}`,
+      }),
+    ]);
+  } catch {
+    // Non-blocking notification failure
+  }
+}
+
 export async function getJobAdjustments(
   jobId: string,
   actor: AuthPrincipal
@@ -328,12 +358,26 @@ export async function createJobPriceAdjustment(
     },
   });
 
-  if (initialStatus === PriceAdjustmentStatus.PENDING_COORDINATOR) {
+  if (initialStatus !== PriceAdjustmentStatus.DRAFT) {
+    const coordTitle =
+      initialStatus === PriceAdjustmentStatus.PENDING_COORDINATOR
+        ? 'Khoản điều chỉnh giá chờ duyệt'
+        : 'Khoản điều chỉnh giá mới từ hiện trường';
     void notifyCoordinatorsForAdjustment({
       jobId: job.id,
       bookingId: job.bookingId,
-      title: 'Khoản điều chỉnh giá chờ duyệt',
-      body: `${actor.displayName} vừa gửi khoản điều chỉnh ${amountVnd.toLocaleString('vi-VN')}đ (${reason}) cho đơn #${job.id.slice(0, 8)}.`,
+      title: coordTitle,
+      body: `${actor.displayName} vừa tạo điều chỉnh ${amountVnd.toLocaleString('vi-VN')}đ (${reason}) cho đơn #${job.id.slice(0, 8)}.`,
+    });
+  }
+
+  if (initialStatus === PriceAdjustmentStatus.PENDING_CUSTOMER) {
+    void notifyCustomerForAdjustment({
+      customerId: job.booking.customerId,
+      jobId: job.id,
+      bookingId: job.bookingId,
+      title: 'Khoản điều chỉnh giá mới cần xác nhận',
+      body: `Nhân viên báo điều chỉnh ${amountVnd > 0 ? '+' : ''}${amountVnd.toLocaleString('vi-VN')}đ (${reason}). Vui lòng kiểm tra ở mục Nghiệm thu / Điều chỉnh giá.`,
     });
   }
 
@@ -348,7 +392,14 @@ export async function updateJobPriceAdjustment(
 ): Promise<JobAdjustmentsResponse> {
   const existing = await prisma.priceAdjustment.findUnique({
     where: { id: adjustmentId },
-    include: { job: { include: { assignments: { select: { staffId: true } } } } },
+    include: {
+      job: {
+        include: {
+          assignments: { select: { staffId: true } },
+          booking: { select: { id: true, customerId: true } },
+        },
+      },
+    },
   });
   if (!existing || existing.jobId !== jobId) {
     throw new JobMutationError(404, 'NOT_FOUND', `Adjustment ${adjustmentId} not found`);
@@ -396,10 +447,32 @@ export async function updateJobPriceAdjustment(
     data.status = dto.status;
   }
 
-  await prisma.priceAdjustment.update({
+  const updated = await prisma.priceAdjustment.update({
     where: { id: adjustmentId },
     data,
   });
+
+  if (updated.status !== PriceAdjustmentStatus.DRAFT) {
+    void notifyCoordinatorsForAdjustment({
+      jobId: existing.jobId,
+      bookingId: existing.job.booking.id,
+      title:
+        updated.status === PriceAdjustmentStatus.PENDING_COORDINATOR
+          ? 'Khoản điều chỉnh giá chờ duyệt'
+          : 'Cập nhật điều chỉnh giá đơn hàng',
+      body: `${actor.displayName} vừa cập nhật khoản điều chỉnh ${updated.amountVnd.toLocaleString('vi-VN')}đ (${updated.reason}).`,
+    });
+  }
+
+  if (updated.status === PriceAdjustmentStatus.PENDING_CUSTOMER) {
+    void notifyCustomerForAdjustment({
+      customerId: existing.job.booking.customerId,
+      jobId: existing.jobId,
+      bookingId: existing.job.booking.id,
+      title: 'Khoản điều chỉnh giá cần xác nhận',
+      body: `Khoản điều chỉnh ${updated.amountVnd > 0 ? '+' : ''}${updated.amountVnd.toLocaleString('vi-VN')}đ (${updated.reason}) đã được gửi tới bạn.`,
+    });
+  }
 
   return getJobAdjustments(jobId, actor);
 }
@@ -412,7 +485,14 @@ export async function staffConfirmAdjustmentOnDevice(
 ): Promise<JobAdjustmentsResponse> {
   const existing = await prisma.priceAdjustment.findUnique({
     where: { id: adjustmentId },
-    include: { job: { include: { assignments: { select: { staffId: true } } } } },
+    include: {
+      job: {
+        include: {
+          assignments: { select: { staffId: true } },
+          booking: { select: { id: true, customerId: true } },
+        },
+      },
+    },
   });
   if (!existing || existing.jobId !== jobId) {
     throw new JobMutationError(404, 'NOT_FOUND', `Adjustment ${adjustmentId} not found`);

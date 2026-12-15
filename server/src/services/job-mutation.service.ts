@@ -52,6 +52,7 @@ import { prisma } from '../db/prisma';
 import { ENV } from '../config/env';
 import { getStorage } from '../storage';
 import {
+  postBookingEventToCustomerChat,
   postJobAssignedToCustomerChat,
   syncStaffChatOnJobAssignment,
   syncStaffChatOnJobStatusChange,
@@ -111,18 +112,20 @@ async function notifyCoordinatorsOnJobProgress(params: {
   if (!notifyTitle || !notifyBody) return;
   try {
     let assignedCoordinatorId: string | null = null;
+    let customerId: string | null = null;
     if (bookingId) {
       const booking = await prisma.booking.findUnique({
         where: { id: bookingId },
-        select: { assignedCoordinatorId: true },
+        select: { assignedCoordinatorId: true, customerId: true },
       });
       assignedCoordinatorId = booking?.assignedCoordinatorId ?? null;
+      customerId = booking?.customerId ?? null;
     }
     const targets = assignedCoordinatorId
       ? [assignedCoordinatorId]
       : realtimeHub.getOnlineCoordinatorIds();
-    await Promise.all(
-      targets.map((recipientId) =>
+    await Promise.all([
+      ...targets.map((recipientId) =>
         createAndDispatchNotification({
           recipientType: NotificationRecipientType.STAFF,
           recipientId,
@@ -135,8 +138,25 @@ async function notifyCoordinatorsOnJobProgress(params: {
             status,
           },
         })
-      )
-    );
+      ),
+      ...(customerId && bookingId
+        ? [
+            createAndDispatchNotification({
+              recipientType: NotificationRecipientType.CUSTOMER,
+              recipientId: customerId,
+              type: NotificationType.ROOM_OFFER,
+              title: notifyTitle,
+              body: notifyBody,
+              data: { jobId, bookingId, status },
+            }),
+            postBookingEventToCustomerChat({
+              customerId,
+              bookingId,
+              summaryText: `${notifyTitle}: ${notifyBody}`,
+            }),
+          ]
+        : []),
+    ]);
   } catch (err) {
     jobLogger.warn('Failed to dispatch coordinator job progress notification', {
       jobId,
@@ -437,10 +457,30 @@ function assertMutableJob(status: string): void {
   }
 }
 
+const LINEAR_JOB_PROGRESS_RANK: Partial<Record<JobStatus, number>> = {
+  [JobStatus.ASSIGNED]: 0,
+  [JobStatus.IN_PROGRESS]: 1,
+  [JobStatus.PICKUP_COMPLETED]: 2,
+  [JobStatus.IN_TRANSIT]: 3,
+  [JobStatus.DELIVERY_INSPECTION]: 4,
+  [JobStatus.COMPLETED]: 5,
+};
+
+function isForwardSyncAlreadySatisfied(currentStatus: JobStatus, targetStatus: JobStatus): boolean {
+  if (currentStatus === JobStatus.ABANDONED || targetStatus === JobStatus.ABANDONED) {
+    return false;
+  }
+  const currentRank = LINEAR_JOB_PROGRESS_RANK[currentStatus];
+  const targetRank = LINEAR_JOB_PROGRESS_RANK[targetStatus];
+  if (currentRank === undefined || targetRank === undefined) return false;
+  return currentRank >= targetRank;
+}
+
 export async function checkInJob(
   jobId: string,
   actor: AuthPrincipal,
-  dto: { pickupCheckinAt?: string; expectedVersion?: number }
+  dto: { pickupCheckinAt?: string; expectedVersion?: number },
+  options?: { idempotentSync?: boolean }
 ): Promise<{ checkedInAt: string; version: number }> {
   const job = await prisma.job.findUnique({
     where: { id: jobId },
@@ -451,6 +491,16 @@ export async function checkInJob(
   }
   assertJobOwnership(job, actor);
   await assertNoOpenIncident(jobId);
+
+  if (
+    options?.idempotentSync &&
+    isForwardSyncAlreadySatisfied(job.status as JobStatus, JobStatus.IN_PROGRESS)
+  ) {
+    return {
+      checkedInAt: (job.pickupCheckinAt ?? new Date()).toISOString(),
+      version: job.version,
+    };
+  }
 
   const transitionCheck = canTransitionJob(job.status as JobStatus, JobStatus.IN_PROGRESS);
   if (!transitionCheck.allowed) {
@@ -518,7 +568,8 @@ async function assertNoUnresolvedAdjustments(jobId: string): Promise<void> {
 export async function updateJobStatus(
   jobId: string,
   actor: AuthPrincipal,
-  dto: { status: JobStatus; expectedVersion?: number; abandonedReason?: string }
+  dto: { status: JobStatus; expectedVersion?: number; abandonedReason?: string },
+  options?: { idempotentSync?: boolean }
 ): Promise<{ status: JobStatus; version: number }> {
   if (!dto.status) {
     throw new JobMutationError(400, 'VALIDATION_ERROR', 'Target status is required');
@@ -539,6 +590,16 @@ export async function updateJobStatus(
   assertJobOwnership(job, actor);
   if (dto.status !== JobStatus.ABANDONED) {
     await assertNoOpenIncident(jobId);
+  }
+
+  // Multi-staff offline sync: if a teammate already moved the job to or past this linear step
+  // (excluding terminal COMPLETED/ABANDONED), treat this sync step as idempotent.
+  if (
+    options?.idempotentSync &&
+    dto.status !== JobStatus.COMPLETED &&
+    isForwardSyncAlreadySatisfied(job.status as JobStatus, dto.status)
+  ) {
+    return { status: job.status as JobStatus, version: job.version };
   }
 
   const actorRole = actor.role === 'coordinator' ? StaffRole.COORDINATOR : StaffRole.STAFF;
